@@ -980,13 +980,24 @@ def main() -> int:
 
     print("== published services (FortiManager)")
     pub = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, rule_id, int_port, src_any, src_detail, container,
-                                                device_scope, ext_ip FROM published_services WHERE NOT retired""")}
+                                                device_scope, ext_ip, src_scope FROM published_services
+                                         WHERE NOT retired""")}
     conn.commit()
-    check(sorted(pub) == ["10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80"],
+    check(sorted(pub) == ["10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80",
+                          "10.1.5.90", "10.1.5.91"],
           f"only enabled ACCEPT policies from internet interfaces to a VIP; ranges expanded, disabled real server "
           f"left out: {sorted(pub)}")
-    check(pub["10.1.5.40"][:4] == ("10", "443", True, None) and pub["10.1.5.41"][2:4] == (False, "partner-net"),
-          f"port forward kept; listed source = restricted: {pub['10.1.5.40'][:4]} / {pub['10.1.5.41'][2:4]}")
+    check(pub["10.1.5.40"][:4] == ("10", "443", True, None) and pub["10.1.5.40"][7] == "unrestricted",
+          f"port forward kept; srcaddr all -> unrestricted: {pub['10.1.5.40']}")
+    sc = {ip: (pub[ip][7], pub[ip][3]) for ip in pub}
+    check(sc["10.1.5.41"] == ("strict", "partner-net (8 addresses)")
+          and sc["10.1.5.50"] == ("geo", "geo AU; plus 1 narrower")
+          and sc["10.1.5.70"] == ("broad", "internet services: Amazon-AWS")
+          and sc["10.1.5.80"] == ("broad", "big-range (65536 addresses)")
+          and sc["10.1.5.90"] == ("unrestricted", "everyone except blocklist")
+          and sc["10.1.5.91"] == ("broad", "sdn-thing (address type dynamic, not classified)"),
+          f"source scope: /29 strict, country group geo (broadest member wins), internet service broad, large range "
+          f"broad, negated blocklist unrestricted, unclassified type broad: {sc}")
     check(pub["10.1.5.70"][:2] == ("15", "8443") and pub["10.1.5.80"][4:6] == ("root/Branch/branch-pkg", ["FGT-BR/root"]),
           f"load-balance real server; dynamic mapping in a foldered package with its device: "
           f"{pub['10.1.5.70'][:2]} {pub['10.1.5.80'][4:6]}")
@@ -1006,7 +1017,7 @@ def main() -> int:
     check(h["rvh-web04"][1] == "Public" and "fortimanager publishes 198.51.100.40:443 -> 10.1.5.40:443 "
           "(root/default rule 10 'Web in', vip-web04) to any source" in h["rvh-web04"][5],
           f"published by the firewall to any source -> Public, rule named: {h['rvh-web04'][1:2]} {h['rvh-web04'][5]}")
-    check(h["rvh-web05"][1] == "Possibly public" and "listed sources only (partner-net)" in h["rvh-web05"][5],
+    check(h["rvh-web05"][1] == "Possibly public" and "listed sources only (partner-net (8 addresses))" in h["rvh-web05"][5],
           f"published to listed sources only -> Possibly public: {h['rvh-web05'][1:2]} {h['rvh-web05'][5]}")
 
     def tag_plan(extra):
@@ -1021,10 +1032,10 @@ def main() -> int:
     r, plan = tag_plan(", exposure_tags: true")
     exp = {aid: tuple(" ".join(t for t in v.split() if "Exposure-" in t) for v in pv) for aid, pv in plan.items()}
     exp = {aid: v for aid, v in exp.items() if any(v)}
-    check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-Published", ""),
-                                       "aid14": ("FalconGroupingTags/Exposure-Restricted", ""),
+    check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-Unrestricted", ""),
+                                       "aid14": ("FalconGroupingTags/Exposure-Strict", ""),
                                        "aid2": ("", "FalconGroupingTags/Exposure-Published")},
-          f"Exposure- tags: published -> Published, restricted -> Restricted, no longer published -> removed: {exp} "
+          f"Exposure- tags by broadest scope; an Exposure- tag no longer earned is removed: {exp} "
           f"{r.stdout[-300:]}")
     r, plan = tag_plan("")
     check(r.returncode == 0 and not any("Exposure-" in a + b for a, b in plan.values()),
@@ -1047,26 +1058,28 @@ def main() -> int:
         return r.returncode, st, n
     mock_vendors.FMG_MODE = "fail"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and n == 7, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
+    check(rc == 1 and st[0] == "error" and n == 9, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
     mock_vendors.FMG_MODE = "empty"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 7,
+    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 9,
           f"empty pull after a full one (the only source): rows kept, run fails ({st[0]}, {n})")
     mock_vendors.FMG_MODE = "ok"
     cfg_f5 = os.path.join(tmp, "config-f5.yaml")
     open(cfg_f5, "w").write(open(cfgp).read().replace(
         'sources: [{{name: fmg'.replace("{{", "{"), 'sources: [{name: edge, type: f5_bigip}, {name: fmg'))
     rc, st, n = published_run(cfg_f5)
-    check(st[0] == "partial" and "not built yet" in st[1] and n == 7,
+    check(st[0] == "partial" and "not built yet" in st[1] and n == 9,
           f"a placeholder source reports 'not built yet', the others still run ({st[0]}, {n})")
     gone = mock_vendors.FMG_POLICIES["default"].pop(0)
     rc, st, n = published_run()
-    check(st[0] == "ok" and n == 6, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
+    check(st[0] == "ok" and n == 8, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
     mock_vendors.FMG_POLICIES["default"].insert(0, gone)
     published_run()
     r = subprocess.run([sys.executable, "tools/published_probe.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
-    check(r.returncode == 0 and "published services: 7 (6 to any source, 1 restricted)" in r.stdout
+    check(r.returncode == 0 and "published services: 9 (unrestricted 2, geo 3, broad 3, strict 1)" in r.stdout
+          and "by broadest scope (what the Exposure- tags would say): unrestricted 1, geo 0, broad 0, strict 1" in r.stdout
+          and "source address types met:" in r.stdout
           and "matched to a known server: 2, with a Falcon sensor: 2" in r.stdout and "10.1.5" not in r.stdout,
           f"probe: counts only, no addresses ({r.stdout[-400:]})")
     srv.shutdown()

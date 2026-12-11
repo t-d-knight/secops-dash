@@ -1223,6 +1223,8 @@ DDL_STATEMENTS = [
     );
     """,
     "CREATE INDEX IF NOT EXISTS idx_published_services_int_ip ON published_services (int_ip) WHERE NOT retired;",
+    # who can reach it: unrestricted | geo | broad | strict (collectors/published/base.py SCOPES)
+    "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS src_scope TEXT;",
     # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
     # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
     # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these

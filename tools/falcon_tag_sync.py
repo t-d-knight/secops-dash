@@ -9,9 +9,13 @@ patch group a server is in, and which team manages it.
     FalconGroupingTags/Patch-None      monitored in LogicMonitor, in no update group
     FalconGroupingTags/Team-<Name>     lm_devices.team (collectors.logicmonitor.team_property;
                                        falcon_tag_sync.team_property still works as a fallback)
-    FalconGroupingTags/Exposure-Published   a firewall / load balancer publishes it to any internet
-                                            source (published_services); only with exposure_tags: true
-    FalconGroupingTags/Exposure-Restricted  published, but only to listed sources
+    FalconGroupingTags/Exposure-<Scope>   a firewall / load balancer publishes it (published_services),
+                                          only with exposure_tags: true. One tag, the BROADEST scope of
+                                          anything published to the server:
+        Exposure-Unrestricted   any source (all / any / a negated blocklist)
+        Exposure-Geo            geo-restricted (country objects)
+        Exposure-Broad          cloud / SaaS provider ranges, large ranges, unclassified sources
+        Exposure-Strict         named hosts, FQDNs, small subnets only
 
 Exposure- tags are for Falcon host groups (and the policies on them). They come
 only from the edge's own config, never from inference (Hadrian, DNS), so a
@@ -100,13 +104,20 @@ def is_managed(tag: str, managed=MANAGED) -> bool:
     return bool(t) and any(t.lower().startswith(m.lower()) for m in managed)
 
 
+SCOPE_TAG = {"unrestricted": "Exposure-Unrestricted", "geo": "Exposure-Geo", "broad": "Exposure-Broad",
+             "strict": "Exposure-Strict"}
+
+
 def exposure_tags(conn) -> Dict[str, str]:
-    """aid -> Exposure- tag: a published service reaches one of the host's NIC addresses."""
+    """aid -> Exposure- tag for the broadest scope of anything published to one of its NIC addresses."""
     cur = conn.cursor()
-    cur.execute("""SELECT a.source_asset_id, bool_or(p.src_any)
+    cur.execute("""SELECT a.source_asset_id,
+                          min(array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'],
+                              coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)))
                    FROM assets a JOIN published_services p ON NOT p.retired AND p.int_ip = ANY(a.ips)
                    WHERE a.source = 'falcon' AND NOT a.retired GROUP BY 1""")
-    return {aid: "Exposure-Published" if any_src else "Exposure-Restricted" for aid, any_src in cur.fetchall()}
+    order = ("unrestricted", "geo", "broad", "strict")
+    return {aid: SCOPE_TAG[order[rank - 1]] for aid, rank in cur.fetchall() if rank}
 
 
 def published_freshness(conn) -> Tuple[Optional[str], Optional[dt.datetime]]:

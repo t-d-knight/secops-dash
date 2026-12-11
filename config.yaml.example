@@ -362,6 +362,7 @@ collectors:
         adoms: ["root"]                                 # omit for every ADOM the key can see
         internet_interfaces: "(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"   # srcintf regex
         central_nat: false            # true: VIPs aren't referenced by policies; every enabled VIP counts
+        strict_max_addresses: 256     # ASSUMED: a source range wider than this is "broad", not "strict"
         verify_tls: true              # or the path of the CA bundle that signed FortiManager's cert
         # api_key -> secrets.yaml (same source name): a READ-ONLY API admin, trusted hosts = this server
 
@@ -381,8 +382,9 @@ falcon_tag_sync:
   # Team- tags come from lm_devices.team (collectors.logicmonitor.team_property).
   max_changes: 100                 # ASSUMED safety cap: refuse a plan touching more hosts than this
   max_lm_age_hours: 36             # refuse if the LogicMonitor pull is older than this
-  exposure_tags: false             # owner approved 2026-12-11: Exposure-Published / Exposure-Restricted from
-                                   # published_services (firewall config only, never inferred), for host groups
+  exposure_tags: false             # owner approved 2026-12-11: Exposure-Unrestricted / -Geo / -Broad / -Strict
+                                   # (broadest source scope published to the server, from published_services:
+                                   # firewall config only, never inferred), for Falcon host groups
   max_published_age_hours: 36      # Exposure- tags need a complete published_services run this recent
   # plan_out: "reports/falcon-tag-plan.csv"
 notify:

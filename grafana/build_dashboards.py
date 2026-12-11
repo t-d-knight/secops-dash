@@ -788,7 +788,37 @@ def endpoint_identity():
 # =====================================================================
 #  3. Email & External exposure
 # =====================================================================
+# Published services (collectors/published_services.py), matched to servers by internal address at read time
+PUB_BASE = """published_services p
+    LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a
+                       WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
+                       ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
+    LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l
+                       WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE"""
+PUB_WHERE = "NOT p.retired AND p.site_label IN ($site)"
+PUB_SCOPE = "coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)"
+PUB_SCOPE_LABEL = (f"CASE {PUB_SCOPE} WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' "
+                   "WHEN 'broad' THEN 'Broad' ELSE 'Strict' END")
+PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'], {PUB_SCOPE})"
+PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text"}
+
 EMAIL_EXTERNAL_HELP = {
+    "Published services": "Rules x internal addresses the firewall publishes to the internet (one row per internal "
+                          "address and port a rule reaches).",
+    "Internal addresses": "Distinct internal addresses something is published to.",
+    "Unrestricted": "Published services any internet source can reach (all / any, or a negated blocklist).",
+    "Geo-restricted": "Published to a country / region (geography objects): anyone there, attackers included.",
+    "Broad": "Published to cloud / SaaS provider ranges (internet services), ranges wider than "
+             "strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe).",
+    "Strict": "Published only to named hosts, FQDNs or small subnets (partners, vendors).",
+    "No known server": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, "
+                       "retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring.",
+    "No Falcon sensor": "Published internal addresses with no managed Falcon host on them (includes ones only "
+                        "LogicMonitor knows).",
+    "Published, no known server": "Every published service whose internal address no server claims, broadest scope "
+                                  "first. Check each: decommission the VIP, or get the box a sensor.",
+    "Published servers": "Servers the firewall publishes, broadest scope first. A server with several services "
+                         "appears once per service.",
     "Phishing (range)": "Check Point phishing events (including suspected) in the range.",
     "Malware (range)": "Check Point malware events (including suspected) in the range.",
     "Suspicious (range)": "Events Check Point marked suspicious rather than confirmed, in the range.",
@@ -942,9 +972,40 @@ def email_external():
                   AND f.source_asset_id = external_assets.asset_id) AS "Open risks"
         FROM external_assets WHERE NOT retired AND site_label IN ($site)
         ORDER BY "Open risks" DESC, name LIMIT 500""", h=9, overrides=[bg("Open risks")])
+    b.row("Published by the firewall", note="What the edge's own config publishes to the internet (FortiManager: "
+          "enabled ACCEPT policies from internet interfaces to a VIP), matched to servers by internal address. "
+          "Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS "
+          "ranges, large or unclassified sources), **Strict** (named hosts / small subnets).")
+    pub_cnt = f"SELECT count(*) FROM {PUB_BASE} WHERE {PUB_WHERE}"
+    b.stat("Published services", pub_cnt, thresholds=NEUTRAL, w=3)
+    b.stat("Internal addresses", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE}",
+           thresholds=NEUTRAL, w=3)
+    for label, sc, th in (("Unrestricted", "unrestricted", RED_AT_1), ("Geo-restricted", "geo", ORANGE_AT_1),
+                          ("Broad", "broad", ORANGE_AT_1), ("Strict", "strict", NEUTRAL)):
+        b.stat(label, f"{pub_cnt} AND {PUB_SCOPE} = '{sc}'", thresholds=th, w=3)
+    b.stat("No known server", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} "
+           "AND fa.aid IS NULL AND lm.name IS NULL", thresholds=ORANGE_AT_1, w=3)
+    b.stat("No Falcon sensor", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} AND fa.aid IS NULL",
+           thresholds=ORANGE_AT_1, w=3)
+    cols = f"""{PUB_SCOPE_LABEL} AS "Scope", coalesce(p.src_detail, '') AS "Sources",
+               p.int_ip || coalesce(':' || p.int_port, '') AS "Internal",
+               coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS "External",
+               p.rule_id || coalesce(' ' || p.rule_name, '') AS "Rule", p.object_name AS "Object",
+               p.container AS "Where", array_to_string(p.device_scope, ', ') AS "Devices"
+"""
+    b.table("Published, no known server", f"""
+        SELECT {cols}, p.site_label AS "Site", p.first_seen AS "First seen", coalesce(p.note, '') AS "Note"
+        FROM {PUB_BASE} WHERE {PUB_WHERE} AND fa.aid IS NULL AND lm.name IS NULL
+        ORDER BY {PUB_RANK}, p.int_ip, p.rule_id LIMIT 1000""", h=10, overrides=[map_cell("Scope", PUB_SCOPE_COLORS)])
+    b.table("Published servers", f"""
+        SELECT coalesce(fa.hostname, lm.name) AS "Server", CASE WHEN fa.aid IS NULL THEN 'No' ELSE 'Yes' END AS "Falcon",
+               {cols}, p.site_label AS "Site", p.first_seen AS "First seen"
+        FROM {PUB_BASE} WHERE {PUB_WHERE} AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL)
+        ORDER BY {PUB_RANK}, 1, p.rule_id LIMIT 1000""", h=10,
+            overrides=[map_cell("Scope", PUB_SCOPE_COLORS), map_cell("Falcon", {"No": "orange"})])
     return dashboard("secops-email-external", "Email & External Exposure",
-                     "Check Point HEC email threats, DMARC alignment from parsedmarc, and Hadrian external attack surface.", b,
-                     help=EMAIL_EXTERNAL_HELP)
+                     "Check Point HEC email threats, DMARC alignment from parsedmarc, Hadrian external attack surface, "
+                     "and what the firewall publishes.", b, help=EMAIL_EXTERNAL_HELP)
 
 
 # =====================================================================

@@ -24,7 +24,7 @@ Config (collectors.published_services):
 from typing import Any, Dict, List, Tuple
 
 from collectors.base import RunContext, TextArray, upsert_rows
-from collectors.published import ADAPTERS
+from collectors.published import ADAPTERS, SCOPES
 from http_client import make_session
 from site_resolver import SiteContext
 
@@ -85,7 +85,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
                 "source": p.source, "source_name": name, "service_key": key, "container": p.container,
                 "rule_id": p.rule_id, "rule_name": p.rule_name, "object_name": p.object_name,
                 "ext_ip": p.ext_ip, "ext_port": p.ext_port, "int_ip": p.int_ip, "int_port": p.int_port,
-                "protocol": p.protocol, "src_any": p.src_any, "src_detail": p.src_detail,
+                "protocol": p.protocol, "src_any": p.src_any, "src_scope": p.scope, "src_detail": p.src_detail,
                 "device_scope": TextArray(p.device_scope), "note": p.note, "host_key": hk, "aid": aid,
                 "site_label": label, "site_tag": tag, "site_matched_by": by,
                 "collected_at": ctx.run_started, "retired": False,
@@ -100,8 +100,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         cur.execute("UPDATE published_services SET retired = TRUE WHERE source_name = %s AND collected_at < %s "
                     "AND NOT retired", (name, ctx.run_started))
         st.update({"services": len(rows), "retired": cur.rowcount,
-                   "any_source": sum(1 for r in rows if r["src_any"]),
-                   "restricted_source": sum(1 for r in rows if not r["src_any"]),
+                   "by_scope": {sc: sum(1 for r in rows if r["src_scope"] == sc) for sc in SCOPES},
                    "matched_to_host": sum(1 for r in rows if r["host_key"]),
                    "internal_addresses": len({r["int_ip"] for r in rows})})
         ctx.conn.commit()

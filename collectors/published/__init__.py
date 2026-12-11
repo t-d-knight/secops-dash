@@ -22,14 +22,16 @@ read call), and only yield what is live: an enabled rule that allows traffic
 from an internet-facing interface or zone. Anything it can't decide goes in
 `note` rather than being guessed.
 
-`src_any` says whether any internet source can reach it (True) or only listed
-sources (False, with `src_detail` naming them). Exposure tiers and Falcon tags
-treat the two differently.
+`scope` says who can reach it, broadest first (base.SCOPES): unrestricted
+(anyone), geo (a country / region), broad (cloud-provider or other large
+ranges, anything unclassified), strict (named hosts, FQDNs, small subnets).
+`src_detail` says which. src_any = anything but strict. Exposure tiers and
+Falcon tags follow the scope.
 
 Adding a vendor: copy one of the placeholders, fill in fetch(), set IMPLEMENTED,
 add a mock and a test in tests/. Nothing else changes.
 """
 from collectors.published import cisco_fmc, f5_bigip, fortimanager
-from collectors.published.base import MAX_RANGE, Published, expand  # noqa: F401  (re-exported)
+from collectors.published.base import MAX_RANGE, SCOPE_LABEL, SCOPES, Published, expand  # noqa: F401
 
 ADAPTERS = {m.NAME: m for m in (fortimanager, f5_bigip, cisco_fmc)}

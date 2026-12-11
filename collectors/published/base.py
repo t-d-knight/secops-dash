@@ -20,6 +20,19 @@ class Published:
     src_detail: Optional[str] = None
     device_scope: List[str] = field(default_factory=list)   # devices / VDOMs the rule is installed on
     note: Optional[str] = None
+    scope: Optional[str] = None     # unrestricted | geo | broad | strict (see SCOPES); None -> from src_any
+
+    def __post_init__(self):
+        if self.scope is None:
+            self.scope = "unrestricted" if self.src_any else "strict"
+        self.src_any = self.scope != "strict"
+
+
+# Who can reach a published service, broadest first. Everything but strict is reachable from the
+# general internet (src_any); strict = named hosts / FQDNs / small subnets.
+SCOPES = ("unrestricted", "geo", "broad", "strict")
+SCOPE_LABEL = {"unrestricted": "any source", "geo": "geo-restricted sources", "broad": "broad sources",
+               "strict": "listed sources only"}
 
 
 MAX_RANGE = 256   # an internal range wider than this is stored once, unexpanded, and not matched to hosts

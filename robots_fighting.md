@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: published services classified by source scope; unmatched list
+- **Status:** pushed, not deployed. Nothing tagged in Falcon yet (exposure_tags off, never --apply'd).
+- **Why:** TK's first live probe worked, but most services counted as "restricted" because any srcaddr other than
+  `all` did; geo / internet-service / large-range sources are still public. TK wants the scope visible and
+  tagged (unrestricted / geo / strict ...), and the published addresses no server claims listed.
+- **Changed:** FortiManager adapter resolves srcaddr through address objects and groups (two more read calls per
+  ADOM, Policy & Objects) into a scope: unrestricted (all, 0/0, negated blocklist), geo (geography), broad
+  (internet services, ranges > strict_max_addresses (256, **assumed**), unclassified types), strict; broadest
+  member wins. `published_services.src_scope`. CVE watch: anything but strict -> Public, reason names the scope.
+  Tags renamed before first use: one `Exposure-Unrestricted|Geo|Broad|Strict` per server, its broadest scope.
+  Email & External Exposure dashboard: "Published by the firewall" row (scope counts, no-known-server list,
+  published servers). Probe prints scopes, the tags it would set, and the address types it met.
+  `http_client`: unverified-TLS warning once per run instead of per request.
+- **Verified:** e2e, all passed, 224 checks (scope cases: /29 strict, country group geo, internet service broad,
+  /16 range broad, negated blocklist unrestricted, unclassified type broad; tags by broadest scope); new dashboard
+  panels run against the test data (9 services, 7 with no known server).
+- **Not verified / open:** live address-object shapes (subnet as list vs string, geography `country`); the probe
+  prints the types it met. Whether geo should rank above broad is a judgement call.
+
 ### 2026-12-11, Claude for TK: published services from FortiManager; Falcon Exposure- tags
 - **Status:** pushed, not deployed. Off until `collectors.published_services` is configured and enabled;
   Exposure- tags off until `falcon_tag_sync.exposure_tags: true`.

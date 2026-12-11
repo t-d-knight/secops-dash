@@ -100,6 +100,7 @@ import config as config_mod
 import notify
 from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
+from collectors.published.base import SCOPE_LABEL
 from db import pg_connect
 
 NAME = "cve_watch"
@@ -382,7 +383,8 @@ def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
     if not cur.fetchone()[0]:
         return {}
     cur.execute("""SELECT int_ip, source, container, rule_id, rule_name, object_name, ext_ip, ext_port,
-                          int_port, src_any, src_detail
+                          int_port, src_any, src_detail,
+                          coalesce(src_scope, CASE WHEN src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope
                    FROM published_services WHERE NOT retired""")
     cols = [c[0] for c in cur.description]
     out: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
@@ -415,10 +417,10 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
         for p in (published or {}).get(ip, []):
             if p.get("ext_ip"):
                 ext_names |= hadrian_ip_names.get(p["ext_ip"], set())
-            if p["src_any"]:
-                public.append(_published_txt(p) + " to any source")
-            else:
-                possible.append(_published_txt(p) + f" to listed sources only ({p.get('src_detail') or '?'})")
+            sc = p.get("src_scope") or "unrestricted"
+            txt = _published_txt(p) + " to " + SCOPE_LABEL.get(sc, sc) + (
+                f" ({p['src_detail']})" if p.get("src_detail") else "")
+            (possible if sc == "strict" else public).append(txt)
     for ip in sorted(nic):
         for nm in sorted(dns_map.get(ip) or ()):
             name, ports = hadrian_names.get(nm.lower(), (nm, set()))

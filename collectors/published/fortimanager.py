@@ -10,8 +10,14 @@ internal address / port the VIP maps to:
   load-balance                extip:extport  -> each realserver ip:port
   dynamic_mapping             per-device overrides of the above, each its own
                               record with that device in device_scope
-Source: srcaddr "all" (and no negate, no internet-service source) = any source;
-anything else = restricted, named in src_detail.
+Source scope (who can reach it), from the policy's srcaddr resolved through
+address objects and groups, broadest member wins:
+  unrestricted  all / any / 0.0.0.0/0, or srcaddr-negate (everyone except a list)
+  geo           geography objects (country)
+  broad         internet-service sources (cloud / SaaS provider ranges), ranges
+                wider than strict_max_addresses, wildcards, and any address type
+                or name it can't classify (the cautious side, with a note)
+  strict        hosts, FQDNs, subnets / ranges up to strict_max_addresses
 
 Central NAT mode (`central_nat: true`): policies don't reference VIPs, so every
 enabled VIP is taken as published from any source, with a note saying the
@@ -25,6 +31,7 @@ Config (collectors.published_services.sources[]):
     adoms: ["root"]                                 # default: every ADOM the key can see
     internet_interfaces: "(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"
     central_nat: false
+    strict_max_addresses: 256                       # ASSUMED: a wider source range counts as broad
     verify_tls: true                                # or a CA bundle path
   secrets.yaml: the same source by name, with api_key (a read-only API admin;
   FortiManager 7.2.2+ takes it as a Bearer token).
@@ -34,11 +41,13 @@ JSON-RPC layout): URL paths, the `verbose` flag returning enum names, the
 mappedip shape (list of {range} or of strings). tools/published_probe.py
 checks them and prints counts only.
 """
+import collections
+import ipaddress
 import re
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from collectors.base import as_list
-from collectors.published.base import Published, expand
+from collectors.published.base import SCOPES, Published, expand
 
 NAME = "fortimanager"
 IMPLEMENTED = True
@@ -117,6 +126,72 @@ def _vip_mappings(vip: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def _size(addr: Dict[str, Any]) -> Optional[int]:
+    """Number of addresses in an ipmask / iprange object, or None if unreadable."""
+    try:
+        if addr.get("start-ip") or addr.get("end-ip"):
+            lo, hi = ipaddress.ip_address(addr["start-ip"]), ipaddress.ip_address(addr["end-ip"])
+            return int(hi) - int(lo) + 1
+        sub = addr.get("subnet")
+        if isinstance(sub, (list, tuple)) and len(sub) == 2:
+            sub = f"{sub[0]}/{sub[1]}"
+        elif isinstance(sub, str) and " " in sub.strip():
+            sub = "/".join(sub.split()[:2])
+        return ipaddress.ip_network(str(sub), strict=False).num_addresses if sub else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+class SourceClassifier:
+    """srcaddr names -> (scope, detail), resolving address objects and (nested) groups."""
+
+    def __init__(self, addrs: Dict[str, Dict[str, Any]], groups: Dict[str, List[str]], strict_max: int):
+        self.addrs, self.groups, self.strict_max = addrs, groups, strict_max
+        self.types_seen: collections.Counter = collections.Counter()
+
+    def _one(self, name: str, depth: int = 0) -> List[Tuple[str, str]]:
+        if name.lower() in ("all", "any"):
+            return [("unrestricted", name)]
+        if name in self.groups and depth < 10:
+            return [x for m in self.groups[name] for x in self._one(m, depth + 1)] or [("broad", f"{name} (empty group)")]
+        a = self.addrs.get(name)
+        if a is None:
+            self.types_seen["(not found)"] += 1
+            return [("broad", f"{name} (address not found)")]
+        t = str(a.get("type") or ("ipmask" if a.get("subnet") else "?")).lower()
+        self.types_seen[t] += 1
+        if t == "geography":
+            return [("geo", f"geo {a.get('country') or name}")]
+        if t in ("ipmask", "subnet", "iprange"):
+            n = _size(a)
+            if n is None:
+                return [("broad", f"{name} (range unreadable)")]
+            if n >= 2 ** 32:
+                return [("unrestricted", f"{name} (0.0.0.0/0)")]
+            return [("broad" if n > self.strict_max else "strict", f"{name} ({n} addresses)" if n > 1 else name)]
+        if t == "fqdn":
+            return [("strict", f"{name} ({a.get('fqdn') or 'fqdn'})")]
+        return [("broad", f"{name} (address type {t}, not classified)")]
+
+    def classify(self, pol: Dict[str, Any]) -> Tuple[str, Optional[str]]:
+        if _on(pol.get("internet-service-src", "disable")):
+            names = _names(pol.get("internet-service-src-name")) + _names(pol.get("internet-service-src-custom"))
+            self.types_seen["internet-service"] += 1
+            return "broad", "internet services: " + (", ".join(names) or "?")
+        srcaddr = _names(pol.get("srcaddr"))
+        if _on(pol.get("srcaddr-negate", "disable")):
+            return "unrestricted", "everyone except " + ", ".join(srcaddr)
+        found = [x for n in srcaddr for x in self._one(n)] or [("broad", "no source address")]
+        best = min(SCOPES.index(sc) for sc, _ in found)
+        scope = SCOPES[best]
+        if scope == "unrestricted":
+            return scope, None
+        top = [d for sc, d in found if sc == scope]
+        more = len(found) - len(top)
+        return scope, ", ".join(top[:6]) + (f" (+{len(top) - 6} more)" if len(top) > 6 else "") + \
+            (f"; plus {more} narrower" if more else "")
+
+
 def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
     base = str(src["base_url"]).rstrip("/")
     if not src.get("api_key"):
@@ -132,6 +207,13 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
         groups = {g.get("name"): _names(g.get("member"))
                   for g in _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/vipgrp")}
         log(f"{adom}: {len(vips)} VIPs, {len(groups)} VIP groups")
+        if not vips:
+            continue
+        sources = SourceClassifier(
+            {a.get("name"): a for a in _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/address")},
+            {g.get("name"): _names(g.get("member"))
+             for g in _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/addrgrp")},
+            int(src.get("strict_max_addresses", 256)))
 
         if central:
             for vname, vip in vips.items():
@@ -141,7 +223,8 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                             yield Published(NAME, adom, f"vip:{vname}", None, vname, str(m.get("extip") or ""),
                                             str(m.get("extport") or "") or None, ip, port,
                                             str(m.get("protocol") or "") or None, True, None,
-                                            m["_scope_names"], "central NAT: policy not checked")
+                                            m["_scope_names"], "central NAT: policy not checked",
+                                            scope="unrestricted")
             continue
 
         for path, pkg in _packages(_rpc(session, base, f"/pm/pkg/adom/{adom}")):
@@ -158,14 +241,7 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                 hit = [n for d in dst for n in (groups.get(d) or [d]) if n in vips]
                 if not hit:
                     continue
-                srcaddr = _names(pol.get("srcaddr"))
-                src_any = (any(s.lower() in ("all", "any") for s in srcaddr)
-                           and not _on(pol.get("srcaddr-negate", "disable"))
-                           and not _on(pol.get("internet-service-src", "disable")))
-                detail = None if src_any else (
-                    ("internet services: " + ", ".join(_names(pol.get("internet-service-src-name"))))
-                    if _on(pol.get("internet-service-src", "disable"))
-                    else ("not " if _on(pol.get("srcaddr-negate", "disable")) else "") + ", ".join(srcaddr))
+                scope_, detail = sources.classify(pol)
                 for vname in hit:
                     for m in _vip_mappings(vips[vname]):
                         for rng, port in _mapped(m):
@@ -174,7 +250,9 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                 yield Published(
                                     NAME, container, str(pol.get("policyid")), pol.get("name") or None, vname,
                                     str(m.get("extip") or ""), str(m.get("extport") or "") or None, ip, port,
-                                    str(m.get("protocol") or "") or None, src_any, detail,
+                                    str(m.get("protocol") or "") or None, scope_ != "strict", detail,
                                     m["_scope_names"] or scope,
                                     "range too wide to expand; not matched to hosts" if ips == [rng] and "-" in rng
-                                    else None)
+                                    else None, scope=scope_)
+        log(f"{adom}: source address types met: "
+            + (", ".join(f"{t}={n}" for t, n in sources.types_seen.most_common()) or "none"))

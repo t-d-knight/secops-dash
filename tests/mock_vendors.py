@@ -108,7 +108,19 @@ FMG_VIPS = [
                      {"ip": "10.1.5.71", "port": 8443, "status": "disable"}]},
     {"name": "vip-dyn", "dynamic_mapping": [{"_scope": [{"name": "FGT-BR", "vdom": "root"}],
                                              "extip": "198.51.100.80", "mappedip": [{"range": "10.1.5.80"}]}]},
+    {"name": "vip-negate", "extip": "198.51.100.90", "mappedip": [{"range": "10.1.5.90"}]},
+    {"name": "vip-sdn", "extip": "198.51.100.91", "mappedip": [{"range": "10.1.5.91"}]},
 ]
+# source address objects: a partner /29 (strict), a country (geo), a /16-sized range (broad), a
+# blocklist, an SDN connector address (type the collector doesn't classify -> broad)
+FMG_ADDRS = [
+    {"name": "partner-net", "type": "ipmask", "subnet": ["203.0.113.0", "255.255.255.248"]},
+    {"name": "geo-au", "type": "geography", "country": "AU"},
+    {"name": "big-range", "type": "iprange", "start-ip": "100.64.0.0", "end-ip": "100.64.255.255"},
+    {"name": "blocklist", "type": "ipmask", "subnet": "192.0.2.0 255.255.255.0"},
+    {"name": "sdn-thing", "type": "dynamic"},
+]
+FMG_ADDRGRP = [{"name": "grp-au", "member": ["geo-au", "partner-net"]}]
 FMG_VIPGRP = [{"name": "grp-range", "member": ["vip-range"]}]
 FMG_PKGS = [{"name": "default", "type": "pkg", "scope member": [{"name": "FGT-HQ", "vdom": "root"}]},
             {"name": "Branch", "type": "folder",
@@ -125,10 +137,13 @@ FMG_POLICIES = {
                 _pol(11, "Partner", [{"name": "port1-internet"}], ["partner-net"], ["vip-web05"]),
                 _pol(12, "Off", ["wan1"], ["all"], ["vip-off"], status="disable"),
                 _pol(13, "Inside", ["internal"], ["all"], ["vip-internal"]),
-                _pol(14, "Range", ["wan1"], ["all"], ["grp-range"]),
-                _pol(15, "LB", ["any"], ["all"], ["vip-lb"]),
-                _pol(16, "Deny", ["wan1"], ["all"], ["vip-web04"], action="deny")],
-    "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["all"], ["vip-dyn"])],
+                _pol(14, "Range", ["wan1"], ["grp-au"], ["grp-range"]),
+                dict(_pol(15, "LB", ["any"], [], ["vip-lb"]), **{"internet-service-src": "enable",
+                                                                 "internet-service-src-name": ["Amazon-AWS"]}),
+                _pol(16, "Deny", ["wan1"], ["all"], ["vip-web04"], action="deny"),
+                dict(_pol(17, "Negate", ["wan1"], ["blocklist"], ["vip-negate"]), **{"srcaddr-negate": "enable"})],
+    "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
+                          _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
 }
 FMG_MODE = "ok"   # "fail": HTTP 401; "empty": no VIPs at all   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
 # Discover's managed-host records for the internet-exposure filter
@@ -663,6 +678,10 @@ class H(BaseHTTPRequestHandler):
                 return ok([] if FMG_MODE == "empty" else FMG_VIPS)
             if url == "/pm/config/adom/root/obj/firewall/vipgrp":
                 return ok(FMG_VIPGRP)
+            if url == "/pm/config/adom/root/obj/firewall/address":
+                return ok(FMG_ADDRS)
+            if url == "/pm/config/adom/root/obj/firewall/addrgrp":
+                return ok(FMG_ADDRGRP)
             if url == "/pm/pkg/adom/root":
                 return ok(FMG_PKGS)
             m = re.match(r"^/pm/config/adom/root/pkg/(.+)/firewall/policy$", url)

@@ -45,6 +45,10 @@ def make_session(
     s.mount("https://", adapter)
     s.mount("http://", adapter)
     s.verify = verify
+    if verify is False:   # say so once per run, not once per request
+        import warnings
+        from urllib3.exceptions import InsecureRequestWarning
+        warnings.filterwarnings("once", category=InsecureRequestWarning)
     s.headers["User-Agent"] = user_agent
     return s
 

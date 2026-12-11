@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
-from collectors.published import ADAPTERS  # noqa: E402
+from collectors.published import ADAPTERS, SCOPES  # noqa: E402
 from collectors.published_services import host_ip_map  # noqa: E402
 from db import pg_connect  # noqa: E402
 from http_client import make_session  # noqa: E402
@@ -47,8 +47,16 @@ def main() -> int:
             rc = 1
             continue
         ips = {p.int_ip for p in found}
-        print(f"[{name}] published services: {len(found)} "
-              f"({sum(p.src_any for p in found)} to any source, {sum(not p.src_any for p in found)} restricted)")
+        by = collections.Counter(p.scope for p in found)
+        print(f"[{name}] published services: {len(found)} ("
+              + ", ".join(f"{sc} {by.get(sc, 0)}" for sc in SCOPES) + ")")
+        hosts = collections.defaultdict(set)
+        for p in found:
+            if p.int_ip in ip_map:
+                hosts[p.int_ip].add(SCOPES.index(p.scope))
+        tags = collections.Counter(SCOPES[min(v)] for v in hosts.values())
+        print(f"[{name}] matched addresses by broadest scope (what the Exposure- tags would say): "
+              + ", ".join(f"{sc} {tags.get(sc, 0)}" for sc in SCOPES))
         print(f"[{name}] rules: {len({(p.container, p.rule_id) for p in found})}, "
               f"objects: {len({p.object_name for p in found})}, containers: {len({p.container for p in found})}")
         print(f"[{name}] internal addresses: {len(ips)}, matched to a known server: "
