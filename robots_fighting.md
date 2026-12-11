@@ -65,6 +65,18 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch drill-downs; server list sorted by urgency
+- **Status:** pushed, not deployed.
+- **Changed:** dashboard only. Clicking a top tile's number, or a count in Exposure x status, opens "Servers
+  behind a number" full screen with just those servers (same pattern as the Servers / patch compliance drills:
+  hidden `focus` / `dkey` variables, `viewPanel`; Watch, Site and Team carried over). Server lists sort
+  vulnerable, vulnerable no fix, can't tell, no finding, patched; public -> possibly public -> internal within
+  each (TK's order).
+- **Verified:** e2e, all passed, 208 checks (3 new: every tile's drill lists exactly what it counts, an
+  Exposure x status cell drills to the same servers, sort order).
+- **Not verified / open:** the click-through in the live Grafana (viewPanel takes the numeric id on 10.x; 11+
+  changed the full-screen URL, as noted in the access doc).
+
 ### 2026-12-11, Claude for TK: CVE watch progress chart shows patched alongside vulnerable
 - **Status:** pushed, not deployed. (3e39625's deploy stopped on a config.yaml indentation error; TK fixed the
   file and ran the skipped schema and dashboard steps by hand.)

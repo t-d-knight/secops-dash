@@ -1009,6 +1009,50 @@ def main() -> int:
                     check(False, f"{os.path.basename(path)} :: {p.get('title')} :: {e}".splitlines()[0])
     check(n > 0, f"{n} dashboard queries executed cleanly")
 
+    # CVE watch drill-down: each tile's link lists exactly the servers the tile counts
+    from urllib.parse import unquote
+    d = json.load(open(os.path.join(ROOT, "grafana", "secops-cve-watch.json")))
+
+    def walk_cw(ps):
+        for p in ps:
+            yield p
+            yield from walk_cw(p.get("panels", []))
+    cw = list(walk_cw(d["panels"]))
+    drill = next(p for p in cw if p["type"] == "table" and p["title"].startswith("Servers behind a number"))
+    mism, tried = [], 0
+    for p in cw:
+        links = (p.get("fieldConfig", {}).get("defaults", {}).get("links") or []) if p["type"] == "stat" else []
+        if not links:
+            continue
+        focus = unquote(re.search(r"var-focus=([^&]+)", links[0]["url"]).group(1))
+        assert f"viewPanel={drill['id']}" in links[0]["url"]
+        cur.execute(dash_sql(p["targets"][0]["rawSql"]))
+        tile = cur.fetchone()[0]
+        cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % focus.replace("'", "''"))))
+        listed = len(cur.fetchall())
+        tried += 1
+        if tile != listed:
+            mism.append((focus, tile, listed))
+    check(tried == 7 and not mism, f"every tile's drill-down lists what it counts ({tried} tiles, mismatches {mism})")
+    tier = next(p for p in cw if p.get("title") == "Exposure x status")
+    cur.execute(dash_sql(tier["targets"][0]["rawSql"]))
+    cols = [c[0] for c in cur.description]
+    row = dict(zip(cols, next(r for r in cur.fetchall() if r[0] == "Public")))
+    cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'Vulnerable in this tier'")
+                         .replace("${dkey:sqlstring}", "'Public'")))
+    check(len(cur.fetchall()) == row["Vulnerable"], f"Exposure x status cell drills to the same servers ({row})")
+    servers = next(p for p in cw if p.get("title") == "Servers")
+    cur.execute(dash_sql(servers["targets"][0]["rawSql"]))
+    cols = [c[0] for c in cur.description]
+    order = [(r[cols.index("Status")], r[cols.index("Exposure")]) for r in cur.fetchall()]
+    rank = lambda st: 0 if st == "Vulnerable" else 1 if st == "Vulnerable: no fix" else 4 if st == "Patched" \
+        else 3 if st == "No finding" else 2   # noqa: E731
+    ex = {"Public": 0, "Possibly public": 1, "Internal": 2}
+    keys = [(rank(st), ex[e]) for st, e in order]
+    check(keys == sorted(keys) and order[0][0] == "Vulnerable", f"server list: vulnerable first, patched last, "
+          f"public before possibly public before internal within each: {order}")
+    conn.rollback()
+
     print("== remediation access (restricted Grafana login)")
     import remediation_access as ra
     conn.rollback()

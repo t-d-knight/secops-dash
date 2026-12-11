@@ -2365,7 +2365,9 @@ CW_HELP = {
     "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
                   "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
     "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
-    "Servers": "Every server LogicMonitor says runs the service, most urgent first. "
+    "Servers": "Every server LogicMonitor says runs the service, most urgent first: vulnerable, then vulnerable "
+               "with no fix, can't tell, no finding, patched last; public before possibly public before internal "
+               "within each. Click any number in the tiles or in Exposure x status to list just those servers. "
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
@@ -2407,9 +2409,46 @@ def cw_team(col):
 CW_ANY = ("h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site) AND "
           + cw_team("coalesce(nullif(h.team, ''), '(no team)')"))
 CW_WHERE = CW_ANY + " AND h.source = 'LogicMonitor'"
-CW_RANK = ("CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END, "
-           "CASE h.status WHEN 'Vulnerable' THEN 0 WHEN 'No sensor' THEN 1 WHEN 'Sensor stale' THEN 2 "
-           "WHEN 'Not assessed' THEN 3 ELSE 4 END")
+# Server lists: vulnerable (patchable) first, then vulnerable with no fix, can't tell, no finding, patched
+# last; within each, public -> possibly public -> internal.
+CW_RANK = ("CASE WHEN h.status = 'Vulnerable' AND NOT h.no_fix THEN 0 WHEN h.status = 'Vulnerable' THEN 1 "
+           "WHEN h.status IN ('No sensor', 'Sensor stale', 'Not assessed') THEN 2 WHEN h.status = 'No finding' THEN 3 "
+           "ELSE 4 END, CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END")
+CW_UID = "secops-cve-watch"
+CANT_TELL = "h.status IN ('No sensor', 'Sensor stale', 'Not assessed')"
+# Drill-down: focus -> the condition the clicked number counts (tile titles; Exposure x status columns use $KEY)
+CW_FOCUS = {
+    "Public + vulnerable": "h.exposure = 'Public' AND h.status = 'Vulnerable'",
+    "Possibly public + vulnerable": "h.exposure = 'Possibly public' AND h.status = 'Vulnerable'",
+    "Internal + vulnerable": "h.exposure = 'Internal' AND h.status = 'Vulnerable'",
+    "Patched / no finding": "h.status IN ('Patched', 'No finding')",
+    "Restart pending (vulnerable)": "h.status = 'Vulnerable' AND h.reboot_required",
+    "No fix available": "h.status = 'Vulnerable' AND h.no_fix",
+    "Can't tell": CANT_TELL,
+    "Vulnerable in this tier": "h.exposure = $KEY AND h.status = 'Vulnerable'",
+    "No fix in this tier": "h.exposure = $KEY AND h.status = 'Vulnerable' AND h.no_fix",
+    "Patched in this tier": "h.exposure = $KEY AND h.status = 'Patched'",
+    "No finding in this tier": "h.exposure = $KEY AND h.status = 'No finding'",
+    "Can't tell in this tier": f"h.exposure = $KEY AND {CANT_TELL}",
+    "All in this tier": "h.exposure = $KEY",
+}
+CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
+               h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
+               CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
+               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
+               h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
+               CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
+               h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
+               coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
+               h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
+"""
+
+
+def stat_drill(panel, focus, drill_id, noun="these servers"):
+    """Clicking a stat's number opens the drill panel listing what it counts."""
+    url = (f"/d/{CW_UID}/?${{watch:queryparam}}&${{site:queryparam}}&${{team:queryparam}}"
+           f"&var-focus={quote(focus)}&var-dkey=&viewPanel={drill_id}")
+    panel["fieldConfig"]["defaults"]["links"] = [{"title": f"List {noun}", "url": url}]
 RED_AT_1 = [{"color": "green", "value": None}, {"color": "red", "value": 1}]
 ORANGE_AT_1 = [{"color": "green", "value": None}, {"color": "orange", "value": 1}]
 
@@ -2431,45 +2470,34 @@ def cve_watch():
 
     b.row("Where things stand")
     cnt = "SELECT count(*) FROM cve_watch_hosts h WHERE " + CW_WHERE
-    b.stat("Public + vulnerable", f"{cnt} AND h.exposure = 'Public' AND h.status = 'Vulnerable'", thresholds=RED_AT_1,
-           w=3)
-    b.stat("Possibly public + vulnerable", f"{cnt} AND h.exposure = 'Possibly public' AND h.status = 'Vulnerable'",
-           thresholds=ORANGE_AT_1, w=3)
-    b.stat("Internal + vulnerable", f"{cnt} AND h.exposure = 'Internal' AND h.status = 'Vulnerable'",
-           thresholds=ORANGE_AT_1, w=3)
-    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green", w=3)
-    b.stat("Restart pending (vulnerable)", f"{cnt} AND h.status = 'Vulnerable' AND h.reboot_required",
-           thresholds=ORANGE_AT_1, w=3)
-    b.stat("No fix available", f"{cnt} AND h.status = 'Vulnerable' AND h.no_fix",
-           thresholds=[{"color": "green", "value": None}, {"color": "purple", "value": 1}], w=3)
-    b.stat("Can't tell", f"{cnt} AND h.status IN ('No sensor', 'Sensor stale', 'Not assessed')",
-           thresholds=ORANGE_AT_1, w=3)
+    tiles = []
+    for title, kw in (("Public + vulnerable", {"thresholds": RED_AT_1}),
+                      ("Possibly public + vulnerable", {"thresholds": ORANGE_AT_1}),
+                      ("Internal + vulnerable", {"thresholds": ORANGE_AT_1}),
+                      ("Patched / no finding", {"color": "green"}),
+                      ("Restart pending (vulnerable)", {"thresholds": ORANGE_AT_1}),
+                      ("No fix available", {"thresholds": [{"color": "green", "value": None},
+                                                           {"color": "purple", "value": 1}]}),
+                      ("Can't tell", {"thresholds": ORANGE_AT_1})):
+        tiles.append((b.stat(title, f"{cnt} AND {CW_FOCUS[title]}", w=3, **kw), title))
     b.stat("Last checked", """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
            WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s", w=3,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
                        {"color": "red", "value": 10800}])
 
     b.table("Servers", f"""
-        SELECT h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
-               h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
-               CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
-               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
-               h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
-               CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
-               h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
-               coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
-               h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
+        SELECT {CW_COLS}
         FROM cve_watch_hosts h WHERE {CW_WHERE}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
-    b.table("Exposure x status", f"""
+    tier_tbl = b.table("Exposure x status", f"""
         SELECT h.exposure AS "Exposure",
                count(*) FILTER (WHERE h.status = 'Vulnerable') AS "Vulnerable",
                count(*) FILTER (WHERE h.status = 'Vulnerable' AND h.no_fix) AS "Of which no fix",
                count(*) FILTER (WHERE h.status = 'Patched') AS "Patched",
                count(*) FILTER (WHERE h.status = 'No finding') AS "No finding",
-               count(*) FILTER (WHERE h.status IN ('No sensor', 'Sensor stale', 'Not assessed')) AS "Can't tell",
+               count(*) FILTER (WHERE {CANT_TELL}) AS "Can't tell",
                count(*) AS "Servers"
         FROM cve_watch_hosts h WHERE {CW_WHERE}
         GROUP BY h.exposure
@@ -2494,6 +2522,23 @@ def cve_watch():
         FROM cve_watch_hosts h WHERE {CW_ANY} AND h.source = 'Falcon only'
         ORDER BY {CW_RANK}, h.hostname""", h=12,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
+
+    b.row("Servers behind a number", collapsed=True)
+    drill = b.table("Servers behind a number", f"""
+        SELECT {CW_COLS}
+        FROM cve_watch_hosts h WHERE {CW_WHERE} AND {focus_case(CW_FOCUS)}
+        ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
+        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
+    drill["title"] = "Servers behind a number: ${focus} ${dkey}"
+    drill["description"] = ("The servers counted in the number you clicked (a tile, or a cell in Exposure x status), "
+                            "same filters. Opened directly it's empty. Esc goes back. " + EXPORT_HINT)
+    for panel, title in tiles:
+        stat_drill(panel, title, drill["id"])
+    drill_links(tier_tbl, CW_UID, drill["id"],
+                {"Vulnerable": "Vulnerable in this tier", "Of which no fix": "No fix in this tier",
+                 "Patched": "Patched in this tier", "No finding": "No finding in this tier",
+                 "Can't tell": "Can't tell in this tier", "Servers": "All in this tier"},
+                {"dkey": fld("Exposure")}, keep=("watch", "site", "team"), noun="these servers")
 
     b.row("Progress")
     trend = b.ts("Vulnerable vs patched over time", f"""
@@ -2524,9 +2569,10 @@ def cve_watch():
                 "definition": "teams from cve_watch_hosts (LogicMonitor)", "refresh": 1, "sort": 0,
                 "multi": True, "includeAll": True, "allValue": "'__all'",
                 "current": {"text": "All", "value": "$__all"}}
-    d = dashboard("secops-cve-watch", "SecOps CVE watch",
+    d = dashboard(CW_UID, "SecOps CVE watch",
                   "Live patch status and exposure of the servers an urgent CVE affects (cve_watch.py, every 30 min).",
-                  b, help=CW_HELP, time_from="now-7d", extra_vars=(watch_var, team_var))
+                  b, help=CW_HELP, time_from="now-7d",
+                  extra_vars=(watch_var, team_var, textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")))
     d["refresh"] = "5m"
     return d
 
