@@ -8,6 +8,7 @@ Grafana dashboards. Exits non-zero on any failure.
 
 Needs a Postgres it may DROP/CREATE the database `secops_e2e` on.
 """
+import collections
 import csv
 import datetime as dt
 import glob
@@ -843,7 +844,7 @@ def main() -> int:
         "lkh-srv01": ("Patched", "Possibly public", "LogicMonitor", False),
         "rvh-app02": ("No sensor", "Internal", "LogicMonitor", False),
         "rvh-web01": ("Vulnerable", "Public", "LogicMonitor", True),
-        "rvh-web02": ("Vulnerable", "Possibly public", "LogicMonitor", False),
+        "rvh-web02": ("Vulnerable", "Internal", "LogicMonitor", False),
         "rvh-intra01": ("No finding", "Internal", "LogicMonitor", False),
         "rvh-old01": ("Sensor stale", "Possibly public", "LogicMonitor", False),
         "rvh-intra02": ("Vulnerable", "Public", "LogicMonitor", True),
@@ -857,13 +858,24 @@ def main() -> int:
           f"1:1 NAT egress IP seen by Hadrian -> Public, with Hadrian's name: {h['rvh-web01'][4:6]}")
     check(h["rvh-intra02"][4] == ["localhost"] and "resolves internally to its address 127.0.0.1" in h["rvh-intra02"][5],
           f"external name resolving in internal DNS to the server's own IP -> Public: {h['rvh-intra02'][4:6]}")
-    check("shared by 2 servers" in h["rvh-web02"][5], f"shared egress IP -> Possibly public: {h['rvh-web02'][5]}")
+    check("shared by 2 servers (outbound NAT; not evidence it's published)" in h["rvh-web02"][5],
+          f"shared egress IP: a note, not a tier (default): {h['rvh-web02'][5]}")
+    cfg_nat = os.path.join(tmp, "config-shared-nat.yaml")
+    open(cfg_nat, "w").write(open(cfgp).read().replace("exposure: {dmz:", "exposure: {shared_nat_counts_as_possible: true, dmz:"))
+    subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_nat], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    check(hosts()["rvh-web02"][1] == "Possibly public", "shared_nat_counts_as_possible: true restores the old rule")
+    watch()
     check("Falcon marks it internet-exposed" in h["lkh-srv01"][5] and "DMZ match: Falcon tag" in h["rvh-old01"][5],
           f"Falcon internet exposure and DMZ rule -> Possibly public: {h['lkh-srv01'][5]} / {h['rvh-old01'][5]}")
     check("no findings yet for CVE-2026-145705" in h["lkh-srv01"][6],
           f"a CVE Falcon isn't assessing yet is called out: {h['lkh-srv01'][6]}")
     cves = dict((c, (o, f)) for c, o, f in q(cur, "SELECT cve_id, open_hosts, fixed_hosts FROM cve_watch_cves"))
     check(cves == {"CVE-2026-142748": (5, 1), "CVE-2026-145705": (0, 0)}, f"per-CVE Falcon coverage: {cves}")
+    sl = dict(q(cur, """SELECT slice, sum(hosts) FROM cve_watch_counts
+                        WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts) GROUP BY 1"""))
+    check(sl == {"Unpatched": 3, "Patched": 1, "No finding": 1, "Can't tell": 2},
+          f"each run records the donut slice: {sl}")
     counted = q(cur, "SELECT sum(hosts) FROM cve_watch_counts WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts)")
     check(counted == [(7,)], f"progress counts cover LogicMonitor servers only, not Falcon-only ones: {counted}")
     by_team = dict(q(cur, """SELECT team, sum(hosts) FROM cve_watch_counts
@@ -1164,6 +1176,13 @@ def main() -> int:
     cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'Vulnerable in this tier'")
                          .replace("${dkey:sqlstring}", "'Public'")))
     check(len(cur.fetchall()) == row["Vulnerable"], f"Exposure x status cell drills to the same servers ({row})")
+    pct = next(p for p in cw if p.get("title") == "Patch status over time (% of servers)")
+    cur.execute(dash_sql(pct["targets"][0]["rawSql"]).replace("AND ('__all' IN ('Systems','Cyber','Power BI','(no team)')", "AND (TRUE"))
+    tot = collections.defaultdict(float)
+    for t_, _m, v in cur.fetchall():
+        tot[t_] += float(v)
+    check(tot and all(abs(v - 100) < 0.6 for v in tot.values()),
+          f"percent chart: every check adds up to 100% ({len(tot)} checks, e.g. {list(tot.values())[:3]})")
     servers = next(p for p in cw if p.get("title") == "Servers")
     cur.execute(dash_sql(servers["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]

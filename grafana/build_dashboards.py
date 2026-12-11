@@ -2459,11 +2459,12 @@ CW_HELP = {
                                 "'No finding' says nothing about it. For such a CVE with a fixed_by rule in config, "
                                 "the build/KB columns count the servers above judged by Windows build (live from "
                                 "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
-    "Vulnerable vs patched over time": "At each 30-minute check: vulnerable servers per exposure tier (left axis), "
-                                       "and servers patched (right axis: Falcon closed the finding, or the build / "
-                                       "KB check says fixed). 'No finding' servers aren't counted as patched. "
-                                       "LogicMonitor's servers only. Checks from before the Team filter existed "
-                                       "show only with Team = All.",
+    "Patch status over time (% of servers)": "The donut, over time: each 30-minute check's servers split into "
+        "Unpatched (red), Restart pending (amber), No fix (purple), Patched (green), No finding and Can't tell, as a "
+        "share of all LogicMonitor servers in the watch. Green growing = progress. Checks before 11 Dec afternoon only "
+        "recorded vulnerable / not, so their vulnerable share all shows as Unpatched.",
+    "Vulnerable servers by exposure": "Vulnerable servers per exposure tier at each check (counts). Checks from "
+                                      "before the Team filter existed show only with Team = All.",
 }
 CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Patched": "green", "No finding": "green"}
@@ -2641,23 +2642,30 @@ def cve_watch():
                 {"dkey": fld("Exposure")}, keep=("watch", "site", "team"), noun="these servers")
 
     b.row("Progress")
-    trend = b.ts("Vulnerable vs patched over time", f"""
-        SELECT checked_at AS time,
-               CASE WHEN status = 'Patched' THEN 'Patched' ELSE exposure || ': vulnerable' END AS metric,
-               sum(hosts) AS value
+    # rows from before the slice was recorded only know the status: vulnerable ones count as Unpatched
+    slice_expr = ("coalesce(slice, CASE status WHEN 'Vulnerable' THEN 'Unpatched' WHEN 'Patched' THEN 'Patched' "
+                  "WHEN 'No finding' THEN 'No finding' ELSE 'Can''t tell' END)")
+    order = "ARRAY[" + ", ".join("'%s'" % n.replace("'", "''") for n, _ in reversed(CW_DONUT)) + "]"
+    pct = b.ts("Patch status over time (% of servers)", f"""
+        WITH s AS (
+          SELECT checked_at, {slice_expr} AS slice, sum(hosts) AS n
+          FROM cve_watch_counts
+          WHERE watch = ${{watch:sqlstring}} AND {rng_ts('checked_at')} AND {cw_team('team')}
+          GROUP BY 1, 2)
+        SELECT checked_at AS time, slice AS metric,
+               round(100.0 * n / sum(n) OVER (PARTITION BY checked_at), 1) AS value
+        FROM s ORDER BY 1, array_position({order}, slice)""", w=24, h=10, unit="percent", stack=True,
+        colors=dict(CW_DONUT), minmax=(0, 100))
+    pct["fieldConfig"]["defaults"]["custom"].update({"fillOpacity": 70, "lineWidth": 1})
+    pct["options"]["tooltip"] = {"mode": "multi", "sort": "none"}
+    b.ts("Vulnerable servers by exposure", f"""
+        SELECT checked_at AS time, exposure || ': vulnerable' AS metric, sum(hosts) AS value
         FROM cve_watch_counts
-        WHERE watch = ${{watch:sqlstring}} AND status IN ('Vulnerable', 'Patched') AND {rng_ts('checked_at')}
+        WHERE watch = ${{watch:sqlstring}} AND status = 'Vulnerable' AND {rng_ts('checked_at')}
           AND {cw_team('team')}
-        GROUP BY 1, 2 ORDER BY 1""", w=24, h=9,
-        colors={**{f"{k}: vulnerable": v for k, v in CW_EXPOSURE_COLORS.items() if k != "Internal"},
-                "Internal: vulnerable": "yellow", "Patched": "green"})
-    # patched runs into the hundreds while public/possibly public vulnerable stay in single figures:
-    # its own axis on the right keeps those visible
-    trend["fieldConfig"]["overrides"].append({
-        "matcher": {"id": "byName", "options": "Patched"},
-        "properties": [{"id": "custom.axisPlacement", "value": "right"},
-                       {"id": "custom.axisLabel", "value": "Patched"},
-                       {"id": "custom.lineWidth", "value": 2}]})
+        GROUP BY 1, 2 ORDER BY 1""", w=24, h=7,
+        colors={"Public: vulnerable": "red", "Possibly public: vulnerable": "orange",
+                "Internal: vulnerable": "yellow"})
 
     watch_var = {"name": "watch", "type": "query", "label": "Watch", "datasource": DS,
                  "query": "SELECT DISTINCT watch FROM cve_watch_hosts WHERE NOT retired ORDER BY 1",
@@ -2671,7 +2679,7 @@ def cve_watch():
                 "current": {"text": "All", "value": "$__all"}}
     d = dashboard(CW_UID, "SecOps CVE watch",
                   "Live patch status and exposure of the servers an urgent CVE affects (cve_watch.py, every 30 min).",
-                  b, help=CW_HELP, time_from="now-7d",
+                  b, help=CW_HELP, time_from="now-24h",
                   extra_vars=(watch_var, team_var, textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")))
     d["refresh"] = "5m"
     return d

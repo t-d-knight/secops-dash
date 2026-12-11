@@ -49,7 +49,8 @@ Each run, per watch (config `cve_watch.watches`):
                         server's own addresses; its own public IP; its egress
                         IP when no other server shares it (1:1 NAT); or its
                         hostname; or listed in exposure.public_hosts
-       Possibly public  published to listed sources only; Falcon says internet-exposed; its egress IP is one
+       Possibly public  published to listed sources only; Falcon says internet-exposed;
+                        (only with exposure.shared_nat_counts_as_possible:) its egress IP is one
                         Hadrian sees but several servers share it; it has a
                         public IP Hadrian doesn't list; it matches exposure.dmz;
                         or listed in exposure.possible_hosts
@@ -409,7 +410,7 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
     `dns_map` = resolve_internal()'s internal address -> external names;
     `published` = load_published(): what the firewalls / load balancers say they publish."""
     hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
-    public, possible, ext_names = [], [], set()
+    public, possible, ext_names, notes = [], [], set(), []
 
     nic = {str(ip) for ip in ((asset or {}).get("ips") or [])} | {str(ip) for ip in ((lm or {}).get("ips") or [])}
     # the edge's own config: the strongest evidence there is
@@ -446,9 +447,12 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
             ext_names |= hadrian_ip_names.get(ext, set())
             public.append(f"egress IP {ext} is its own (1:1 NAT) and seen externally "
                           f"(ports {_ports(hadrian_ips[ext])})")
-        else:
+        elif ecfg.get("shared_nat_counts_as_possible"):
             possible.append(f"egress IP {ext} seen externally, shared by {n} servers "
                             f"(one of them may be published)")
+        else:   # outbound NAT says nothing about inbound access: a note, not a tier
+            notes.append(f"egress IP {ext} is seen externally but shared by {n} servers (outbound NAT; "
+                         f"not evidence it's published)")
 
     for nm_lower, (nm, _) in hadrian_names.items():
         if nm_lower.split(".")[0] == hk:
@@ -474,10 +478,10 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
 
     names = sorted(ext_names, key=str.lower)
     if public:
-        return PUBLIC, "; ".join(public + possible), names
+        return PUBLIC, "; ".join(public + possible + notes), names
     if possible:
-        return POSSIBLE, "; ".join(possible), names
-    return INTERNAL, "no sign of external exposure", names
+        return POSSIBLE, "; ".join(possible + notes), names
+    return INTERNAL, "; ".join(["no sign of external exposure"] + notes), names
 
 
 def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves: List[str],
@@ -682,11 +686,11 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                 "WHERE watch = %s AND checked_at < %s AND NOT retired", (wname, now))
     # progress chart: servers LogicMonitor says run the service. "Falcon only" can be every Windows server
     # when the CVE sits in a shared component (.NET Framework), which would bury the servers that matter.
-    counts = collections.Counter((r["exposure"], r["status"], r["team"] or NO_TEAM)
+    counts = collections.Counter((r["exposure"], r["status"], r["team"] or NO_TEAM, donut_slice(r))
                                  for r in rows if r["source"] == "LogicMonitor")
     if counts:
-        execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, team, hosts) "
-                            "VALUES %s", [(wname, now, e, s, t, n) for (e, s, t), n in counts.items()])
+        execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, team, slice, hosts) "
+                            "VALUES %s", [(wname, now, e, s, t, sl, n) for (e, s, t, sl), n in counts.items()])
     cur.execute("DELETE FROM cve_watch_cves WHERE watch = %s", (wname,))
     execute_values(cur, "INSERT INTO cve_watch_cves (watch, cve_id, open_hosts, fixed_hosts, by_build_missing, "
                         "by_build_fixed, by_build_unknown, checked_at) VALUES %s",
@@ -705,6 +709,13 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                     "matched_external_names": sum(1 for r in rows if r["external_names"]),
                     "alerts": len(to_alert)}
     return w.get("title") or wname, to_alert
+
+
+def donut_slice(r: Dict[str, Any]) -> str:
+    """The dashboard donut's slice for a host row (one each, no overlap)."""
+    if r["status"] == VULN:
+        return "No fix" if r.get("no_fix") else "Restart pending" if r.get("reboot_required") else "Unpatched"
+    return {PATCHED: "Patched", NO_FINDING: "No finding"}.get(r["status"], "Can't tell")
 
 
 def send_alert(cfg, title: str, rows: List[Dict[str, Any]], max_hosts: int) -> bool:

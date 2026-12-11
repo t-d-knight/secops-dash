@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch progress as % of servers; shared outbound NAT no longer a tier
+- **Status:** pushed, not deployed.
+- **Why:** TK's screenshot: the trend chart was squeezed into the last hours of a 7-day range, and "Possibly public:
+  vulnerable" sat near the whole estate, most likely the shared-egress-NAT rule (outbound NAT says nothing about
+  inbound access; the firewall config is now read directly). TK wants the donut's split as a % over time.
+- **Changed:** `cve_watch_counts.slice` (donut slice per run). Dashboard: "Patch status over time (% of servers)",
+  100% stacked in the donut's colours; "Vulnerable servers by exposure" (counts) below it; default range 24h.
+  `cve_watch.py`: shared egress NAT seen externally is a note in "Why exposed", not Possibly public, unless
+  `exposure.shared_nat_counts_as_possible: true` (the earlier rule TK approved; now off by default).
+- **Verified:** e2e, all passed, 227 checks (3 new: slice recorded per run, percentages add to 100 per check,
+  the switch restores the old rule).
+- **Not verified / open:** that shared NAT really is what filled "Possibly public" live (TK to check the
+  "Why exposed" column on that tile's drill-down). Pre-deploy points have no slice: their vulnerable share shows
+  as Unpatched.
+
 ### 2026-12-11, Claude for TK: published services classified by source scope; unmatched list
 - **Status:** pushed, not deployed. Nothing tagged in Falcon yet (exposure_tags off, never --apply'd).
 - **Why:** TK's first live probe worked, but most services counted as "restricted" because any srcaddr other than

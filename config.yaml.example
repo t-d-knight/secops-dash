@@ -420,6 +420,9 @@ cve_watch:
   exposure:                        # applies to every watch; a watch can override with its own `exposure:`
     public_hosts: []               # short hostnames known to be published (e.g. via a reverse proxy)
     possible_hosts: []
+    shared_nat_counts_as_possible: false   # a server whose OUTBOUND NAT address the external scan sees, shared
+                                           # with other servers: off = a note only (it says nothing about inbound;
+                                           # with the firewall config read, published_services is the evidence)
     dmz:                           # regexes; any hit -> Possibly public
       falcon_groups: []            # e.g. ["(?i)dmz"]
       falcon_tags: []

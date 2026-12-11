@@ -1277,6 +1277,8 @@ DDL_STATEMENTS = [
     );
     """,
     "ALTER TABLE cve_watch_counts ADD COLUMN IF NOT EXISTS team TEXT;",
+    # the donut slice (Unpatched / Restart pending / No fix / Patched / No finding / Can't tell); NULL before 2026-12-11 pm
+    "ALTER TABLE cve_watch_counts ADD COLUMN IF NOT EXISTS slice TEXT;",
     "ALTER TABLE cve_watch_counts DROP CONSTRAINT IF EXISTS cve_watch_counts_pkey;",   # team joined the grain
     "CREATE INDEX IF NOT EXISTS idx_cve_watch_counts ON cve_watch_counts (watch, checked_at);",
     # Per CVE: how many Falcon findings exist estate-wide. Zero = Spotlight isn't
