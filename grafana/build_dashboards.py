@@ -2668,8 +2668,9 @@ def cve_watch():
                 "Internal: vulnerable": "yellow"})
 
     watch_var = {"name": "watch", "type": "query", "label": "Watch", "datasource": DS,
-                 "query": "SELECT DISTINCT watch FROM cve_watch_hosts WHERE NOT retired ORDER BY 1",
-                 "definition": "SELECT DISTINCT watch FROM cve_watch_hosts", "refresh": 1, "sort": 1,
+                 # oldest watch first: it opens by default, and a newly added watch doesn't take its place
+                 "query": "SELECT watch FROM cve_watch_hosts WHERE NOT retired GROUP BY watch ORDER BY min(first_seen), watch",
+                 "definition": "watches, oldest first", "refresh": 1, "sort": 0,
                  "multi": False, "includeAll": False}
     team_var = {"name": "team", "type": "query", "label": "Team", "datasource": DS,
                 "query": "SELECT DISTINCT trim(t) FROM cve_watch_hosts, unnest(string_to_array("

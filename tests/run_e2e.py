@@ -922,15 +922,18 @@ def main() -> int:
         'no_fix_builds: {"7601": "Server 2008 R2", "9600": null}}}'))
     cur.execute("UPDATE assets SET kernel_version = '10.0.17763.9999', last_seen = now() - interval '10 days' "
                 "WHERE source_asset_id = 'aid2'")   # live says .5000, seen 2 days ago
-    cur.execute("UPDATE assets SET kernel_version = '10.0.14393.7000' WHERE source_asset_id = 'aid7'")  # build not listed
-    cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2950' WHERE source_asset_id = 'aid12'")
+    cur.execute("UPDATE assets SET kernel_version = '10.0.17763.7000' WHERE source_asset_id = 'aid7'")  # at/above
+    # KB active but the kernel file still on the older build (live 2026-12-11: an IIS-only update doesn't
+    # replace the kernel): the KB decides, not the build
+    cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2000' WHERE source_asset_id = 'aid12'")
     cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2000' WHERE source_asset_id = 'aid11'")
     cur.execute("UPDATE assets SET kernel_version = NULL WHERE source_asset_id = 'aid8'")
     cur.execute("UPDATE assets SET kernel_version = '6.1.7601.24000' WHERE source_asset_id = 'aid4'")   # 2008 R2
-    for aid, pats in (("aid2", '[]'),   # nightly: nothing; live (mock) has the KB and a restart pending
-                      ("aid7", '[{"id": "5143580", "status": "active"}, {"id": "KB5000001", "status": "active"}]'),
+    for aid, pats in (("aid2", '[]'),   # nightly: nothing; live (mock): a list without our KB, restart pending
+                      ("aid7", '[]'),   # no list at all: only the build can speak
                       ("aid8", '[{"id": "KB5143580", "status": "pending"}]'),
-                      ("aid12", '[{"id": "KB5143580", "status": "failed"}]')):
+                      ("aid11", '[{"id": "KB5143580", "status": "failed"}, {"id": "KB5000002", "status": "active"}]'),
+                      ("aid12", '[{"id": "5143580", "status": "active"}]')):
         cur.execute("""INSERT INTO host_patch_status (aid, installed_patches) VALUES (%s, %s)
                        ON CONFLICT (aid) DO UPDATE SET installed_patches = EXCLUDED.installed_patches""", (aid, pats))
     conn.commit()
@@ -938,19 +941,29 @@ def main() -> int:
     conn.commit()
     h = hosts()
     det = lambda k: h[k][6]   # noqa: E731
-    check(r.returncode == 0 and h["lkh-srv01"][0] == "Vulnerable" and "restart pending" in det("lkh-srv01")
-          and "10.0.17763.5000" in det("lkh-srv01"),
-          f"KB installed but live build below the fix: restart pending -> Vulnerable, live build used: {det('lkh-srv01')}")
+    check(r.returncode == 0 and h["lkh-srv01"][0] == "Vulnerable"
+          and "listed KB not in Falcon's installed-patch list (build 10.0.17763.5000)" in det("lkh-srv01"),
+          f"Falcon's list (live) without the KB -> missing; live build used, not the nightly one at/above the fix: "
+          f"{det('lkh-srv01')}")
     rb = q(cur, "SELECT host_key, reboot_required FROM cve_watch_hosts WHERE host_key IN ('lkh-srv01', 'rvh-web01')")
     conn.commit()
     check(dict(rb) == {"lkh-srv01": True, "rvh-web01": None},
           f"restart pending from the live installed-patches call; none known -> NULL: {rb}")
-    check("CVE-2026-105519 fixed: KB5143580 installed" in det("rvh-web01") and h["rvh-web01"][0] == "Vulnerable",
-          f"build not listed, KB installed -> fixed for that CVE (still open for NemesIIS): {det('rvh-web01')}")
-    check("CVE-2026-105519 fixed: build 10.0.20348.2950" in det("rvh-intra02"),
-          f"build at or above the fix -> fixed: {det('rvh-intra02')}")
-    check(h["rvh-old01"][0] == "Vulnerable" and "below .2900" in det("rvh-old01"),
-          f"build below the fix -> Vulnerable even with a stale sensor: {det('rvh-old01')}")
+    check("CVE-2026-105519 fixed: build 10.0.17763.7000 at or above .6000" in det("rvh-web01")
+          and h["rvh-web01"][0] == "Vulnerable",
+          f"no patch list, build at or above the fix -> fixed for that CVE (still open for NemesIIS): {det('rvh-web01')}")
+    check("CVE-2026-105519 fixed: KB5143580 installed (active in Falcon)" in det("rvh-intra02"),
+          f"KB active, kernel build still older -> fixed (the KB decides): {det('rvh-intra02')}")
+    check(h["rvh-old01"][0] == "Vulnerable" and "listed KB not in Falcon's installed-patch list" in det("rvh-old01"),
+          f"KB only 'failed' in the list -> not installed -> Vulnerable, even with a stale sensor: {det('rvh-old01')}")
+    import cve_watch as cw
+    rule = {"kbs": ["KB5143580"], "min_build": {"20348": 2900}}
+    ev = [cw.fixed_by_evidence(rule, "10.0.20348.2000", None)[0],
+          cw.fixed_by_evidence(rule, "10.0.20348.2000", {"5000001": "active"})[0],
+          cw.fixed_by_evidence(dict(rule, absent_kb_is_missing=False), "10.0.20348.2000", {"5000001": "active"})[0],
+          cw.fixed_by_evidence(rule, "10.0.20348.2900", None)[0]]
+    check(ev == ["unknown", "missing", "unknown", "fixed"],
+          f"build below + no list -> can't tell; list without KB -> missing (switchable); build at fix -> fixed: {ev}")
     check("CVE-2026-105519 not fixed: KB5143580 pending in Falcon: installed, restart pending" in det("rvh-web02"),
           f"KB 'pending' in Falcon, no build rule -> restart pending, not fixed: {det('rvh-web02')}")
     nf = dict(q(cur, "SELECT host_key, no_fix FROM cve_watch_hosts WHERE NOT retired"))
@@ -985,8 +998,7 @@ def main() -> int:
     st = q(cur, "SELECT status, stats ? 'live_patches_error' FROM collector_runs WHERE collector = 'cve_watch' "
                 "ORDER BY started_at DESC LIMIT 1")
     conn.commit()
-    check(r.returncode == 0 and st == [("partial", True)] and "below .6000" in det("lkh-srv01")
-          and "restart pending" not in det("lkh-srv01"),
+    check(r.returncode == 0 and st == [("partial", True)] and "no installed-patch list from Falcon" in det("lkh-srv01"),
           f"live installed-patches call refused: nightly list used, run partial ({st}, {det('lkh-srv01')})")
     mock_vendors.PATCHES_FAIL = False
 
@@ -1094,6 +1106,27 @@ def main() -> int:
           and "source address types met:" in r.stdout
           and "matched to a known server: 2, with a Falcon sensor: 2" in r.stdout and "10.1.5" not in r.stdout,
           f"probe: counts only, no addresses ({r.stdout[-400:]})")
+
+    # a second watch beside the first: its own CVEs, rows and per-CVE table; the oldest watch is listed first
+    cfg_two = os.path.join(tmp, "config-two-watches.yaml")
+    base_cfg = open(cfgp).read()
+    assert 'lm_categories_regex: "(?i)iis"}\n' in base_cfg
+    open(cfg_two, "w").write(base_cfg.replace(
+        'lm_categories_regex: "(?i)iis"}\n',
+        'lm_categories_regex: "(?i)iis"}\n    cve-2026-105519: {title: "IIS CVE-2026-105519", '
+        'cves: ["CVE-2026-105519"], lm_categories_regex: "(?i)iis", '
+        'fixed_by: {"CVE-2026-105519": {kbs: ["KB5143580"]}}}\n', 1))
+    r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_two], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    per = dict(q(cur, "SELECT watch, count(*) FROM cve_watch_hosts WHERE NOT retired GROUP BY 1"))
+    cves = q(cur, "SELECT watch, cve_id FROM cve_watch_cves ORDER BY 1, 2")
+    order = [x[0] for x in q(cur, "SELECT watch FROM cve_watch_hosts WHERE NOT retired GROUP BY watch "
+                                  "ORDER BY min(first_seen), watch")]
+    conn.commit()
+    check(r.returncode == 0 and set(per) == {"nemesiis", "cve-2026-105519"} and per["cve-2026-105519"] > 0
+          and ("cve-2026-105519", "CVE-2026-105519") in cves and ("nemesiis", "CVE-2026-105519") not in cves
+          and order[0] == "nemesiis",
+          f"two watches side by side, own CVEs, oldest listed first: {per} {cves} {order} {r.stdout[-300:]}")
     srv.shutdown()
     srv.server_close()
 

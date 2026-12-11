@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: build/KB check fixed (KB before build); CVE-2026-105519 as its own watch
+- **Status:** pushed, not deployed. The bad logic was live for one manual run (and any cron runs until TK
+  reverted min_build): every IIS server "missing" CVE-2026-105519, 14 Pushover alerts, most likely false.
+- **Why:** with min_build filled in, all 246 servers came out missing, including the 103 with the KB active.
+  Falcon's kernel_version is the kernel file's version; an IIS-only out-of-band update doesn't replace the
+  kernel, so patched servers still report the previous build. The code trusted the build over an active KB.
+- **Changed:** `cve_watch.fixed_by_evidence`: KB active -> fixed, KB pending -> restart pending, build at/above
+  min_build -> fixed; a build below proves nothing alone; Falcon's installed-patch list present without the KB
+  -> missing (`absent_kb_is_missing`, default on: TK's fallback); no list -> can't tell. Dashboard Watch list
+  ordered oldest watch first (opens on it). Example config: CVE-2026-105519 as its own watch (TK: keep NemesIIS
+  focused), min_build / KBs / no-fix there.
+- **Verified:** e2e, all passed, 229 checks (KB active with an older kernel -> fixed; list without the KB ->
+  missing; no list + old build -> can't tell; the switch; two watches side by side, oldest first).
+- **Not verified / open:** how many servers Falcon returns no installed-patch list for (they stay "can't tell").
+
 ### 2026-12-11, Claude for TK: CVE watch progress as % of servers; shared outbound NAT no longer a tier
 - **Status:** pushed, not deployed.
 - **Why:** TK's screenshot: the trend chart was squeezed into the last hours of a 7-day range, and "Possibly public:

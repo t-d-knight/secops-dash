@@ -86,7 +86,7 @@ WATCH_VULNS = [
 ]
 # Spotlight installed patches (cve_watch asks for its servers by aid filter)
 INSTALLED_PATCHES = [{"aid": "aid2", "hostname": "LKH-SRV01", "reboot_required": "Yes",
-                      "installed_patches": [{"id": "KB5143580", "status": "active"}]}]
+                      "installed_patches": [{"id": "KB5000001", "status": "active"}]}]   # a list, not our KB
 PATCHES_FAIL = False     # True: 400, as if the endpoint didn't accept the aid filter
 CVE_WATCH_FAIL = False
 

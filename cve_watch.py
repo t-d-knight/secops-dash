@@ -334,11 +334,23 @@ def no_fix_os(rule: Dict[str, Any], kernel: Optional[str]) -> Optional[str]:
     return None
 
 
-def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Dict[str, str]):
+def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Optional[Dict[str, str]]):
     """One CVE on one server, from its build and installed KBs -> ('fixed'|'missing'|'unknown', how).
-    `kbs`: KB digits -> 'active' | 'pending' (see _kbs)."""
+    `kbs`: KB digits -> 'active' | 'pending' (see _kbs); None or empty = Falcon gave no installed-patch list.
+
+    Order of evidence (live finding, 2026-12-11): Falcon's kernel_version is the KERNEL FILE's version, and
+    an update that doesn't replace the kernel (an out-of-band IIS fix) leaves it on the previous build. So a
+    build at or above min_build proves the fix (a later cumulative update replaces the kernel), but a build
+    below it proves nothing; the installed-patch list decides:
+      no fix for the OS          -> missing (no_fix_builds)
+      listed KB active           -> fixed
+      listed KB pending          -> missing, restart pending
+      build >= min_build         -> fixed
+      list present, KB not in it -> missing (absent_kb_is_missing, default on)
+      otherwise                  -> unknown"""
     need_by_build = {str(k): int(v) for k, v in (rule.get("min_build") or {}).items() if v is not None}
     want = {re.sub(r"(?i)^kb", "", str(k)).strip() for k in as_list(rule.get("kbs"))}
+    has_list = bool(kbs)
     kbs = kbs or {}
     active = sorted(k for k in want if kbs.get(k) == "active")
     pending = sorted(k for k in want if kbs.get(k) == "pending")
@@ -347,20 +359,19 @@ def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Dict[str
     nofix = no_fix_os(rule, kernel)
     if nofix:
         return "missing", f"no fix released for {nofix}"
-    if m and m.group(1) in need_by_build:
-        need = need_by_build[m.group(1)]
-        if int(m.group(2)) >= need:
-            return "fixed", f"build {kernel} at or above .{need}"
-        if active or pending:
-            return "missing", f"{txt(active + pending)} installed but build {kernel} still below .{need}: restart pending"
-        return "missing", f"build {kernel} below .{need}"
     if active:
         return "fixed", f"{txt(active)} installed (active in Falcon)"
     if pending:
         return "missing", f"{txt(pending)} pending in Falcon: installed, restart pending"
-    if m:
-        return "unknown", f"no fixed build listed for build {m.group(1)}, no listed KB installed"
-    return "unknown", "no build or installed-KB data"
+    need = need_by_build.get(m.group(1)) if m else None
+    if need is not None and int(m.group(2)) >= need:
+        return "fixed", f"build {kernel} at or above .{need}"
+    if want and has_list and rule.get("absent_kb_is_missing", True):
+        return "missing", "listed KB not in Falcon's installed-patch list" + (
+            f" (build {kernel})" if kernel else "")
+    if not has_list:
+        return "unknown", "no installed-patch list from Falcon" + (f" (build {kernel})" if kernel else "")
+    return "unknown", "no listed KB installed, and no fixed build listed" + (f" for build {m.group(1)}" if m else "")
 
 
 # ---------------------------------------------------------------------------
@@ -641,7 +652,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         hi = host_info.get(aid) or {}
         fb = {}
         if a and fb_cves:
-            fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs") or set()) for c in fb_cves}
+            fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs")) for c in fb_cves}
             for c, (st_, _) in fb.items():
                 if h["source"] == "LogicMonitor":
                     fb_count[c][st_] += 1
