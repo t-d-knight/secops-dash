@@ -433,6 +433,14 @@ LM_DEVICES = [
 ]
 
 
+LM_GROUPS = [
+    {"id": 1, "name": "", "fullPath": "", "numOfHosts": 5, "numOfDirectHosts": 0, "appliesTo": ""},
+    {"id": 2, "name": "SQL", "fullPath": "Servers/SQL", "numOfHosts": 1, "numOfDirectHosts": 1,
+     "appliesTo": 'hasCategory("MSSQL")'},
+    {"id": 3, "name": "Empty", "fullPath": "Servers/Empty", "numOfHosts": 0, "numOfDirectHosts": 0, "appliesTo": ""},
+]
+
+
 def lm_signature_ok(header, method, resource, body=""):
     import base64, hashlib, hmac
     try:
@@ -515,6 +523,10 @@ class H(BaseHTTPRequestHandler):
             if p == "/lm/santaba/rest/device/devices":
                 size, off = int(q["size"][0]), int(q.get("offset", ["0"])[0])
                 return self._send({"total": len(LM_DEVICES), "items": LM_DEVICES[off:off + size],
+                                   "searchId": None, "isMin": False})
+            if p == "/lm/santaba/rest/device/groups":
+                size, off = int(q["size"][0]), int(q.get("offset", ["0"])[0])
+                return self._send({"total": len(LM_GROUPS), "items": LM_GROUPS[off:off + size],
                                    "searchId": None, "isMin": False})
             return self._send({"errorMessage": "not found"}, 404)
         if not self._auth_ok():

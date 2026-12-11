@@ -429,6 +429,22 @@ def main() -> int:
     check(run("collect.py", "--only", "logicmonitor") == 0, "logicmonitor re-run exited 0")
     ret = dict(q(cur, "SELECT device_id, retired FROM lm_devices WHERE device_id IN (101, 999)"))
     check(ret == {101: False, 999: True}, f"device gone from LogicMonitor is retired: {ret}")
+    cur.execute("""INSERT INTO host_insights (aid, asset_roles) VALUES ('aid2', ARRAY['Database server'])
+                   ON CONFLICT (aid) DO NOTHING RETURNING aid""")
+    added_insight = cur.fetchone()
+    conn.commit()
+    r = subprocess.run([sys.executable, "tools/role_probe.py", "--config", cfgp], cwd=ROOT,
+                       capture_output=True, text=True)
+    out = r.stdout
+    check(r.returncode == 0 and "  MSSQL: 1 / 1" in out and "  Cisco: 1 / 0" in out
+          and "  Server Endpoints: 1 / 1" in out and "Database server + MSSQL: 1" in out
+          and "Servers/SQL: 1 (1) [hasCategory(\"MSSQL\")]" in out and "Servers/Empty" not in out
+          and "sccm.updateGroup=3" in out and "\n  : " not in out and "wmi.pass" not in out and "snmp.community" not in out
+          and "lkh-srv01" not in out.lower() and "10.9.0.4" not in out and "FAILED" not in out,
+          f"role probe: names and counts only, no hostnames, IPs or credential names ({out}{r.stderr[-400:]})")
+    if added_insight:
+        cur.execute("DELETE FROM host_insights WHERE aid = 'aid2'")
+        conn.commit()
 
     print("== Check Point edge block")
     def hec_calls():

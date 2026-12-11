@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: role probe (step 0 of server role tags)
+- **Status:** pushed, not deployed (run by hand; nothing scheduled).
+- **Why:** TK wants servers tagged by function (`Role-` tags, as with IIS for CVE watch) for targeted hunts and
+  Falcon policies. Rules have to be written from the real LogicMonitor category / group names, which aren't known.
+- **Changed:** `tools/role_probe.py` (new, read-only, names and counts only): LogicMonitor categories, kept
+  property values, Falcon `host_insights.asset_roles`, role x category overlap, Spotlight product families on
+  servers; LM API GETs for device groups (size + appliesTo) and property names. Mock `/device/groups`; e2e check.
+- **Decided (owner, 2026-12-12):** prefix `Role-`; Falcon evidence (computed asset roles, installed products) may
+  add roles; widening `tools/falcon_tag_sync.py` to a `Role-` prefix approved (AGENTS.md rule 4 to be updated
+  with the code, opt-in and piloted like `Exposure-`).
+- **Verified:** e2e: the new check passes. 3 other failures (stale sensor x2, action outcome case 5) also fail with
+  the test changes stashed, so they predate this; not investigated. Identifier check clean.
+- **Not verified / open:** LM v3 `/device/groups` field names (`numOfHosts`, `numOfDirectHosts`, `appliesTo`)
+  are from the docs, mock only. Next: role rules in config + `server_roles` table from the probe output.
+
 ### 2026-12-11, Claude for TK: Public needs the firewall to route the address here; inference capped
 - **Status:** pushed, not deployed.
 - **Why:** TK: servers on networks whose internal domain matches a public domain were marked Public by the
