@@ -65,6 +65,26 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: a WAN rule alone isn't internet exposure ("WAN available")
+- **Status:** pushed, not deployed.
+- **Why:** TK: a rule that only admits from WAN interfaces probably isn't internet-facing; unless there's
+  evidence it's clearly public, call it WAN available.
+- **Changed:** `published_services.reach` (internet | wan) from the policy's srcintf: FortiManager
+  `wan_interfaces` (wan*, SD-WAN zones, `any`; wins over `internet_interfaces`, which now only names the
+  internet: ISP / outside / untrust). Central NAT records are wan. View `published_exposure`: a wan row counts
+  as internet only when the external scan (Hadrian) sees its external address. CVE watch: WAN-only publication
+  -> "WAN available" in the reason, tier Internal (`exposure.wan_tier: possible` -> Possibly public); it no
+  longer corroborates DNS / egress inference. Tag sync: `Exposure-WAN` below every internet scope, and refuses
+  Exposure- tags when WAN services exist but the last hadrian run isn't complete and recent. Email & External
+  dashboard reads the view (scope stats = internet-facing only, new WAN only stat). Probe prints reach counts.
+  Touches: collectors (published), schema, cve_watch, tag sync, Grafana, docs, tests.
+- **Verified:** e2e: new checks pass (reach per interface, WAN rule seen externally -> Public, WAN-only ->
+  Internal, wan_tier, Exposure-WAN, probe). Same 3 failures as before (unrelated). Identifier check clean.
+- **Not verified / open:** the evidence is only "the external scan sees the external address"; a globally
+  routable external address alone doesn't count (the probe counts those so the owner can decide). On first
+  deploy, servers now tagged Exposure-Unrestricted from wan1 rules will move to Exposure-WAN in one plan:
+  expect a large first diff (max_changes). Old rows (reach NULL) read as internet until the next pull.
+
 ### 2026-12-12, Claude for TK: role probe (step 0 of server role tags)
 - **Status:** pushed, not deployed (run by hand; nothing scheduled).
 - **Why:** TK wants servers tagged by function (`Role-` tags, as with IIS for CVE watch) for targeted hunts and

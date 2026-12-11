@@ -55,7 +55,9 @@ the real organisation's details exist only in untracked files on the server that
    Falcon grouping tags under the `Patch-` and `Team-` prefixes on servers, and nothing else.
    **Extended by the owner on 2026-12-11** to the `Exposure-` prefix (`Exposure-Unrestricted`,
    `-Geo`, `-Broad`, `-Strict`: the broadest source scope published to the server), from published_services only, opt-in with `falcon_tag_sync.exposure_tags`,
-   for populating Falcon host groups. It has its
+   for populating Falcon host groups. **2026-12-12:** plus `Exposure-WAN` (published from a WAN interface
+   only and not seen by the external scan), and the owner approved a `Role-` prefix for server roles
+   (not built yet; opt-in and piloted like `Exposure-` when it is). It has its
    own API client (Hosts: Write), is dry-run by default and is never called by the collectors. Don't
    widen what it touches, or add another writer, without the owner's say-so.
 5. **Don't rewrite shared history.** No force-push, no history rewrites, no deleting branches unless the

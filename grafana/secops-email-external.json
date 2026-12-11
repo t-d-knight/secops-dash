@@ -2069,7 +2069,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "What the edge's own config publishes to the internet (FortiManager: enabled ACCEPT policies from internet interfaces to a VIP), matched to servers by internal address. Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS ranges, large or unclassified sources), **Strict** (named hosts / small subnets)."
+        "content": "What the edge's own config publishes (FortiManager: enabled ACCEPT policies from internet or WAN interfaces to a VIP), matched to servers by internal address. Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS ranges, large or unclassified sources), **Strict** (named hosts / small subnets). **WAN only**: from a WAN interface, and the external scan doesn't see the external address, so not counted as internet-facing."
       }
     },
     {
@@ -2079,7 +2079,7 @@
       "gridPos": {
         "x": 0,
         "y": 92,
-        "w": 3,
+        "w": 2,
         "h": 4
       },
       "datasource": {
@@ -2119,7 +2119,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
         }
       ],
       "description": "Rules x internal addresses the firewall publishes to the internet (one row per internal address and port a rule reaches)."
@@ -2129,9 +2129,9 @@
       "type": "stat",
       "title": "Internal addresses",
       "gridPos": {
-        "x": 3,
+        "x": 2,
         "y": 92,
-        "w": 3,
+        "w": 2,
         "h": 4
       },
       "datasource": {
@@ -2171,7 +2171,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
+          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
         }
       ],
       "description": "Distinct internal addresses something is published to."
@@ -2181,7 +2181,7 @@
       "type": "stat",
       "title": "Unrestricted",
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 92,
         "w": 3,
         "h": 4
@@ -2227,7 +2227,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) = 'unrestricted'"
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'unrestricted'"
         }
       ],
       "description": "Published services any internet source can reach (all / any, or a negated blocklist)."
@@ -2237,7 +2237,7 @@
       "type": "stat",
       "title": "Geo-restricted",
       "gridPos": {
-        "x": 9,
+        "x": 7,
         "y": 92,
         "w": 3,
         "h": 4
@@ -2283,7 +2283,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) = 'geo'"
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'geo'"
         }
       ],
       "description": "Published to a country / region (geography objects): anyone there, attackers included."
@@ -2293,7 +2293,7 @@
       "type": "stat",
       "title": "Broad",
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 92,
         "w": 3,
         "h": 4
@@ -2339,7 +2339,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) = 'broad'"
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'broad'"
         }
       ],
       "description": "Published to cloud / SaaS provider ranges (internet services), ranges wider than strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe)."
@@ -2349,7 +2349,7 @@
       "type": "stat",
       "title": "Strict",
       "gridPos": {
-        "x": 15,
+        "x": 13,
         "y": 92,
         "w": 3,
         "h": 4
@@ -2391,13 +2391,65 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) = 'strict'"
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'strict'"
         }
       ],
       "description": "Published only to named hosts, FQDNs or small subnets (partners, vendors)."
     },
     {
       "id": 46,
+      "type": "stat",
+      "title": "WAN only",
+      "gridPos": {
+        "x": 16,
+        "y": 92,
+        "w": 2,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'wan'"
+        }
+      ],
+      "description": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted under its source scope instead."
+    },
+    {
+      "id": 47,
       "type": "stat",
       "title": "No known server",
       "gridPos": {
@@ -2447,13 +2499,13 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL"
+          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL"
         }
       ],
       "description": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring."
     },
     {
-      "id": 47,
+      "id": 48,
       "type": "stat",
       "title": "No Falcon sensor",
       "gridPos": {
@@ -2503,13 +2555,13 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL"
+          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL"
         }
       ],
       "description": "Published internal addresses with no managed Falcon host on them (includes ones only LogicMonitor knows)."
     },
     {
-      "id": 48,
+      "id": 49,
       "type": "table",
       "title": "Published, no known server",
       "gridPos": {
@@ -2558,6 +2610,10 @@
                       "Strict": {
                         "color": "text",
                         "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
                       }
                     }
                   }
@@ -2579,13 +2635,13 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT CASE coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\", coalesce(p.note, '') AS \"Note\" FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'], coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)), p.int_ip, p.rule_id LIMIT 1000"
+          "rawSql": "SELECT CASE CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\", coalesce(p.note, '') AS \"Note\" FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END), p.int_ip, p.rule_id LIMIT 1000"
         }
       ],
       "description": "Every published service whose internal address no server claims, broadest scope first. Check each: decommission the VIP, or get the box a sensor."
     },
     {
-      "id": 49,
+      "id": 50,
       "type": "table",
       "title": "Published servers",
       "gridPos": {
@@ -2634,6 +2690,10 @@
                       "Strict": {
                         "color": "text",
                         "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
                       }
                     }
                   }
@@ -2683,7 +2743,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(fa.hostname, lm.name) AS \"Server\", CASE WHEN fa.aid IS NULL THEN 'No' ELSE 'Yes' END AS \"Falcon\", CASE coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\" FROM published_services p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL) ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'], coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)), 1, p.rule_id LIMIT 1000"
+          "rawSql": "SELECT coalesce(fa.hostname, lm.name) AS \"Server\", CASE WHEN fa.aid IS NULL THEN 'No' ELSE 'Yes' END AS \"Falcon\", CASE CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\" FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL) ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END), 1, p.rule_id LIMIT 1000"
         }
       ],
       "description": "Servers the firewall publishes, broadest scope first. A server with several services appears once per service."

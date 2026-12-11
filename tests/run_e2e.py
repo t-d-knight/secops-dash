@@ -899,6 +899,19 @@ def main() -> int:
           and "(same name), but no firewall rule routes it here" in cases[3][1],
           f"inference needs the firewall: DNS + VIP here -> Public; VIP to another server -> capped; inference_tier "
           f"note -> Internal with the note; same hostname only -> capped; strict rule -> Possibly public: {tiers}")
+    wrow = dict(pubrow("10.0.0.5"), exposure_reach="wan", fw_reach="wan", seen_externally=False)
+    wan_cases = [
+        cw0.classify_exposure("x", asset, None, hd, {}, {}, False, {}, 1, {"10.0.0.5": [wrow]}),
+        cw0.classify_exposure("x", asset, None, hd, {}, {}, False, {"wan_tier": "possible"}, 1, {"10.0.0.5": [wrow]}),
+        cw0.classify_exposure("x", asset, None, hd, {}, dns, False, {}, 1, {"10.0.0.5": [wrow]}),
+        cw0.classify_exposure("x", asset, None, hd, {}, {}, False, {}, 1,
+                              {"10.0.0.5": [wrow, pubrow("10.0.0.5", "strict")]}),
+    ]
+    check([c[0] for c in wan_cases] == ["Internal", "Possibly public", "Possibly public", "Possibly public"]
+          and wan_cases[0][1].startswith("WAN available: ") and "WAN available" in wan_cases[3][1]
+          and "but no firewall rule routes its public address here" in wan_cases[2][1],
+          f"WAN-only rule: Internal with 'WAN available' (wan_tier possible -> Possibly public); it doesn't make an "
+          f"internal DNS match Public; beside an internet strict rule -> Possibly public: {wan_cases}")
     check("shared by 2 servers (outbound NAT; not evidence it's published)" in h["rvh-web02"][5],
           f"shared egress IP: a note, not a tier (default): {h['rvh-web02'][5]}")
     cfg_nat = os.path.join(tmp, "config-shared-nat.yaml")
@@ -1047,7 +1060,13 @@ def main() -> int:
     pub = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, rule_id, int_port, src_any, src_detail, container,
                                                 device_scope, ext_ip, src_scope FROM published_services
                                          WHERE NOT retired""")}
+    reach = dict(q(cur, """SELECT int_ip, fw_reach || '/' || exposure_reach FROM published_exposure
+                           WHERE NOT retired AND int_ip IN ('10.1.5.20', '10.1.5.40', '10.1.5.41', '10.1.5.70')"""))
     conn.commit()
+    check(reach == {"10.1.5.40": "wan/wan", "10.1.5.70": "wan/wan", "10.1.5.41": "internet/internet",
+                    "10.1.5.20": "wan/internet"},
+          f"reach: wan1 / any = WAN; an internet-named interface = internet; a WAN rule whose external address the "
+          f"external scan sees counts as internet: {reach}")
     check(sorted(pub) == ["10.1.5.20", "10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80",
                           "10.1.5.90", "10.1.5.91"],
           f"only enabled ACCEPT policies from internet interfaces to a VIP; ranges expanded, disabled real server "
@@ -1079,9 +1098,13 @@ def main() -> int:
     conn.commit()
     r, _ = watch()
     h = hosts()
-    check(h["rvh-web04"][1] == "Public" and "fortimanager publishes 198.51.100.40:443 -> 10.1.5.40:443 "
-          "(root/default rule 10 'Web in', vip-web04) to any source" in h["rvh-web04"][5],
-          f"published by the firewall to any source -> Public, rule named: {h['rvh-web04'][1:2]} {h['rvh-web04'][5]}")
+    check(h["rvh-web04"][1] == "Internal" and "WAN available: fortimanager publishes 198.51.100.40:443 -> "
+          "10.1.5.40:443 (root/default rule 10 'Web in', vip-web04) from a WAN interface only, to any source; the "
+          "external scan doesn't see its external address" in h["rvh-web04"][5],
+          f"published from a WAN interface only, not seen externally -> WAN available, not Public: "
+          f"{h['rvh-web04'][1:2]} {h['rvh-web04'][5]}")
+    check(h["rvh-web01"][1] == "Public" and "(a WAN rule, and the external scan sees its external address)"
+          in h["rvh-web01"][5], f"WAN rule the external scan sees -> Public: {h['rvh-web01'][1:2]} {h['rvh-web01'][5]}")
     check(h["rvh-web05"][1] == "Possibly public" and "listed sources only (partner-net (8 addresses))" in h["rvh-web05"][5],
           f"published to listed sources only -> Possibly public: {h['rvh-web05'][1:2]} {h['rvh-web05'][5]}")
 
@@ -1097,11 +1120,11 @@ def main() -> int:
     r, plan = tag_plan(", exposure_tags: true")
     exp = {aid: tuple(" ".join(t for t in v.split() if "Exposure-" in t) for v in pv) for aid, pv in plan.items()}
     exp = {aid: v for aid, v in exp.items() if any(v)}
-    check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-Unrestricted", ""),
+    check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-WAN", ""),
                                        "aid7": ("FalconGroupingTags/Exposure-Unrestricted", ""),
                                        "aid14": ("FalconGroupingTags/Exposure-Strict", ""),
                                        "aid2": ("", "FalconGroupingTags/Exposure-Published")},
-          f"Exposure- tags by broadest scope; an Exposure- tag no longer earned is removed: {exp} "
+          f"Exposure- tags by broadest scope, WAN-only -> Exposure-WAN; one no longer earned is removed: {exp} "
           f"{r.stdout[-300:]}")
     r, plan = tag_plan("")
     check(r.returncode == 0 and not any("Exposure-" in a + b for a, b in plan.values()),
@@ -1146,6 +1169,9 @@ def main() -> int:
     check(r.returncode == 0 and "published services: 10 (unrestricted 3, geo 3, broad 3, strict 1)" in r.stdout
           and "by broadest scope (what the Exposure- tags would say): unrestricted 2, geo 0, broad 0, strict 1" in r.stdout
           and "source address types met:" in r.stdout
+          and "by reach (interface the rule admits from): internet 1, wan 9" in r.stdout
+          and "WAN records: 9; external address seen by the external scan (-> internet-facing): 1; not seen "
+              "(-> WAN available): 8, of which with a globally routable external address: 0" in r.stdout
           and "matched to a known server: 3, with a Falcon sensor: 3" in r.stdout and "10.1.5" not in r.stdout,
           f"probe: counts only, no addresses ({r.stdout[-400:]})")
 
@@ -1247,9 +1273,11 @@ def main() -> int:
     tier = next(p for p in cw if p.get("title") == "Exposure x status")
     cur.execute(dash_sql(tier["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]
-    row = dict(zip(cols, next(r for r in cur.fetchall() if r[0] == "Public")))
+    tiers_ = {r[0]: r for r in cur.fetchall()}
+    tname = next(t_ for t_ in ("Public", "Possibly public", "Internal") if t_ in tiers_)
+    row = dict(zip(cols, tiers_[tname]))
     cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'Vulnerable in this tier'")
-                         .replace("${dkey:sqlstring}", "'Public'")))
+                         .replace("${dkey:sqlstring}", "'%s'" % tname)))
     check(len(cur.fetchall()) == row["Vulnerable"], f"Exposure x status cell drills to the same servers ({row})")
     pct = next(p for p in cw if p.get("title") == "Patch status over time (% of servers)")
     cur.execute(dash_sql(pct["targets"][0]["rawSql"]).replace("AND ('__all' IN ('Systems','Cyber','Power BI','(no team)')", "AND (TRUE"))

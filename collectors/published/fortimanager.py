@@ -2,10 +2,9 @@
 FortiManager: what the FortiGates it manages publish, from the policy packages
 and VIP objects in its database (JSON-RPC API, read calls only).
 
-Published = an ENABLED, ACCEPT firewall policy, from an internet-facing
-interface (`internet_interfaces`, a regex over the policy's srcintf; "any"
-counts), whose dstaddr is a VIP (directly or in a VIP group). One record per
-internal address / port the VIP maps to:
+Published = an ENABLED, ACCEPT firewall policy, from an internet or WAN
+interface (regexes over the policy's srcintf), whose dstaddr is a VIP (directly
+or in a VIP group). One record per internal address / port the VIP maps to:
   static-nat / port forward   extip[:extport] -> mappedip[:mappedport]
   load-balance                extip:extport  -> each realserver ip:port
   dynamic_mapping             per-device overrides of the above, each its own
@@ -19,9 +18,18 @@ address objects and groups, broadest member wins:
                 or name it can't classify (the cautious side, with a note)
   strict        hosts, FQDNs, subnets / ranges up to strict_max_addresses
 
+Reach (owner, 2026-12-12: a WAN rule alone isn't evidence of internet exposure):
+  wan       any srcintf matches `wan_interfaces` (wan1, SD-WAN zones, "any"):
+            "WAN available" unless the external scan sees the external address
+  internet  otherwise, a srcintf matching `internet_interfaces` (named for the
+            internet: ISP, outside, untrust)
+  wan_interfaces wins where both match, so an older internet_interfaces that
+  still lists wan.* / any keeps working. A policy with both kinds of srcintf is
+  internet.
+
 Central NAT mode (`central_nat: true`): policies don't reference VIPs, so every
-enabled VIP is taken as published from any source, with a note saying the
-policy wasn't checked. IPv6 VIPs (vip6), proxy policies and global (header /
+enabled VIP is taken as published from any source, reach wan (no interface to
+judge by), with a note saying the policy wasn't checked. IPv6 VIPs (vip6), proxy policies and global (header /
 footer) policies aren't read yet.
 
 Config (collectors.published_services.sources[]):
@@ -29,7 +37,8 @@ Config (collectors.published_services.sources[]):
     type: fortimanager
     base_url: "https://fortimanager.example.org"   # JSON-RPC at <base_url>/jsonrpc
     adoms: ["root"]                                 # default: every ADOM the key can see
-    internet_interfaces: "(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"
+    internet_interfaces: "(?i)(internet|outside|untrust|isp)"
+    wan_interfaces: "(?i)^(any|wan.*|virtual-wan-link|.*sd-?wan.*)$"
     central_nat: false
     strict_max_addresses: 256                       # ASSUMED: a wider source range counts as broad
     verify_tls: true                                # or a CA bundle path
@@ -51,7 +60,14 @@ from collectors.published.base import SCOPES, Published, expand
 
 NAME = "fortimanager"
 IMPLEMENTED = True
-DEFAULT_INTERNET = r"(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"
+DEFAULT_INTERNET = r"(?i)(internet|outside|untrust|isp)"
+DEFAULT_WAN = r"(?i)^(any|wan.*|virtual-wan-link|.*sd-?wan.*)$"
+
+
+def policy_reach(srcintf: List[str], inet, wan) -> Optional[str]:
+    """'internet' / 'wan' for the interfaces a policy admits from, None if neither (an internal policy)."""
+    kinds = {"wan" if wan.search(i) else "internet" if inet.search(i) else None for i in srcintf}
+    return "internet" if "internet" in kinds else "wan" if "wan" in kinds else None
 
 
 class FmgError(RuntimeError):
@@ -223,6 +239,7 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
         raise FmgError(f"source {src.get('name')}: api_key missing (secrets.yaml)")
     session.headers["Authorization"] = f"Bearer {src['api_key']}"
     inet = re.compile(src.get("internet_interfaces") or DEFAULT_INTERNET)
+    wan = re.compile(src.get("wan_interfaces") or DEFAULT_WAN)
     central = bool(src.get("central_nat"))
 
     adoms = as_list(src.get("adoms")) or [a.get("name") for a in _rpc(session, base, "/dvmdb/adom", ["name"])
@@ -249,7 +266,7 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                             str(m.get("extport") or "") or None, ip, port,
                                             str(m.get("protocol") or "") or None, True, None,
                                             m["_scope_names"], "central NAT: policy not checked",
-                                            scope="unrestricted")
+                                            scope="unrestricted", reach="wan")
             continue
 
         for path, pkg in _packages(_rpc(session, base, f"/pm/pkg/adom/{adom}")):
@@ -259,8 +276,8 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
             for pol in _rpc(session, base, f"/pm/config/adom/{adom}/pkg/{path}/firewall/policy"):
                 if not _on(pol.get("status", "enable")) or not _on(pol.get("action")):
                     continue
-                srcintf = _names(pol.get("srcintf"))
-                if not any(inet.search(i) for i in srcintf):
+                reach = policy_reach(_names(pol.get("srcintf")), inet, wan)
+                if reach is None:
                     continue
                 dst = _names(pol.get("dstaddr"))
                 hit = [n for d in dst for n in (groups.get(d) or [d]) if n in vips]
@@ -278,6 +295,6 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                     str(m.get("protocol") or "") or None, scope_ != "strict", detail,
                                     m["_scope_names"] or scope,
                                     "range too wide to expand; not matched to hosts" if ips == [rng] and "-" in rng
-                                    else None, scope=scope_)
+                                    else None, scope=scope_, reach=reach)
         log(f"{adom}: source address types met: "
             + (", ".join(f"{t}={n}" for t, n in sources.types_seen.most_common()) or "none"))

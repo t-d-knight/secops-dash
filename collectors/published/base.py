@@ -21,6 +21,7 @@ class Published:
     device_scope: List[str] = field(default_factory=list)   # devices / VDOMs the rule is installed on
     note: Optional[str] = None
     scope: Optional[str] = None     # unrestricted | geo | broad | strict (see SCOPES); None -> from src_any
+    reach: str = "internet"         # internet | wan (see REACHES): which side of the edge the rule admits from
 
     def __post_init__(self):
         if self.scope is None:
@@ -33,6 +34,13 @@ class Published:
 SCOPES = ("unrestricted", "geo", "broad", "strict")
 SCOPE_LABEL = {"unrestricted": "any source", "geo": "geo-restricted sources", "broad": "broad sources",
                "strict": "listed sources only"}
+
+
+# Which side the rule admits traffic from (owner, 2026-12-12). "internet": an interface named for the internet
+# (ISP, outside, untrust). "wan": a WAN interface / SD-WAN zone / "any" -- the inter-site WAN may be all it
+# reaches, so it is NOT evidence of internet exposure on its own. A wan record counts as internet only when the
+# external scan sees its external address (view published_exposure, used by cve_watch and the tag sync).
+REACHES = ("internet", "wan")
 
 
 MAX_RANGE = 256   # an internal range wider than this is stored once, unexpanded, and not matched to hosts

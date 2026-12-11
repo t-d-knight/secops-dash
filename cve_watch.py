@@ -51,6 +51,10 @@ Each run, per watch (config `cve_watch.watches`):
                         its hostname -- is Public only when the firewall routes that
                         public address to this server; otherwise it's capped at
                         Possibly public (exposure.inference_tier: note -> a note)
+                        A rule from a WAN interface (published_exposure.exposure_reach
+                        = 'wan') isn't internet exposure unless the external scan sees
+                        its external address: "WAN available", shown in the reason,
+                        tier Internal (exposure.wan_tier: possible -> Possibly public)
        Possibly public  published to listed sources only; Falcon says internet-exposed;
                         (only with exposure.shared_nat_counts_as_possible:) its egress IP is one
                         Hadrian sees but several servers share it; it has a
@@ -393,13 +397,18 @@ def _regex_hit(patterns: List[str], values: List[Any]) -> Optional[str]:
 
 def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
     """Internal address -> the published services that reach it (published_services, any source)."""
-    cur.execute("""SELECT to_regclass('published_services') IS NOT NULL""")
-    if not cur.fetchone()[0]:
+    cur.execute("""SELECT to_regclass('published_services') IS NOT NULL, to_regclass('published_exposure') IS NOT NULL""")
+    has_table, has_view = cur.fetchone()
+    if not has_table:
         return {}
-    cur.execute("""SELECT int_ip, source, container, rule_id, rule_name, object_name, ext_ip, ext_port,
-                          int_port, src_any, src_detail,
-                          coalesce(src_scope, CASE WHEN src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope
-                   FROM published_services WHERE NOT retired""")
+    # the view (made by the nightly schema step) decides WAN vs internet; before it exists, the old meaning
+    reach = "exposure_reach, fw_reach, seen_externally" if has_view else \
+        "'internet' AS exposure_reach, 'internet' AS fw_reach, FALSE AS seen_externally"
+    cur.execute(f"""SELECT int_ip, source, container, rule_id, rule_name, object_name, ext_ip, ext_port,
+                           int_port, src_any, src_detail,
+                           coalesce(src_scope, CASE WHEN src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope,
+                           {reach}
+                    FROM {'published_exposure' if has_view else 'published_services'} WHERE NOT retired""")
     cols = [c[0] for c in cur.description]
     out: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
     for r in cur.fetchall():
@@ -423,7 +432,7 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
     `dns_map` = resolve_internal()'s internal address -> external names;
     `published` = load_published(): what the firewalls / load balancers say they publish."""
     hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
-    public, possible, ext_names, notes = [], [], set(), []
+    public, possible, ext_names, notes, wan = [], [], set(), [], []
     # Inference (a name or an outbound address that LOOKS related) only reaches Public when the firewall's
     # own config routes that public address to this server; otherwise it's capped (owner, 2026-12-11).
     inferred = notes if str(ecfg.get("inference_tier", "possible")).lower() == "note" else possible
@@ -436,11 +445,18 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
             if p.get("ext_ip"):
                 ext_names |= hadrian_ip_names.get(p["ext_ip"], set())
             sc = p.get("src_scope") or "unrestricted"
+            if (p.get("exposure_reach") or "internet") == "wan":
+                # owner, 2026-12-12: a rule from a WAN interface alone isn't internet exposure
+                wan.append(_published_txt(p) + " from a WAN interface only, to " + SCOPE_LABEL.get(sc, sc)
+                           + "; the external scan doesn't see its external address")
+                continue
+            seen = (p.get("fw_reach") == "wan" and p.get("seen_externally"))
             for e in expand(p.get("ext_ip") or ""):
                 if e not in fw_ext or SCOPES.index(sc) < SCOPES.index(fw_ext[e]):
                     fw_ext[e] = sc
             txt = _published_txt(p) + " to " + SCOPE_LABEL.get(sc, sc) + (
-                f" ({p['src_detail']})" if p.get("src_detail") else "")
+                f" ({p['src_detail']})" if p.get("src_detail") else "") + (
+                " (a WAN rule, and the external scan sees its external address)" if seen else "")
             (possible if sc == "strict" else public).append(txt)
     name_ips: Dict[str, Set[str]] = collections.defaultdict(set)
     for addr, nms in hadrian_ip_names.items():
@@ -522,11 +538,15 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
             possible.append(f"DMZ match: LogicMonitor {prop}")
 
     names = sorted(ext_names, key=str.lower)
+    wan_txt = ["WAN available: " + w for w in wan]
+    if str(ecfg.get("wan_tier", "internal")).lower() == "possible":
+        possible += wan_txt
+        wan_txt = []
     if public:
-        return PUBLIC, "; ".join(public + possible + notes), names
+        return PUBLIC, "; ".join(public + possible + wan_txt + notes), names
     if possible:
-        return POSSIBLE, "; ".join(possible + notes), names
-    return INTERNAL, "; ".join(["no sign of external exposure"] + notes), names
+        return POSSIBLE, "; ".join(possible + wan_txt + notes), names
+    return INTERNAL, "; ".join((wan_txt or ["no sign of external exposure"]) + notes), names
 
 
 def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves: List[str],

@@ -789,18 +789,21 @@ def endpoint_identity():
 #  3. Email & External exposure
 # =====================================================================
 # Published services (collectors/published_services.py), matched to servers by internal address at read time
-PUB_BASE = """published_services p
+PUB_BASE = """published_exposure p
     LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a
                        WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
                        ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
     LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l
                        WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE"""
 PUB_WHERE = "NOT p.retired AND p.site_label IN ($site)"
-PUB_SCOPE = "coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)"
+# scope among internet-facing services; 'wan' = published from a WAN interface only and not seen by the external
+# scan (view published_exposure; owner, 2026-12-12: WAN available, not internet-facing)
+PUB_SCOPE = "CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END"
 PUB_SCOPE_LABEL = (f"CASE {PUB_SCOPE} WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' "
-                   "WHEN 'broad' THEN 'Broad' ELSE 'Strict' END")
-PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'], {PUB_SCOPE})"
-PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text"}
+                   "WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END")
+PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], {PUB_SCOPE})"
+PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text",
+                    "WAN only": "blue"}
 
 EMAIL_EXTERNAL_HELP = {
     "Published services": "Rules x internal addresses the firewall publishes to the internet (one row per internal "
@@ -811,6 +814,9 @@ EMAIL_EXTERNAL_HELP = {
     "Broad": "Published to cloud / SaaS provider ranges (internet services), ranges wider than "
              "strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe).",
     "Strict": "Published only to named hosts, FQDNs or small subnets (partners, vendors).",
+    "WAN only": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external "
+                "address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted "
+                "under its source scope instead.",
     "No known server": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, "
                        "retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring.",
     "No Falcon sensor": "Published internal addresses with no managed Falcon host on them (includes ones only "
@@ -972,17 +978,19 @@ def email_external():
                   AND f.source_asset_id = external_assets.asset_id) AS "Open risks"
         FROM external_assets WHERE NOT retired AND site_label IN ($site)
         ORDER BY "Open risks" DESC, name LIMIT 500""", h=9, overrides=[bg("Open risks")])
-    b.row("Published by the firewall", note="What the edge's own config publishes to the internet (FortiManager: "
-          "enabled ACCEPT policies from internet interfaces to a VIP), matched to servers by internal address. "
+    b.row("Published by the firewall", note="What the edge's own config publishes (FortiManager: enabled ACCEPT "
+          "policies from internet or WAN interfaces to a VIP), matched to servers by internal address. "
           "Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS "
-          "ranges, large or unclassified sources), **Strict** (named hosts / small subnets).")
+          "ranges, large or unclassified sources), **Strict** (named hosts / small subnets). **WAN only**: from a "
+          "WAN interface, and the external scan doesn't see the external address, so not counted as internet-facing.")
     pub_cnt = f"SELECT count(*) FROM {PUB_BASE} WHERE {PUB_WHERE}"
-    b.stat("Published services", pub_cnt, thresholds=NEUTRAL, w=3)
+    b.stat("Published services", pub_cnt, thresholds=NEUTRAL, w=2)
     b.stat("Internal addresses", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE}",
-           thresholds=NEUTRAL, w=3)
-    for label, sc, th in (("Unrestricted", "unrestricted", RED_AT_1), ("Geo-restricted", "geo", ORANGE_AT_1),
-                          ("Broad", "broad", ORANGE_AT_1), ("Strict", "strict", NEUTRAL)):
-        b.stat(label, f"{pub_cnt} AND {PUB_SCOPE} = '{sc}'", thresholds=th, w=3)
+           thresholds=NEUTRAL, w=2)
+    for label, sc, th, w in (("Unrestricted", "unrestricted", RED_AT_1, 3), ("Geo-restricted", "geo", ORANGE_AT_1, 3),
+                             ("Broad", "broad", ORANGE_AT_1, 3), ("Strict", "strict", NEUTRAL, 3),
+                             ("WAN only", "wan", NEUTRAL, 2)):
+        b.stat(label, f"{pub_cnt} AND {PUB_SCOPE} = '{sc}'", thresholds=th, w=w)
     b.stat("No known server", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} "
            "AND fa.aid IS NULL AND lm.name IS NULL", thresholds=ORANGE_AT_1, w=3)
     b.stat("No Falcon sensor", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} AND fa.aid IS NULL",

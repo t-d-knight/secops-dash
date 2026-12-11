@@ -16,6 +16,9 @@ patch group a server is in, and which team manages it.
         Exposure-Geo            geo-restricted (country objects)
         Exposure-Broad          cloud / SaaS provider ranges, large ranges, unclassified sources
         Exposure-Strict         named hosts, FQDNs, small subnets only
+        Exposure-WAN            published only from a WAN interface (or "any"), and the external scan
+                                doesn't see its external address: WAN available, not shown internet-facing
+                                (owner, 2026-12-12). Any internet-facing service outranks it.
 
 Exposure- tags are for Falcon host groups (and the policies on them). They come
 only from the edge's own config, never from inference (Hadrian, DNS), so a
@@ -105,27 +108,52 @@ def is_managed(tag: str, managed=MANAGED) -> bool:
 
 
 SCOPE_TAG = {"unrestricted": "Exposure-Unrestricted", "geo": "Exposure-Geo", "broad": "Exposure-Broad",
-             "strict": "Exposure-Strict"}
+             "strict": "Exposure-Strict", "wan": "Exposure-WAN"}
+# broadest first: anything internet-facing outranks WAN-only (owner, 2026-12-12)
+TAG_ORDER = ("unrestricted", "geo", "broad", "strict", "wan")
 
 
 def exposure_tags(conn) -> Dict[str, str]:
-    """aid -> Exposure- tag for the broadest scope of anything published to one of its NIC addresses."""
+    """aid -> Exposure- tag for the broadest scope of anything published to one of its NIC addresses.
+    A service published from a WAN interface only, which the external scan doesn't see, is 'wan'
+    (view published_exposure), below every internet scope."""
     cur = conn.cursor()
     cur.execute("""SELECT a.source_asset_id,
-                          min(array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict'],
-                              coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END)))
-                   FROM assets a JOIN published_services p ON NOT p.retired AND p.int_ip = ANY(a.ips)
-                   WHERE a.source = 'falcon' AND NOT a.retired GROUP BY 1""")
-    order = ("unrestricted", "geo", "broad", "strict")
-    return {aid: SCOPE_TAG[order[rank - 1]] for aid, rank in cur.fetchall() if rank}
+                          min(array_position(%s, CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END))
+                   FROM assets a JOIN published_exposure p ON NOT p.retired AND p.int_ip = ANY(a.ips)
+                   WHERE a.source = 'falcon' AND NOT a.retired GROUP BY 1""", (list(TAG_ORDER),))
+    return {aid: SCOPE_TAG[TAG_ORDER[rank - 1]] for aid, rank in cur.fetchall() if rank}
 
 
-def published_freshness(conn) -> Tuple[Optional[str], Optional[dt.datetime]]:
+def published_freshness(conn, collector: str = "published_services") -> Tuple[Optional[str], Optional[dt.datetime]]:
     cur = conn.cursor()
-    cur.execute("""SELECT status, finished_at FROM collector_runs WHERE collector = 'published_services'
-                   AND status <> 'running' ORDER BY started_at DESC LIMIT 1""")
+    cur.execute("""SELECT status, finished_at FROM collector_runs WHERE collector = %s
+                   AND status <> 'running' ORDER BY started_at DESC LIMIT 1""", (collector,))
     r = cur.fetchone()
     return (r[0], r[1]) if r else (None, None)
+
+
+def exposure_blocker(conn, max_h: float) -> Optional[str]:
+    """Why Exposure- tags can't be managed now, or None. Needs the published_exposure view, a complete recent
+    published_services run, and -- when any service is published from a WAN interface -- a complete recent
+    external scan (hadrian): without it, WAN services the scan sees would drop to Exposure-WAN."""
+    cur = conn.cursor()
+    cur.execute("SELECT to_regclass('published_exposure') IS NOT NULL")
+    if not cur.fetchone()[0]:
+        return "view published_exposure is missing: run the nightly collection (schema step) first"
+    now = dt.datetime.now(dt.timezone.utc)
+    status, finished = published_freshness(conn)
+    if status != "ok" or not finished or now - finished > dt.timedelta(hours=max_h):
+        return (f"the last published_services run is {status or 'missing'} (finished {finished}); Exposure- tags "
+                f"need a complete run within {max_h:g}h. Fix the source")
+    cur.execute("SELECT count(*) FROM published_exposure WHERE NOT retired AND fw_reach = 'wan'")
+    if cur.fetchone()[0]:
+        status, finished = published_freshness(conn, "hadrian")
+        if status != "ok" or not finished or now - finished > dt.timedelta(hours=max_h):
+            return (f"services are published from WAN interfaces, and whether they count as internet-facing "
+                    f"depends on the external scan, but the last hadrian run is {status or 'missing'} "
+                    f"(finished {finished}); it must be complete within {max_h:g}h. Fix the hadrian collector")
+    return None
 
 
 def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, str]] = None):
@@ -235,13 +263,9 @@ def main() -> int:
 
     exposure = None
     if tcfg.get("exposure_tags"):
-        max_pub_h = float(tcfg.get("max_published_age_hours", 36))
-        status, finished = published_freshness(conn)
-        if status != "ok" or not finished or \
-                dt.datetime.now(dt.timezone.utc) - finished > dt.timedelta(hours=max_pub_h):
-            print(f"exposure_tags is on, but the last published_services run is {status or 'missing'} "
-                  f"(finished {finished}); Exposure- tags need a complete run within {max_pub_h:g}h. "
-                  "Fix the source (or set exposure_tags: false to sync the other tags).")
+        why = exposure_blocker(conn, float(tcfg.get("max_published_age_hours", 36)))
+        if why:
+            print(f"exposure_tags is on, but {why} (or set exposure_tags: false to sync the other tags).")
             return 2
         exposure = exposure_tags(conn)
         print(f"Exposure- tags on: {len(exposure)} Falcon hosts reached by a published service")

@@ -8,13 +8,14 @@ the collector, and after changing a source's config.
 """
 import argparse
 import collections
+import ipaddress
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
-from collectors.published import ADAPTERS, SCOPES  # noqa: E402
+from collectors.published import ADAPTERS, REACHES, SCOPES, expand  # noqa: E402
 from collectors.published_services import host_ip_map  # noqa: E402
 from db import pg_connect  # noqa: E402
 from http_client import make_session  # noqa: E402
@@ -29,7 +30,10 @@ def main() -> int:
     if not sources:
         print("no sources under collectors.published_services.sources")
         return 2
-    ip_map = host_ip_map(pg_connect(cfg).cursor())
+    cur = pg_connect(cfg).cursor()
+    ip_map = host_ip_map(cur)
+    cur.execute("SELECT DISTINCT unnest(ips) FROM external_assets WHERE NOT retired")
+    scanned = {str(r[0]) for r in cur.fetchall()}
     rc = 0
     for src in sources:
         name = src.get("name") or src.get("type")
@@ -57,6 +61,21 @@ def main() -> int:
         tags = collections.Counter(SCOPES[min(v)] for v in hosts.values())
         print(f"[{name}] matched addresses by broadest scope (what the Exposure- tags would say): "
               + ", ".join(f"{sc} {tags.get(sc, 0)}" for sc in SCOPES))
+        by_reach = collections.Counter(p.reach for p in found)
+        print(f"[{name}] by reach (interface the rule admits from): "
+              + ", ".join(f"{r} {by_reach.get(r, 0)}" for r in REACHES))
+        wan = [p for p in found if p.reach == "wan"]
+
+        def _global(v):
+            try:
+                return any(ipaddress.ip_address(e).is_global for e in expand(v or ""))
+            except ValueError:
+                return False
+        unseen = [p for p in wan if not any(e in scanned for e in expand(p.ext_ip or ""))]
+        glob = sum(1 for p in unseen if _global(p.ext_ip))
+        print(f"[{name}] WAN records: {len(wan)}; external address seen by the external scan (-> internet-facing): "
+              f"{len(wan) - len(unseen)}; not seen (-> WAN available): {len(unseen)}, of which with a globally "
+              f"routable external address: {glob}, private / none: {len(unseen) - glob}")
         print(f"[{name}] rules: {len({(p.container, p.rule_id) for p in found})}, "
               f"objects: {len({p.object_name for p in found})}, containers: {len({p.container for p in found})}")
         print(f"[{name}] internal addresses: {len(ips)}, matched to a known server: "

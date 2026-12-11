@@ -1225,6 +1225,34 @@ DDL_STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS idx_published_services_int_ip ON published_services (int_ip) WHERE NOT retired;",
     # who can reach it: unrestricted | geo | broad | strict (collectors/published/base.py SCOPES)
     "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS src_scope TEXT;",
+    # which side the rule admits from: internet | wan (collectors/published/base.py REACHES); NULL = collected
+    # before 2026-12-12, read as internet (the old meaning) until the next run
+    "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS reach TEXT;",
+    # Exposure as everything reads it (cve_watch, falcon_tag_sync, Grafana). Owner, 2026-12-12: a rule from a WAN
+    # interface isn't evidence of internet exposure; such a service is "WAN available" (exposure_reach = 'wan')
+    # unless the external scan (external_assets, Hadrian) sees its external address, or an address in its
+    # external range. Dropped and recreated: p.* is fixed when a view is made.
+    "DROP VIEW IF EXISTS published_exposure;",
+    r"""
+    CREATE VIEW published_exposure AS
+    SELECT p.*,
+           coalesce(p.src_scope, CASE WHEN p.src_any THEN 'unrestricted' ELSE 'strict' END) AS scope,
+           coalesce(p.reach, 'internet') AS fw_reach,
+           ext.seen AS seen_externally,
+           CASE WHEN coalesce(p.reach, 'internet') = 'internet' OR ext.seen THEN 'internet' ELSE 'wan' END
+               AS exposure_reach
+    FROM published_services p
+    CROSS JOIN LATERAL (SELECT EXISTS (
+        SELECT 1 FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip)
+        WHERE NOT e.retired AND coalesce(p.ext_ip, '') <> ''
+          AND (x.ip = p.ext_ip
+               OR CASE WHEN p.ext_ip ~ '^\d{1,3}(\.\d{1,3}){3}-\d{1,3}(\.\d{1,3}){3}$'
+                            AND x.ip ~ '^\d{1,3}(\.\d{1,3}){3}$'   -- CASE: the casts run only after the checks
+                       THEN x.ip::inet BETWEEN split_part(p.ext_ip, '-', 1)::inet
+                                           AND split_part(p.ext_ip, '-', 2)::inet
+                       ELSE FALSE END)
+    ) AS seen) ext;
+    """,
     # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
     # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
     # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these

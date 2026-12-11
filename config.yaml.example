@@ -360,8 +360,12 @@ collectors:
         type: fortimanager
         base_url: "https://fortimanager.example.org"   # JSON-RPC at <base_url>/jsonrpc
         adoms: ["root"]                                 # omit for every ADOM the key can see
-        internet_interfaces: "(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"   # srcintf regex
-        central_nat: false            # true: VIPs aren't referenced by policies; every enabled VIP counts
+        # srcintf regexes. A rule from a WAN interface / SD-WAN zone / "any" is reach "wan": WAN available,
+        # not internet-facing unless the external scan sees its external address (owner, 2026-12-12).
+        # wan_interfaces wins where both match.
+        internet_interfaces: "(?i)(internet|outside|untrust|isp)"
+        wan_interfaces: "(?i)^(any|wan.*|virtual-wan-link|.*sd-?wan.*)$"
+        central_nat: false            # true: VIPs aren't referenced by policies; every enabled VIP counts (reach wan)
         strict_max_addresses: 256     # ASSUMED: a source range wider than this is "broad", not "strict"
         verify_tls: true              # or the path of the CA bundle that signed FortiManager's cert
         # api_key -> secrets.yaml (same source name): a READ-ONLY API admin, trusted hosts = this server
@@ -382,7 +386,8 @@ falcon_tag_sync:
   # Team- tags come from lm_devices.team (collectors.logicmonitor.team_property).
   max_changes: 100                 # ASSUMED safety cap: refuse a plan touching more hosts than this
   max_lm_age_hours: 36             # refuse if the LogicMonitor pull is older than this
-  exposure_tags: false             # owner approved 2026-12-11: Exposure-Unrestricted / -Geo / -Broad / -Strict
+  exposure_tags: false             # owner approved 2026-12-11: Exposure-Unrestricted / -Geo / -Broad / -Strict,
+                                   # 2026-12-12: Exposure-WAN (WAN interface only, not seen by the external scan)
                                    # (broadest source scope published to the server, from published_services:
                                    # firewall config only, never inferred), for Falcon host groups
   max_published_age_hours: 36      # Exposure- tags need a complete published_services run this recent
@@ -424,6 +429,9 @@ cve_watch:
                                    # route the public address here. Inference -- an external name resolving
                                    # internally to the server, its own 1:1 egress address, its hostname in the
                                    # external scan -- without that is capped at "possible" ("note": a note only)
+    wan_tier: internal             # published from a WAN interface only, external address not seen by the
+                                   # external scan: "WAN available" in the reason, tier Internal; "possible" ->
+                                   # Possibly public (owner, 2026-12-12: WAN alone isn't internet-facing)
     shared_nat_counts_as_possible: false   # a server whose OUTBOUND NAT address the external scan sees, shared
                                            # with other servers: off = a note only (it says nothing about inbound;
                                            # with the firewall config read, published_services is the evidence)
