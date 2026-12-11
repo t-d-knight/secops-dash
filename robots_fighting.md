@@ -65,6 +65,15 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch progress chart shows patched alongside vulnerable
+- **Status:** pushed, not deployed. (3e39625's deploy stopped on a config.yaml indentation error; TK fixed the
+  file and ran the skipped schema and dashboard steps by hand.)
+- **Changed:** dashboard only: "Vulnerable vs patched over time": vulnerable per exposure tier (left axis) plus
+  a Patched line (right axis, so the small public counts aren't flattened). Patched = Falcon closed or build/KB
+  says fixed; "No finding" isn't counted as patched.
+- **Verified:** e2e, all passed; the chart's query run against the test data returns the expected series.
+- **Not verified / open:** how the two axes read in the live Grafana.
+
 ### 2026-12-11, Claude for TK: CVE watch dashboard puts "no fix" up front
 - **Status:** pushed, not deployed.
 - **Why:** TK wants it obvious when a vulnerable server has no fix option; the no-fix column sat far right.

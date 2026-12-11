@@ -2388,9 +2388,11 @@ CW_HELP = {
                                 "'No finding' says nothing about it. For such a CVE with a fixed_by rule in config, "
                                 "the build/KB columns count the servers above judged by Windows build (live from "
                                 "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
-    "Vulnerable servers over time": "Vulnerable servers LogicMonitor says run the service, per exposure tier, at "
-                                    "each 30-minute check. Checks from before the Team filter existed show only "
-                                    "with Team = All.",
+    "Vulnerable vs patched over time": "At each 30-minute check: vulnerable servers per exposure tier (left axis), "
+                                       "and servers patched (right axis: Falcon closed the finding, or the build / "
+                                       "KB check says fixed). 'No finding' servers aren't counted as patched. "
+                                       "LogicMonitor's servers only. Checks from before the Team filter existed "
+                                       "show only with Team = All.",
 }
 CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Patched": "green", "No finding": "green"}
@@ -2494,12 +2496,23 @@ def cve_watch():
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
     b.row("Progress")
-    b.ts("Vulnerable servers over time", f"""
-        SELECT checked_at AS time, exposure AS metric, sum(hosts) AS value
+    trend = b.ts("Vulnerable vs patched over time", f"""
+        SELECT checked_at AS time,
+               CASE WHEN status = 'Patched' THEN 'Patched' ELSE exposure || ': vulnerable' END AS metric,
+               sum(hosts) AS value
         FROM cve_watch_counts
-        WHERE watch = ${{watch:sqlstring}} AND status = 'Vulnerable' AND {rng_ts('checked_at')}
+        WHERE watch = ${{watch:sqlstring}} AND status IN ('Vulnerable', 'Patched') AND {rng_ts('checked_at')}
           AND {cw_team('team')}
-        GROUP BY 1, 2 ORDER BY 1""", w=24, h=8, colors=CW_EXPOSURE_COLORS)
+        GROUP BY 1, 2 ORDER BY 1""", w=24, h=9,
+        colors={**{f"{k}: vulnerable": v for k, v in CW_EXPOSURE_COLORS.items() if k != "Internal"},
+                "Internal: vulnerable": "yellow", "Patched": "green"})
+    # patched runs into the hundreds while public/possibly public vulnerable stay in single figures:
+    # its own axis on the right keeps those visible
+    trend["fieldConfig"]["overrides"].append({
+        "matcher": {"id": "byName", "options": "Patched"},
+        "properties": [{"id": "custom.axisPlacement", "value": "right"},
+                       {"id": "custom.axisLabel", "value": "Patched"},
+                       {"id": "custom.lineWidth", "value": 2}]})
 
     watch_var = {"name": "watch", "type": "query", "label": "Watch", "datasource": DS,
                  "query": "SELECT DISTINCT watch FROM cve_watch_hosts WHERE NOT retired ORDER BY 1",
