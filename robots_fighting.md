@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch Team filter; CVE-2026-105519 joins the IIS watch
+- **Status:** pushed, not deployed. The CVE itself is a live `config.yaml` change (TK); the example matches.
+- **Why:** TK wants the team filter on the CVE watch dashboard, and a second exploited IIS CVE (out-of-band
+  Windows update, 10 Dec) tracked alongside NemesIIS. Same servers, so same watch; the watch key stays
+  `nemesiis` so history and alert state carry on.
+- **Changed:** dashboard: Team variable (from `cve_watch_hosts`, so the guest role can read it), applied to every
+  panel; "All" also covers progress points from before the split. Schema: `cve_watch_counts` gains `team`,
+  its primary key goes (team joined the grain; plain index instead). `cve_watch.py` counts per team. Example
+  config: third CVE, neutral title.
+- **Verified:** e2e, all passed, 194 checks (1 new: counts split by team). Migration from the deployed table shape
+  (old primary key, a row in it) run twice by hand against Postgres 18: row kept with team NULL, key dropped.
+- **Not verified / open:** Grafana sending the custom all value `'__all'` unquoted for the Team variable (the e2e
+  substitutes a team list, not the All path). If "All" shows no data live, that's the place to look. Whether
+  Spotlight assesses CVE-2026-105519 yet (the per-CVE panel shows it).
+
 ### 2026-12-11, Claude for TK: CVE watch headline covers LogicMonitor's servers only
 - **Status:** pushed, not deployed. The previous CVE watch commit was deployed by TK the same day (schema,
   dashboards pushed, checks passed; crontab not yet updated).

@@ -1226,17 +1226,21 @@ DDL_STATEMENTS = [
         PRIMARY KEY (watch, host_key)
     );
     """,
-    # Per run: hosts by exposure x status (the progress chart).
+    # Per run: hosts by exposure x status x team (the progress chart). team is the server's team
+    # string as stored ("A, B" when several; '(no team)'); NULL on rows from before the team split.
     """
     CREATE TABLE IF NOT EXISTS cve_watch_counts (
         watch       TEXT NOT NULL,
         checked_at  TIMESTAMPTZ NOT NULL,
         exposure    TEXT NOT NULL,
         status      TEXT NOT NULL,
-        hosts       INTEGER NOT NULL,
-        PRIMARY KEY (watch, checked_at, exposure, status)
+        team        TEXT,
+        hosts       INTEGER NOT NULL
     );
     """,
+    "ALTER TABLE cve_watch_counts ADD COLUMN IF NOT EXISTS team TEXT;",
+    "ALTER TABLE cve_watch_counts DROP CONSTRAINT IF EXISTS cve_watch_counts_pkey;",   # team joined the grain
+    "CREATE INDEX IF NOT EXISTS idx_cve_watch_counts ON cve_watch_counts (watch, checked_at);",
     # Per CVE: how many Falcon findings exist estate-wide. Zero = Spotlight isn't
     # assessing that CVE yet, so "No finding" means nothing for it.
     """

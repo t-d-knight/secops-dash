@@ -2379,12 +2379,21 @@ CW_HELP = {
                                 "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
                                 "'No finding' says nothing about it.",
     "Vulnerable servers over time": "Vulnerable servers LogicMonitor says run the service, per exposure tier, at "
-                                    "each 30-minute check.",
+                                    "each 30-minute check. Checks from before the Team filter existed show only "
+                                    "with Team = All.",
 }
 CW_STATUS_COLORS = {"Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Patched": "green", "No finding": "green"}
 CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
-CW_ANY = "h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site)"
+# Team filter: "All" sends '__all' (allValue), so All also covers rows with no team split
+# (progress counts from before it existed); a server several teams manage matches each.
+def cw_team(col):
+    return ("('__all' IN ($team) OR EXISTS (SELECT 1 FROM unnest(string_to_array(%s, ',')) t "
+            "WHERE trim(t) IN ($team)))" % col)
+
+
+CW_ANY = ("h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site) AND "
+          + cw_team("coalesce(nullif(h.team, ''), '(no team)')"))
 CW_WHERE = CW_ANY + " AND h.source = 'LogicMonitor'"
 CW_RANK = ("CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END, "
            "CASE h.status WHEN 'Vulnerable' THEN 0 WHEN 'No sensor' THEN 1 WHEN 'Sensor stale' THEN 2 "
@@ -2469,15 +2478,22 @@ def cve_watch():
         SELECT checked_at AS time, exposure AS metric, sum(hosts) AS value
         FROM cve_watch_counts
         WHERE watch = ${{watch:sqlstring}} AND status = 'Vulnerable' AND {rng_ts('checked_at')}
+          AND {cw_team('team')}
         GROUP BY 1, 2 ORDER BY 1""", w=24, h=8, colors=CW_EXPOSURE_COLORS)
 
     watch_var = {"name": "watch", "type": "query", "label": "Watch", "datasource": DS,
                  "query": "SELECT DISTINCT watch FROM cve_watch_hosts WHERE NOT retired ORDER BY 1",
                  "definition": "SELECT DISTINCT watch FROM cve_watch_hosts", "refresh": 1, "sort": 1,
                  "multi": False, "includeAll": False}
+    team_var = {"name": "team", "type": "query", "label": "Team", "datasource": DS,
+                "query": "SELECT DISTINCT trim(t) FROM cve_watch_hosts, unnest(string_to_array("
+                         "coalesce(nullif(team, ''), '(no team)'), ',')) t WHERE NOT retired ORDER BY 1",
+                "definition": "teams from cve_watch_hosts (LogicMonitor)", "refresh": 1, "sort": 0,
+                "multi": True, "includeAll": True, "allValue": "'__all'",
+                "current": {"text": "All", "value": "$__all"}}
     d = dashboard("secops-cve-watch", "SecOps CVE watch",
                   "Live patch status and exposure of the servers an urgent CVE affects (cve_watch.py, every 30 min).",
-                  b, help=CW_HELP, time_from="now-7d", extra_vars=(watch_var,))
+                  b, help=CW_HELP, time_from="now-7d", extra_vars=(watch_var, team_var))
     d["refresh"] = "5m"
     return d
 

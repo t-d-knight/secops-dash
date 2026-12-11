@@ -862,6 +862,10 @@ def main() -> int:
     check(cves == {"CVE-2026-142748": (5, 1), "CVE-2026-145705": (0, 0)}, f"per-CVE Falcon coverage: {cves}")
     counted = q(cur, "SELECT sum(hosts) FROM cve_watch_counts WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts)")
     check(counted == [(7,)], f"progress counts cover LogicMonitor servers only, not Falcon-only ones: {counted}")
+    by_team = dict(q(cur, """SELECT team, sum(hosts) FROM cve_watch_counts
+                              WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts) GROUP BY team"""))
+    check(by_team == {"Apps": 1, "Cyber, Power BI, Systems": 1, "(no team)": 5},
+          f"progress counts split by team, servers with none under '(no team)': {by_team}")
     check(len(p) == 1 and p[0]["priority"] == "1" and "2 public servers vulnerable" in p[0]["title"]
           and "RVH-WEB01" in p[0]["message"] and "RVH-INTRA02" in p[0]["message"]
           and "rvh-web02" not in p[0]["message"].lower(),

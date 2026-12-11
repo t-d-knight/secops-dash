@@ -89,6 +89,7 @@ FACETS = ["cve", "host_info", "remediation"]
 TABLES = ("cve_watch_hosts", "cve_watch_counts", "cve_watch_cves")
 
 PUBLIC, POSSIBLE, INTERNAL = "Public", "Possibly public", "Internal"
+NO_TEAM = "(no team)"   # the dashboard's Team filter value for servers LogicMonitor gives no team
 VULN, PATCHED, NO_FINDING, NOT_ASSESSED, STALE, NO_SENSOR = (
     "Vulnerable", "Patched", "No finding", "Not assessed", "Sensor stale", "No sensor")
 
@@ -485,10 +486,11 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                 "WHERE watch = %s AND checked_at < %s AND NOT retired", (wname, now))
     # progress chart: servers LogicMonitor says run the service. "Falcon only" can be every Windows server
     # when the CVE sits in a shared component (.NET Framework), which would bury the servers that matter.
-    counts = collections.Counter((r["exposure"], r["status"]) for r in rows if r["source"] == "LogicMonitor")
+    counts = collections.Counter((r["exposure"], r["status"], r["team"] or NO_TEAM)
+                                 for r in rows if r["source"] == "LogicMonitor")
     if counts:
-        execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, hosts) VALUES %s",
-                       [(wname, now, e, s, n) for (e, s), n in counts.items()])
+        execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, team, hosts) "
+                            "VALUES %s", [(wname, now, e, s, t, n) for (e, s, t), n in counts.items()])
     cur.execute("DELETE FROM cve_watch_cves WHERE watch = %s", (wname,))
     execute_values(cur, "INSERT INTO cve_watch_cves (watch, cve_id, open_hosts, fixed_hosts, checked_at) VALUES %s",
                    [(wname, c, len(cve_open[c]), len(cve_fixed[c]), now) for c in cves])
