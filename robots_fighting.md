@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: Public needs the firewall to route the address here; inference capped
+- **Status:** pushed, not deployed.
+- **Why:** TK: servers on networks whose internal domain matches a public domain were marked Public by the
+  internal-DNS match, and a server marked Public by the 1:1 egress rule isn't believed to be published. Both rules
+  infer exposure without an inbound path; the firewall config (published_services) now gives the path directly.
+- **Changed:** `cve_watch.classify_exposure`: Public = a firewall rule publishes the server (non-strict scope), its
+  own NIC holds a public IP the external scan sees, or `public_hosts`. The DNS match, the 1:1 egress rule and the
+  same-hostname rule are Public only when that public address is a VIP the firewall routes to this server;
+  otherwise Possibly public with the reason saying no rule routes it here (`exposure.inference_tier: note` -> a
+  note only). Alerts (Public only) therefore need a firewall-confirmed path or a public NIC address.
+- **Verified:** e2e, all passed, 230 checks (1 new covering each case directly; mock now publishes the 1:1 server
+  through a VIP, so the corroborated path is exercised end to end).
+- **Not verified / open:** servers published through something FortiManager doesn't manage (cloud reverse proxy,
+  another edge) now show as Possibly public at best; list them in `public_hosts` if they must page.
+
 ### 2026-12-11, Claude for TK: FortiManager address types come back as numbers: classify by fields
 - **Status:** pushed, not deployed. The published_services collector is enabled on the live install.
 - **Why:** the live collector logged source address types as numbers (despite `verbose`), so geography, FQDN

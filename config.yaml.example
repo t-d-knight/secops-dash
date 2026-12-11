@@ -420,6 +420,10 @@ cve_watch:
   exposure:                        # applies to every watch; a watch can override with its own `exposure:`
     public_hosts: []               # short hostnames known to be published (e.g. via a reverse proxy)
     possible_hosts: []
+    inference_tier: possible       # owner, 2026-12-11: Public needs the firewall config (published_services) to
+                                   # route the public address here. Inference -- an external name resolving
+                                   # internally to the server, its own 1:1 egress address, its hostname in the
+                                   # external scan -- without that is capped at "possible" ("note": a note only)
     shared_nat_counts_as_possible: false   # a server whose OUTBOUND NAT address the external scan sees, shared
                                            # with other servers: off = a note only (it says nothing about inbound;
                                            # with the firewall config read, published_services is the evidence)

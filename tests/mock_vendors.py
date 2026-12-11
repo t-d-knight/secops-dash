@@ -109,6 +109,9 @@ FMG_VIPS = [
     {"name": "vip-dyn", "dynamic_mapping": [{"_scope": [{"name": "FGT-BR", "vdom": "root"}],
                                              "extip": "198.51.100.80", "mappedip": [{"range": "10.1.5.80"}]}]},
     {"name": "vip-negate", "extip": "198.51.100.90", "mappedip": [{"range": "10.1.5.90"}]},
+    # RVH-WEB01's own (1:1) address, which the external scan also sees: the firewall confirms the inference
+    {"name": "vip-web01", "extip": "203.0.113.5", "mappedip": [{"range": "10.1.5.20"}], "portforward": "enable",
+     "extport": "443", "mappedport": "443"},
     {"name": "vip-sdn", "extip": "198.51.100.91", "mappedip": [{"range": "10.1.5.91"}]},
 ]
 # source address objects: a partner /29 (strict), a country (geo), a /16-sized range (broad), a
@@ -143,7 +146,8 @@ FMG_POLICIES = {
                 dict(_pol(15, "LB", ["any"], [], ["vip-lb"]), **{"internet-service-src": "enable",
                                                                  "internet-service-src-name": ["Amazon-AWS"]}),
                 _pol(16, "Deny", ["wan1"], ["all"], ["vip-web04"], action="deny"),
-                dict(_pol(17, "Negate", ["wan1"], ["blocklist"], ["vip-negate"]), **{"srcaddr-negate": "enable"})],
+                dict(_pol(17, "Negate", ["wan1"], ["blocklist"], ["vip-negate"]), **{"srcaddr-negate": "enable"}),
+                _pol(18, "Portal", ["wan1"], ["all"], ["vip-web01"])],
     "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
                           _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
 }

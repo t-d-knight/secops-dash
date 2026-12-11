@@ -847,17 +847,42 @@ def main() -> int:
         "rvh-web02": ("Vulnerable", "Internal", "LogicMonitor", False),
         "rvh-intra01": ("No finding", "Internal", "LogicMonitor", False),
         "rvh-old01": ("Sensor stale", "Possibly public", "LogicMonitor", False),
-        "rvh-intra02": ("Vulnerable", "Public", "LogicMonitor", True),
+        "rvh-intra02": ("Vulnerable", "Possibly public", "LogicMonitor", False),
         "mystery": ("Vulnerable", "Internal", "Falcon only", False),
     }
     got = {k: v[:4] for k, v in h.items()}
     check(r.returncode == 0 and got == want, f"cve_watch: status / exposure / source per server: {got}")
     check("rvh-ws01" not in h, "servers only: a workstation's open finding and an LM entry matching a workstation "
                                "sensor are both left out")
-    check(h["rvh-web01"][4] == ["portal.riversidehealth.test"] and "1:1 NAT" in h["rvh-web01"][5],
-          f"1:1 NAT egress IP seen by Hadrian -> Public, with Hadrian's name: {h['rvh-web01'][4:6]}")
-    check(h["rvh-intra02"][4] == ["localhost"] and "resolves internally to its address 127.0.0.1" in h["rvh-intra02"][5],
-          f"external name resolving in internal DNS to the server's own IP -> Public: {h['rvh-intra02'][4:6]}")
+    check(h["rvh-web01"][4] == ["portal.riversidehealth.test"]
+          and "(1:1 NAT) and seen externally (ports 443), and a firewall rule publishes it here" in h["rvh-web01"][5],
+          f"1:1 NAT address seen by Hadrian AND routed here by the firewall -> Public: {h['rvh-web01'][4:6]}")
+    check(h["rvh-intra02"][4] == ["localhost"] and "resolves internally to its address 127.0.0.1, but no firewall "
+          "rule routes its public address here" in h["rvh-intra02"][5],
+          f"name resolving internally to it, nothing routed here -> capped at Possibly public: {h['rvh-intra02'][4:6]}")
+    import cve_watch as cw0
+    hd = ({"198.51.100.7": {"443"}}, {"app.example.org": ("app.example.org", {"443"})},
+          {"198.51.100.7": {"app.example.org"}})
+    asset = {"ips": ["10.0.0.5"]}
+    dns = {"10.0.0.5": {"app.example.org"}}
+    def pubrow(int_ip, scope="unrestricted"):
+        return {"source": "fortimanager", "container": "a/p", "rule_id": "1", "rule_name": None, "object_name": "v",
+                "ext_ip": "198.51.100.7", "ext_port": "443", "int_ip": int_ip, "int_port": "443", "src_any": True,
+                "src_detail": None, "src_scope": scope}
+    cases = [
+        cw0.classify_exposure("x", asset, None, hd, {}, dns, False, {}, 1, {"10.0.0.5": [pubrow("10.0.0.5")]}),
+        cw0.classify_exposure("x", asset, None, hd, {}, dns, False, {}, 1, {"10.0.0.9": [pubrow("10.0.0.9")]}),
+        cw0.classify_exposure("x", asset, None, hd, {}, dns, False, {"inference_tier": "note"}, 1, {}),
+        cw0.classify_exposure("app", {"ips": ["10.0.0.6"]}, None, hd, {}, {}, False, {}, 1, {}),
+        cw0.classify_exposure("x", asset, None, hd, {}, dns, False, {}, 1,
+                              {"10.0.0.5": [pubrow("10.0.0.5", "strict")]}),
+    ]
+    tiers = [c[0] for c in cases]
+    check(tiers == ["Public", "Possibly public", "Internal", "Possibly public", "Possibly public"]
+          and "routes its public address here" in cases[0][1] and "but no firewall rule" in cases[2][1]
+          and "(same name), but no firewall rule routes it here" in cases[3][1],
+          f"inference needs the firewall: DNS + VIP here -> Public; VIP to another server -> capped; inference_tier "
+          f"note -> Internal with the note; same hostname only -> capped; strict rule -> Possibly public: {tiers}")
     check("shared by 2 servers (outbound NAT; not evidence it's published)" in h["rvh-web02"][5],
           f"shared egress IP: a note, not a tier (default): {h['rvh-web02'][5]}")
     cfg_nat = os.path.join(tmp, "config-shared-nat.yaml")
@@ -882,8 +907,8 @@ def main() -> int:
                               WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts) GROUP BY team"""))
     check(by_team == {"Apps": 1, "Cyber, Power BI, Systems": 1, "(no team)": 5},
           f"progress counts split by team, servers with none under '(no team)': {by_team}")
-    check(len(p) == 1 and p[0]["priority"] == "1" and "2 public servers vulnerable" in p[0]["title"]
-          and "RVH-WEB01" in p[0]["message"] and "RVH-INTRA02" in p[0]["message"]
+    check(len(p) == 1 and p[0]["priority"] == "1" and "1 public server vulnerable" in p[0]["title"]
+          and "RVH-WEB01" in p[0]["message"] and "RVH-INTRA02" not in p[0]["message"]
           and "rvh-web02" not in p[0]["message"].lower(),
           f"one high-priority Pushover for the Public + Vulnerable servers only: {p}")
     r, p = watch()
@@ -1007,7 +1032,7 @@ def main() -> int:
                                                 device_scope, ext_ip, src_scope FROM published_services
                                          WHERE NOT retired""")}
     conn.commit()
-    check(sorted(pub) == ["10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80",
+    check(sorted(pub) == ["10.1.5.20", "10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80",
                           "10.1.5.90", "10.1.5.91"],
           f"only enabled ACCEPT policies from internet interfaces to a VIP; ranges expanded, disabled real server "
           f"left out: {sorted(pub)}")
@@ -1057,6 +1082,7 @@ def main() -> int:
     exp = {aid: tuple(" ".join(t for t in v.split() if "Exposure-" in t) for v in pv) for aid, pv in plan.items()}
     exp = {aid: v for aid, v in exp.items() if any(v)}
     check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-Unrestricted", ""),
+                                       "aid7": ("FalconGroupingTags/Exposure-Unrestricted", ""),
                                        "aid14": ("FalconGroupingTags/Exposure-Strict", ""),
                                        "aid2": ("", "FalconGroupingTags/Exposure-Published")},
           f"Exposure- tags by broadest scope; an Exposure- tag no longer earned is removed: {exp} "
@@ -1082,29 +1108,29 @@ def main() -> int:
         return r.returncode, st, n
     mock_vendors.FMG_MODE = "fail"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and n == 9, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
+    check(rc == 1 and st[0] == "error" and n == 10, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
     mock_vendors.FMG_MODE = "empty"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 9,
+    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 10,
           f"empty pull after a full one (the only source): rows kept, run fails ({st[0]}, {n})")
     mock_vendors.FMG_MODE = "ok"
     cfg_f5 = os.path.join(tmp, "config-f5.yaml")
     open(cfg_f5, "w").write(open(cfgp).read().replace(
         'sources: [{{name: fmg'.replace("{{", "{"), 'sources: [{name: edge, type: f5_bigip}, {name: fmg'))
     rc, st, n = published_run(cfg_f5)
-    check(st[0] == "partial" and "not built yet" in st[1] and n == 9,
+    check(st[0] == "partial" and "not built yet" in st[1] and n == 10,
           f"a placeholder source reports 'not built yet', the others still run ({st[0]}, {n})")
     gone = mock_vendors.FMG_POLICIES["default"].pop(0)
     rc, st, n = published_run()
-    check(st[0] == "ok" and n == 8, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
+    check(st[0] == "ok" and n == 9, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
     mock_vendors.FMG_POLICIES["default"].insert(0, gone)
     published_run()
     r = subprocess.run([sys.executable, "tools/published_probe.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
-    check(r.returncode == 0 and "published services: 9 (unrestricted 2, geo 3, broad 3, strict 1)" in r.stdout
-          and "by broadest scope (what the Exposure- tags would say): unrestricted 1, geo 0, broad 0, strict 1" in r.stdout
+    check(r.returncode == 0 and "published services: 10 (unrestricted 3, geo 3, broad 3, strict 1)" in r.stdout
+          and "by broadest scope (what the Exposure- tags would say): unrestricted 2, geo 0, broad 0, strict 1" in r.stdout
           and "source address types met:" in r.stdout
-          and "matched to a known server: 2, with a Falcon sensor: 2" in r.stdout and "10.1.5" not in r.stdout,
+          and "matched to a known server: 3, with a Falcon sensor: 3" in r.stdout and "10.1.5" not in r.stdout,
           f"probe: counts only, no addresses ({r.stdout[-400:]})")
 
     # a second watch beside the first: its own CVEs, rows and per-CVE table; the oldest watch is listed first

@@ -42,13 +42,15 @@ Each run, per watch (config `cve_watch.watches`):
      server is Vulnerable for that CVE while unassessed, and flagged "no fix"
      whenever the CVE is open on it, assessed or not.
   3. Exposure (each row keeps the reason and the external names it matched):
-       Public           a firewall / load balancer publishes it to any source
-                        (published_services, from its management plane);
-                        Hadrian (external scan) sees the server: a hostname
-                        Hadrian lists resolves, in internal DNS, to one of the
-                        server's own addresses; its own public IP; its egress
-                        IP when no other server shares it (1:1 NAT); or its
-                        hostname; or listed in exposure.public_hosts
+       Public           a firewall / load balancer publishes it (published_services,
+                        from its management plane) to anything but strict sources;
+                        its own NIC holds a public IP the external scan sees; or
+                        listed in exposure.public_hosts. Inference -- a hostname
+                        Hadrian lists that resolves internally to the server, its
+                        own 1:1 egress address seen externally, or Hadrian listing
+                        its hostname -- is Public only when the firewall routes that
+                        public address to this server; otherwise it's capped at
+                        Possibly public (exposure.inference_tier: note -> a note)
        Possibly public  published to listed sources only; Falcon says internet-exposed;
                         (only with exposure.shared_nat_counts_as_possible:) its egress IP is one
                         Hadrian sees but several servers share it; it has a
@@ -101,7 +103,7 @@ import config as config_mod
 import notify
 from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
-from collectors.published.base import SCOPE_LABEL
+from collectors.published.base import SCOPE_LABEL, SCOPES, expand
 from db import pg_connect
 
 NAME = "cve_watch"
@@ -422,22 +424,45 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
     `published` = load_published(): what the firewalls / load balancers say they publish."""
     hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
     public, possible, ext_names, notes = [], [], set(), []
+    # Inference (a name or an outbound address that LOOKS related) only reaches Public when the firewall's
+    # own config routes that public address to this server; otherwise it's capped (owner, 2026-12-11).
+    inferred = notes if str(ecfg.get("inference_tier", "possible")).lower() == "note" else possible
 
     nic = {str(ip) for ip in ((asset or {}).get("ips") or [])} | {str(ip) for ip in ((lm or {}).get("ips") or [])}
     # the edge's own config: the strongest evidence there is
+    fw_ext: Dict[str, str] = {}   # public address the firewall routes to this server -> broadest scope
     for ip in sorted(nic):
         for p in (published or {}).get(ip, []):
             if p.get("ext_ip"):
                 ext_names |= hadrian_ip_names.get(p["ext_ip"], set())
             sc = p.get("src_scope") or "unrestricted"
+            for e in expand(p.get("ext_ip") or ""):
+                if e not in fw_ext or SCOPES.index(sc) < SCOPES.index(fw_ext[e]):
+                    fw_ext[e] = sc
             txt = _published_txt(p) + " to " + SCOPE_LABEL.get(sc, sc) + (
                 f" ({p['src_detail']})" if p.get("src_detail") else "")
             (possible if sc == "strict" else public).append(txt)
+    name_ips: Dict[str, Set[str]] = collections.defaultdict(set)
+    for addr, nms in hadrian_ip_names.items():
+        for n_ in nms:
+            name_ips[n_.lower()].add(addr)
+
+    def routed(addrs) -> Optional[str]:
+        """The broadest firewall scope routing any of these public addresses here, else None."""
+        hits = [fw_ext[a] for a in addrs if a in fw_ext]
+        return min(hits, key=SCOPES.index) if hits else None
+
     for ip in sorted(nic):
         for nm in sorted(dns_map.get(ip) or ()):
             name, ports = hadrian_names.get(nm.lower(), (nm, set()))
             ext_names.add(name)
-            public.append(f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}")
+            what = f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}"
+            sc = routed(name_ips.get(nm.lower(), ()))
+            if sc:
+                (possible if sc == "strict" else public).append(
+                    what + ", and the firewall routes its public address here")
+            else:
+                inferred.append(what + ", but no firewall rule routes its public address here")
     if hk in {str(h).lower() for h in ecfg.get("public_hosts") or []}:
         public.append("listed in cve_watch.exposure.public_hosts")
     if hk in {str(h).lower() for h in ecfg.get("possible_hosts") or []}:
@@ -456,8 +481,12 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
         n = egress.get(ext, 1)
         if n <= nat_max:
             ext_names |= hadrian_ip_names.get(ext, set())
-            public.append(f"egress IP {ext} is its own (1:1 NAT) and seen externally "
-                          f"(ports {_ports(hadrian_ips[ext])})")
+            what = f"egress IP {ext} is its own (1:1 NAT) and seen externally (ports {_ports(hadrian_ips[ext])})"
+            sc = routed([ext])
+            if sc:
+                (possible if sc == "strict" else public).append(what + ", and a firewall rule publishes it here")
+            else:
+                inferred.append(what + ", but no firewall rule publishes it to this server (outbound NAT only)")
         elif ecfg.get("shared_nat_counts_as_possible"):
             possible.append(f"egress IP {ext} seen externally, shared by {n} servers "
                             f"(one of them may be published)")
@@ -468,7 +497,12 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
     for nm_lower, (nm, _) in hadrian_names.items():
         if nm_lower.split(".")[0] == hk:
             ext_names.add(nm)
-            public.append(f"external scan lists {nm}")
+            sc = routed(name_ips.get(nm_lower, ()))
+            if sc:
+                (possible if sc == "strict" else public).append(
+                    f"external scan lists {nm}, and the firewall routes its public address here")
+            else:
+                inferred.append(f"external scan lists {nm} (same name), but no firewall rule routes it here")
             break
 
     if falcon_exposed:
