@@ -2369,11 +2369,14 @@ CW_HELP = {
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
-               "LogicMonitor (SCCM). No fix = an open CVE has no update for this server's OS (config "
+               "LogicMonitor (SCCM). Vulnerable: no fix = an open CVE has no update for this server's OS (config "
                "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front.",
     "Exposure x status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
                          "servers whose OS gets no update for an open CVE (out of support): patching can't close "
                          "them, so they need replacing, isolating or filtering in front.",
+    "No fix available": "Vulnerable servers where an open CVE has no update for the server's OS (out of support, "
+                        "e.g. Server 2012 R2 / 2008 R2). Patching can't close these: replace, isolate, or put a "
+                        "filter (WAF / reverse proxy rule) in front. Purple in the Status column.",
     "Restart pending (vulnerable)": "Vulnerable servers where Falcon reports a restart pending: usually the update "
                                     "is installed and the server just needs a reboot.",
     "Falcon flags the CVE, LogicMonitor doesn't list the service": "Servers where Falcon has a finding for these "
@@ -2389,7 +2392,7 @@ CW_HELP = {
                                     "each 30-minute check. Checks from before the Team filter existed show only "
                                     "with Team = All.",
 }
-CW_STATUS_COLORS = {"Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
+CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Patched": "green", "No finding": "green"}
 CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
 # Team filter: "All" sends '__all' (allValue), so All also covers rows with no team split
@@ -2426,36 +2429,37 @@ def cve_watch():
 
     b.row("Where things stand")
     cnt = "SELECT count(*) FROM cve_watch_hosts h WHERE " + CW_WHERE
-    b.stat("Public + vulnerable", f"{cnt} AND h.exposure = 'Public' AND h.status = 'Vulnerable'", thresholds=RED_AT_1)
+    b.stat("Public + vulnerable", f"{cnt} AND h.exposure = 'Public' AND h.status = 'Vulnerable'", thresholds=RED_AT_1,
+           w=3)
     b.stat("Possibly public + vulnerable", f"{cnt} AND h.exposure = 'Possibly public' AND h.status = 'Vulnerable'",
-           thresholds=ORANGE_AT_1)
+           thresholds=ORANGE_AT_1, w=3)
     b.stat("Internal + vulnerable", f"{cnt} AND h.exposure = 'Internal' AND h.status = 'Vulnerable'",
-           thresholds=ORANGE_AT_1)
-    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green", w=4)
+           thresholds=ORANGE_AT_1, w=3)
+    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green", w=3)
     b.stat("Restart pending (vulnerable)", f"{cnt} AND h.status = 'Vulnerable' AND h.reboot_required",
            thresholds=ORANGE_AT_1, w=3)
+    b.stat("No fix available", f"{cnt} AND h.status = 'Vulnerable' AND h.no_fix",
+           thresholds=[{"color": "green", "value": None}, {"color": "purple", "value": 1}], w=3)
     b.stat("Can't tell", f"{cnt} AND h.status IN ('No sensor', 'Sensor stale', 'Not assessed')",
            thresholds=ORANGE_AT_1, w=3)
     b.stat("Last checked", """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
-           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s", w=2,
+           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s", w=3,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
                        {"color": "red", "value": 10800}])
 
     b.table("Servers", f"""
         SELECT h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
                h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
-               h.status AS "Status",
+               CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
-               CASE WHEN h.no_fix THEN 'No fix for this OS' ELSE '' END AS "No fix",
                CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
                coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
                h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_WHERE}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
-        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS),
-                   map_cell("No fix", {"No fix for this OS": "purple"})])
+        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
     b.table("Exposure x status", f"""
         SELECT h.exposure AS "Exposure",
@@ -2482,7 +2486,7 @@ def cve_watch():
     b.row("Falcon flags the CVE, LogicMonitor doesn't list the service", collapsed=True)
     b.table("Falcon flags the CVE, LogicMonitor doesn't list the service", f"""
         SELECT h.hostname AS "Server", h.site_label AS "Site", h.exposure AS "Exposure",
-               array_to_string(h.external_names, ', ') AS "External names", h.status AS "Status",
+               array_to_string(h.external_names, ', ') AS "External names", CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.exposure_reason AS "Why exposed",
                h.os AS "OS", h.vulnerable_since AS "Vulnerable since", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_ANY} AND h.source = 'Falcon only'

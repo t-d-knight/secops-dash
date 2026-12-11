@@ -65,6 +65,14 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch dashboard puts "no fix" up front
+- **Status:** pushed, not deployed.
+- **Why:** TK wants it obvious when a vulnerable server has no fix option; the no-fix column sat far right.
+- **Changed:** dashboard only: "No fix available" tile in the top row (eight tiles, 3 wide); Status reads
+  "Vulnerable: no fix" in purple (main and Falcon-only tables) instead of a separate column.
+- **Verified:** e2e, all passed, 205 checks; dashboard queries run, including as the guest role.
+- **Not verified / open:** how it looks in the live Grafana (tile widths on a narrow screen).
+
 ### 2026-12-11, Claude for TK: CVE watch flags servers whose OS gets no fix
 - **Status:** pushed, not deployed. Needs `no_fix_builds` in the live `config.yaml` (example has it).
 - **Why:** some IIS servers in scope run out-of-support Windows (2012 R2, 2008 R2) that gets no out-of-band
