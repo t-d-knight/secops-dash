@@ -2369,8 +2369,11 @@ CW_HELP = {
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
-               "LogicMonitor (SCCM).",
-    "Exposure x status": "Servers per exposure tier and status, as at the last check.",
+               "LogicMonitor (SCCM). No fix = an open CVE has no update for this server's OS (config "
+               "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front.",
+    "Exposure x status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
+                         "servers whose OS gets no update for an open CVE (out of support): patching can't close "
+                         "them, so they need replacing, isolating or filtering in front.",
     "Restart pending (vulnerable)": "Vulnerable servers where Falcon reports a restart pending: usually the update "
                                     "is installed and the server just needs a reboot.",
     "Falcon flags the CVE, LogicMonitor doesn't list the service": "Servers where Falcon has a finding for these "
@@ -2444,17 +2447,20 @@ def cve_watch():
                h.status AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
+               CASE WHEN h.no_fix THEN 'No fix for this OS' ELSE '' END AS "No fix",
                CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
                coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
                h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_WHERE}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
-        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
+        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS),
+                   map_cell("No fix", {"No fix for this OS": "purple"})])
 
     b.table("Exposure x status", f"""
         SELECT h.exposure AS "Exposure",
                count(*) FILTER (WHERE h.status = 'Vulnerable') AS "Vulnerable",
+               count(*) FILTER (WHERE h.status = 'Vulnerable' AND h.no_fix) AS "Of which no fix",
                count(*) FILTER (WHERE h.status = 'Patched') AS "Patched",
                count(*) FILTER (WHERE h.status = 'No finding') AS "No finding",
                count(*) FILTER (WHERE h.status IN ('No sensor', 'Sensor stale', 'Not assessed')) AS "Can't tell",

@@ -902,13 +902,15 @@ def main() -> int:
     open(cfg_fb, "w").write(open(cfgp).read().replace(
         'cves: ["CVE-2026-142748", "cve-2026-145705"], lm_categories_regex: "(?i)iis"',
         'cves: ["CVE-2026-142748", "cve-2026-145705", "CVE-2026-105519"], lm_categories_regex: "(?i)iis", '
-        'fixed_by: {"cve-2026-105519": {min_build: {"17763": 6000, "20348": 2900}, kbs: ["KB5143580"]}}'))
+        'fixed_by: {"cve-2026-105519": {min_build: {"17763": 6000, "20348": 2900}, kbs: ["KB5143580"], '
+        'no_fix_builds: {"7601": "Server 2008 R2", "9600": null}}}'))
     cur.execute("UPDATE assets SET kernel_version = '10.0.17763.9999', last_seen = now() - interval '10 days' "
                 "WHERE source_asset_id = 'aid2'")   # live says .5000, seen 2 days ago
     cur.execute("UPDATE assets SET kernel_version = '10.0.14393.7000' WHERE source_asset_id = 'aid7'")  # build not listed
     cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2950' WHERE source_asset_id = 'aid12'")
     cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2000' WHERE source_asset_id = 'aid11'")
     cur.execute("UPDATE assets SET kernel_version = NULL WHERE source_asset_id = 'aid8'")
+    cur.execute("UPDATE assets SET kernel_version = '6.1.7601.24000' WHERE source_asset_id = 'aid4'")   # 2008 R2
     for aid, pats in (("aid2", '[]'),   # nightly: nothing; live (mock) has the KB and a restart pending
                       ("aid7", '[{"id": "5143580", "status": "active"}, {"id": "KB5000001", "status": "active"}]'),
                       ("aid8", '[{"id": "KB5143580", "status": "pending"}]'),
@@ -935,11 +937,18 @@ def main() -> int:
           f"build below the fix -> Vulnerable even with a stale sensor: {det('rvh-old01')}")
     check("CVE-2026-105519 not fixed: KB5143580 pending in Falcon: installed, restart pending" in det("rvh-web02"),
           f"KB 'pending' in Falcon, no build rule -> restart pending, not fixed: {det('rvh-web02')}")
+    nf = dict(q(cur, "SELECT host_key, no_fix FROM cve_watch_hosts WHERE NOT retired"))
+    conn.commit()
+    check(h["mystery"][0] == "Vulnerable" and "CVE-2026-105519 not fixed: no fix released for Server 2008 R2 (build 7601)"
+          in det("mystery") and nf.pop("mystery") is True and not any(nf.values()),
+          f"out-of-support build: Vulnerable, flagged no fix, nobody else flagged: {det('mystery')} {nf}")
     fbc = q(cur, "SELECT by_build_missing, by_build_fixed, by_build_unknown FROM cve_watch_cves "
                  "WHERE cve_id = 'CVE-2026-105519'")
     check(fbc == [(3, 2, 0)], f"per-CVE build/KB counts over LogicMonitor servers: {fbc}")
     mock_vendors.WATCH_VULNS.append(mock_vendors._wvuln("w7", "aid9", "RVH-WEB03", "closed", cve="CVE-2026-105519",
                                                         closed=0))
+    mock_vendors.WATCH_VULNS.append(mock_vendors._wvuln("w8", "aid4", "MYSTERY", "open", ptype="Domain Controller",
+                                                        cve="CVE-2026-105519"))
     subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)
     conn.commit()
     h = hosts()
@@ -947,6 +956,11 @@ def main() -> int:
     check(h["lkh-srv01"][0] == "Patched" and fbc == [(None,)],
           f"once Spotlight assesses the CVE, the build/KB rule is ignored; live last seen keeps the sensor current "
           f"({h['lkh-srv01'][:1]}, {fbc})")
+    nf = q(cur, "SELECT no_fix FROM cve_watch_hosts WHERE host_key = 'mystery'")
+    conn.commit()
+    check(nf == [(True,)] and "no fix released for Server 2008 R2" in det("mystery"),
+          f"assessed by Spotlight and open on an out-of-support build: still flagged no fix ({nf}, {det('mystery')})")
+    mock_vendors.WATCH_VULNS.pop()
     mock_vendors.WATCH_VULNS.pop()
     mock_vendors.PATCHES_FAIL = True
     r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)

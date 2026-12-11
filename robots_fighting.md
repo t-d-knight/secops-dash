@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch flags servers whose OS gets no fix
+- **Status:** pushed, not deployed. Needs `no_fix_builds` in the live `config.yaml` (example has it).
+- **Why:** some IIS servers in scope run out-of-support Windows (2012 R2, 2008 R2) that gets no out-of-band
+  update; TK wants them flagged rather than left as "can't tell".
+- **Changed:** `cve_watch.py`: `fixed_by.<cve>.no_fix_builds` (build -> OS name). While the CVE is judged by
+  build/KB, such a server is Vulnerable ("no fix released for ..."); whenever the CVE is open on it (Spotlight or
+  build/KB) it's flagged `no_fix`. New `cve_watch_hosts.no_fix`; dashboard: "No fix" column, "Of which no fix"
+  in Exposure x status; Pushover lines say "(no fix for its OS)".
+- **Verified:** e2e, all passed, 205 checks (2 new: flagged while unassessed; still flagged once Spotlight has it
+  open).
+- **Not verified / open:** whether CVE-2026-105519 actually affects 2012 R2 / 2008 R2 IIS (Microsoft lists
+  supported versions only). Flagging them assumes it does, which is the safe side.
+
 ### 2026-12-11, Claude for TK: CVE watch reads Falcon's 'pending' KBs as restart pending
 - **Status:** pushed, not deployed.
 - **Why:** TK's probe after deploying 928ad66: both live calls work (installed patches accepts the aid filter),

@@ -37,7 +37,10 @@ Each run, per watch (config `cve_watch.watches`):
      above `min_build[<build>]`, or one of `kbs` in Falcon's installed-patch
      list (nightly). KB installed but build still below = restart pending =
      still vulnerable. Neither known = can't tell, never "fixed". Once Spotlight
-     has findings for the CVE, the rule is ignored.
+     has findings for the CVE, the rule is ignored. `no_fix_builds` (build ->
+     OS name) marks servers whose OS gets no update (out of support): such a
+     server is Vulnerable for that CVE while unassessed, and flagged "no fix"
+     whenever the CVE is open on it, assessed or not.
   3. Exposure (each row keeps the reason and the external names it matched):
        Public           Hadrian (external scan) sees the server: a hostname
                         Hadrian lists resolves, in internal DNS, to one of the
@@ -317,6 +320,16 @@ def load_patches(cur, aids: List[str]) -> Dict[str, Dict[str, Any]]:
 _BUILD = re.compile(r"^\d+\.\d+\.(\d+)\.(\d+)")
 
 
+def no_fix_os(rule: Dict[str, Any], kernel: Optional[str]) -> Optional[str]:
+    """The OS name if this server's build is in the rule's no_fix_builds (no update released for it,
+    e.g. out of support), else None."""
+    m = _BUILD.match(str(kernel or ""))
+    names = {str(k): v for k, v in ((rule or {}).get("no_fix_builds") or {}).items()}
+    if m and m.group(1) in names:
+        return f"{names[m.group(1)] or 'this OS'} (build {m.group(1)})"
+    return None
+
+
 def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Dict[str, str]):
     """One CVE on one server, from its build and installed KBs -> ('fixed'|'missing'|'unknown', how).
     `kbs`: KB digits -> 'active' | 'pending' (see _kbs)."""
@@ -327,6 +340,9 @@ def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Dict[str
     pending = sorted(k for k in want if kbs.get(k) == "pending")
     txt = lambda ks: ", ".join("KB" + k for k in ks)   # noqa: E731
     m = _BUILD.match(str(kernel or ""))
+    nofix = no_fix_os(rule, kernel)
+    if nofix:
+        return "missing", f"no fix released for {nofix}"
     if m and m.group(1) in need_by_build:
         need = need_by_build[m.group(1)]
         if int(m.group(2)) >= need:
@@ -590,6 +606,10 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                     fb_count[c][st_] += 1
         status, detail, oc, fx, titles, since, patched = classify_status(
             a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now, fb)
+        # open, and no update exists for this server's OS: patching can't close it (replace, isolate, filter)
+        no_fix = sorted({no_fix_os(rules.get(c), (a or {}).get("kernel_version")) for c in oc} - {None})
+        if no_fix and "no fix released" not in detail:   # already said, while the CVE is judged by build
+            detail += f"; no fix released for {', '.join(no_fix)}"
         falcon_exp = (aid in exposed_aids) or str(hi.get("internet_exposure") or "").lower() == "yes"
         tier, reason, ext_names = classify_exposure(hk, a, l, hadrian, egress, dns_map, falcon_exp, ecfg,
                                                     int(wc_all["nat_max_hosts"]))
@@ -606,7 +626,8 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             "os": (a or {}).get("os_version") or (l or {}).get("os"),
             "status": status, "status_detail": detail, "open_cves": oc, "fixed_cves": fx, "fix_titles": titles,
             "exposure": tier, "exposure_reason": reason, "external_names": ext_names,
-            "sensor_last_seen": (a or {}).get("last_seen"), "reboot_required": pt.get("reboot_required"), "vulnerable_since": since, "patched_at": patched,
+            "sensor_last_seen": (a or {}).get("last_seen"), "reboot_required": pt.get("reboot_required"),
+            "no_fix": bool(no_fix), "vulnerable_since": since, "patched_at": patched,
             "alerted_at": alerted, "checked_at": now, "retired": False,
         }
         rows.append(row)
@@ -653,7 +674,8 @@ def send_alert(cfg, title: str, rows: List[Dict[str, Any]], max_hosts: int) -> b
     tiers = sorted({r["exposure"].lower() for r in rows})
     lines = [f"{r['hostname']} ({r['site_label']})"
              + (f" as {', '.join(r['external_names'][:3])}" if r["external_names"] else "")
-             + f": {', '.join(r['open_cves'])}" for r in rows[:max_hosts]]
+             + f": {', '.join(r['open_cves'])}" + (" (no fix for its OS)" if r.get("no_fix") else "")
+             for r in rows[:max_hosts]]
     if len(rows) > max_hosts:
         lines.append(f"... and {len(rows) - max_hosts} more")
     noun = "server" if len(rows) == 1 else "servers"

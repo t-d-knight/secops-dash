@@ -428,6 +428,8 @@ cve_watch:
                 "KB5143582",   # Server 2019
                 "KB5143584",   # Server 2022
                 "KB5143580"]   # Server 2025
+          # Builds that get no update (out of support): Vulnerable, flagged "No fix" on the dashboard.
+          no_fix_builds: {"9600": "Server 2012 R2", "7601": "Server 2008 R2"}
       lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
 
 # Copy finished reports (weekly/quarterly exec reports, monthly action packs)
