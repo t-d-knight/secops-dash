@@ -63,6 +63,31 @@ OPEN_VULNS = [
     _vuln("v4", "aid4", "CVE-2021-44228", "CRITICAL", 10.0, "open", vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
           exploit=90, app=("apache", "log4j", "log4j 2.14"), rem=("R2", "Update Apache Log4j"), kev=True),
 ]
+# cve_watch.py: Spotlight records for the watched CVEs (filter cve.id:[...]). Mutable: the
+# e2e test flips statuses between runs. Hosts beyond HOSTS are seeded into `assets` by the test.
+def _wvuln(vid, aid, hostname, status, ptype="Server", cve="CVE-2026-142748", created=1, closed=None):
+    return {"id": vid, "aid": aid, "status": status, "vulnerability_id": cve,
+            "created_timestamp": iso(created), "updated_timestamp": iso(0),
+            "closed_timestamp": iso(closed) if closed is not None else None,
+            "cve": {"id": cve, "base_score": 9.8, "severity": "CRITICAL"},
+            "apps": [{"vendor_normalized": "microsoft", "product_name_normalized": ".net_framework"}],
+            "remediation": {"entities": [{"id": "RW1", "title": "Install the December .NET Framework update"}]},
+            "host_info": {"hostname": hostname, "product_type_desc": ptype, "internet_exposure": "No"},
+            "suppression_info": {"is_suppressed": False}}
+
+
+WATCH_VULNS = [
+    _wvuln("w1", "aid2", "LKH-SRV01", "closed", closed=1),
+    _wvuln("w2", "aid7", "RVH-WEB01", "open", created=2),
+    _wvuln("w3", "aid8", "RVH-WEB02", "open"),
+    _wvuln("w4", "aid4", "MYSTERY", "open", ptype="Domain Controller"),
+    _wvuln("w5", "aid12", "RVH-INTRA02", "reopen"),
+    _wvuln("w6", "aid1", "RVH-WS01", "open", ptype="Workstation"),   # not a server: out of scope
+]
+CVE_WATCH_FAIL = False   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
+# Discover's managed-host records for the internet-exposure filter
+MANAGED_EXPOSED = [{"id": "m1", "aid": "aid2", "entity_type": "managed", "internet_exposure": "Yes"}]
+
 CLOSED_VULNS = [
     _vuln("v5", "aid2", "CVE-2022-1111", "HIGH", 7.5, "closed", created=20, updated=3, closed=3),
 ]
@@ -435,15 +460,25 @@ class H(BaseHTTPRequestHandler):
         if p == "/falcon/devices/combined/host-groups/v1":
             return self._send({"resources": [{"id": "g1", "name": "RVH Workstations"}],
                                "meta": {"pagination": {"total": 1}}})
+        if p == "/falcon/discover/queries/hosts/v1" and "entity_type:'managed'" in q.get("filter", [""])[0]:
+            return self._send({"resources": [d["id"] for d in MANAGED_EXPOSED],
+                               "meta": {"pagination": {"total": len(MANAGED_EXPOSED)}}})
         if p == "/falcon/discover/queries/hosts/v1":
             return self._send({"resources": [d["id"] for d in DISCOVER], "meta": {"pagination": {"total": len(DISCOVER)}}})
         if p == "/falcon/discover/entities/hosts/v1":
             want = set(q.get("ids", []))
-            return self._send({"resources": [d for d in DISCOVER if d["id"] in want]})
+            return self._send({"resources": [d for d in DISCOVER + MANAGED_EXPOSED if d["id"] in want]})
         if p == "/falcon/spotlight/combined/vulnerabilities/v1":
             flt = q.get("filter", [""])[0]
             assert set(q.get("facet", [])) == {"cve", "host_info", "remediation"}, q
-            data = CLOSED_VULNS if "closed" in flt else OPEN_VULNS
+            if "cve.id:[" in flt:
+                if CVE_WATCH_FAIL:
+                    return self._send({"errors": [{"code": 403, "message": "access denied, authorization failed"}]},
+                                      403)
+                want = set(re.findall(r"'(CVE-[^']+)'", flt))
+                data = [v for v in WATCH_VULNS if v["cve"]["id"] in want]
+            else:
+                data = CLOSED_VULNS if "closed" in flt else OPEN_VULNS
             # created_timestamp window, as the chunked full pull sends it: >='lo' and <'hi'
             lo = re.search(r"created_timestamp:>='([^']+)'", flt)
             hi = re.search(r"created_timestamp:<'([^']+)'", flt)

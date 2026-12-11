@@ -2353,8 +2353,123 @@ def preview():
                      "dashboards.", b, help=PREVIEW_HELP, annotations=PREVIEW_ANNOTATIONS)
 
 
+CW_HELP = {
+    "Public + vulnerable": "Servers the external scan (Hadrian) can see that are still missing the fix for at least "
+                           "one of the watch's CVEs. These page someone via Pushover.",
+    "Possibly public + vulnerable": "Vulnerable servers with a weaker sign of exposure: Falcon marks them internet-"
+                                    "exposed, they sit behind a shared NAT IP the external scan sees, have a public IP "
+                                    "the scan doesn't list, or match the DMZ rules in config. Worth confirming.",
+    "Internal + vulnerable": "Vulnerable servers with no sign of external exposure. Still reachable from inside.",
+    "Patched / no finding": "Falcon closed the finding (Patched), or the sensor is current and Falcon has no finding "
+                            "for these CVEs on it (No finding).",
+    "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
+                  "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
+    "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
+    "Servers": "Every server in the watch, most urgent first. Source: LogicMonitor = a server LM says runs the "
+               "service; Falcon only = Falcon flags the CVE on a server LM doesn't list as running it. "
+               "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
+               "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
+               "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
+               "LogicMonitor (SCCM).",
+    "Exposure x status": "Servers per exposure tier and status, as at the last check.",
+    "What Falcon sees per CVE": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
+                                "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
+                                "'No finding' says nothing about it.",
+    "Vulnerable servers over time": "Vulnerable servers per exposure tier at each 30-minute check.",
+}
+CW_STATUS_COLORS = {"Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
+                    "Patched": "green", "No finding": "green"}
+CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
+CW_WHERE = "h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site)"
+CW_RANK = ("CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END, "
+           "CASE h.status WHEN 'Vulnerable' THEN 0 WHEN 'No sensor' THEN 1 WHEN 'Sensor stale' THEN 2 "
+           "WHEN 'Not assessed' THEN 3 ELSE 4 END")
+RED_AT_1 = [{"color": "green", "value": None}, {"color": "red", "value": 1}]
+ORANGE_AT_1 = [{"color": "green", "value": None}, {"color": "orange", "value": 1}]
+
+
+def map_cell(col, colors):
+    return {"matcher": {"id": "byName", "options": col},
+            "properties": [{"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                           {"id": "mappings", "value": [{"type": "value", "options": {
+                               k: {"color": v, "index": i} for i, (k, v) in enumerate(colors.items())}}]}]}
+
+
+def cve_watch():
+    b = Builder()
+    b.text("**CVE watch**: for an urgent CVE, which servers running the affected service still need the fix, and how "
+           "exposed each one is. Refreshed every 30 minutes by `cve_watch.py`: patch status live from **Falcon "
+           "Spotlight**, servers in scope from **LogicMonitor**, exposure from the **Hadrian** external scan and "
+           "Falcon. Falcon shows a server as patched only after the update is installed and usually rebooted. "
+           f"{HOVER}", h=3)
+
+    b.row("Where things stand")
+    cnt = "SELECT count(*) FROM cve_watch_hosts h WHERE " + CW_WHERE
+    b.stat("Public + vulnerable", f"{cnt} AND h.exposure = 'Public' AND h.status = 'Vulnerable'", thresholds=RED_AT_1)
+    b.stat("Possibly public + vulnerable", f"{cnt} AND h.exposure = 'Possibly public' AND h.status = 'Vulnerable'",
+           thresholds=ORANGE_AT_1)
+    b.stat("Internal + vulnerable", f"{cnt} AND h.exposure = 'Internal' AND h.status = 'Vulnerable'",
+           thresholds=ORANGE_AT_1)
+    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green")
+    b.stat("Can't tell", f"{cnt} AND h.status IN ('No sensor', 'Sensor stale', 'Not assessed')",
+           thresholds=ORANGE_AT_1)
+    b.stat("Last checked", """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
+           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s",
+           thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
+                       {"color": "red", "value": 10800}])
+
+    b.table("Servers", f"""
+        SELECT h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
+               h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
+               h.status AS "Status",
+               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
+               h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
+               h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
+               coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
+               h.sensor_last_seen AS "Sensor last seen", h.source AS "Source", h.alerted_at AS "Alerted"
+        FROM cve_watch_hosts h WHERE {CW_WHERE}
+        ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
+        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
+
+    b.table("Exposure x status", f"""
+        SELECT h.exposure AS "Exposure",
+               count(*) FILTER (WHERE h.status = 'Vulnerable') AS "Vulnerable",
+               count(*) FILTER (WHERE h.status = 'Patched') AS "Patched",
+               count(*) FILTER (WHERE h.status = 'No finding') AS "No finding",
+               count(*) FILTER (WHERE h.status IN ('No sensor', 'Sensor stale', 'Not assessed')) AS "Can't tell",
+               count(*) AS "Servers"
+        FROM cve_watch_hosts h WHERE {CW_WHERE}
+        GROUP BY h.exposure
+        ORDER BY CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END""", w=12, h=7,
+        overrides=[map_cell("Exposure", CW_EXPOSURE_COLORS)])
+    b.table("What Falcon sees per CVE", """
+        SELECT c.cve_id AS "CVE", c.open_hosts AS "Hosts open", c.fixed_hosts AS "Hosts fixed",
+               CASE WHEN c.open_hosts + c.fixed_hosts = 0 THEN 'Not assessed by Falcon yet' ELSE 'Assessed' END
+                 AS "Falcon", c.checked_at AS "Checked"
+        FROM cve_watch_cves c WHERE c.watch = ${watch:sqlstring} ORDER BY c.cve_id""", w=12, h=7,
+        links=NVD_LINK)
+
+    b.row("Progress")
+    b.ts("Vulnerable servers over time", f"""
+        SELECT checked_at AS time, exposure AS metric, sum(hosts) AS value
+        FROM cve_watch_counts
+        WHERE watch = ${{watch:sqlstring}} AND status = 'Vulnerable' AND {rng_ts('checked_at')}
+        GROUP BY 1, 2 ORDER BY 1""", w=24, h=8, colors=CW_EXPOSURE_COLORS)
+
+    watch_var = {"name": "watch", "type": "query", "label": "Watch", "datasource": DS,
+                 "query": "SELECT DISTINCT watch FROM cve_watch_hosts WHERE NOT retired ORDER BY 1",
+                 "definition": "SELECT DISTINCT watch FROM cve_watch_hosts", "refresh": 1, "sort": 1,
+                 "multi": False, "includeAll": False}
+    d = dashboard("secops-cve-watch", "SecOps CVE watch",
+                  "Live patch status and exposure of the servers an urgent CVE affects (cve_watch.py, every 30 min).",
+                  b, help=CW_HELP, time_from="now-7d", extra_vars=(watch_var,))
+    d["refresh"] = "5m"
+    return d
+
+
 def main():
     for fname, fn in (("secops-preview.json", preview),("secops-overview.json", overview),
+                      ("secops-cve-watch.json", cve_watch),
                       ("secops-endpoint-identity.json", endpoint_identity),
                       ("secops-email-external.json", email_external),
                       ("secops-worklist.json", worklist),

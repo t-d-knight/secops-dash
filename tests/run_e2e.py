@@ -91,6 +91,14 @@ collectors:
     queries: [{{name: signins, key_type: upn, kql: "SigninLogs | take 1"}}]
   dmarc: {{enabled: true, opensearch_url: "{M}/os", username: u}}
 falcon_tag_sync: {{max_changes: 5}}
+cve_watch:
+  enabled: true
+  page_size: 2
+  dns_timeout_s: 10
+  dns_ignore_cidrs: []          # the test ties an external name to a server through localhost
+  exposure: {{dmz: {{falcon_tags: ["(?i)/DMZ$"]}}}}
+  watches:
+    nemesiis: {{title: NemesIIS, cves: ["CVE-2026-142748", "cve-2026-145705"], lm_categories_regex: "(?i)iis"}}
 notify: {{enabled: true, host_label: e2e, healthcheck_url: "{M}/hc/abc",
           pushover: {{api_url: "{M}/pushover/1/messages.json"}}}}
 """
@@ -124,7 +132,8 @@ def dash_sql(sql):
            .replace("${__to:date}", dt.date.today().isoformat())
            # patch compliance drill-down variables (textbox, quoted by Grafana's :sqlstring)
            .replace("${pgroup:sqlstring}", "'Tier 1'").replace("${focus:sqlstring}", "'Overdue'")
-           .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'"))
+           .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'")
+           .replace("${watch:sqlstring}", "'nemesiis'"))
     sql = re.sub(r"\$__timeGroupAlias\(([^,]+),[^)]+\)", r"date_trunc('day', \1) AS time", sql)
     sql = re.sub(r"\$__timeGroup\(([^,]+),[^)]+\)", r"date_trunc('day', \1)", sql)
     return sql
@@ -772,6 +781,118 @@ def main() -> int:
           in imp_html,
           "impact report keeps outcomes separate (no combined 'Resolved') and its headline reconciles to the log")
 
+    print("== cve watch")
+    conn.commit()
+    srv = mock_vendors.start(PORT)
+    # LogicMonitor IIS servers (nightly data): two existing devices gain the category, plus new ones
+    cur.execute("UPDATE lm_devices SET categories = '{MSSQL,MicrosoftIIS}' WHERE device_id = 101")
+    cur.execute("UPDATE lm_devices SET categories = '{MicrosoftIIS}' WHERE device_id = 102")
+    cur.execute("""INSERT INTO lm_devices (device_id, display_name, host_key, ips, categories, site_label, team,
+                                           patch_group, collected_at) VALUES
+        (106, 'RVH-WEB01', 'rvh-web01', '{10.1.5.20}', '{MicrosoftIIS}', 'Riverside Health', 'Apps', 'Servers (Tier 2)', now()),
+        (107, 'RVH-WEB02', 'rvh-web02', '{10.1.5.21}', '{MicrosoftIIS}', 'Riverside Health', NULL, NULL, now()),
+        (108, 'RVH-INTRA01', 'rvh-intra01', '{10.1.5.30}', '{MicrosoftIIS}', 'Riverside Health', NULL, NULL, now()),
+        (109, 'RVH-OLD01', 'rvh-old01', '{10.1.5.31}', '{MicrosoftIIS}', 'Riverside Health', NULL, NULL, now()),
+        (110, 'RVH-INTRA02', 'rvh-intra02', '{127.0.0.1}', '{MicrosoftIIS}', 'Riverside Health', NULL, NULL, now()),
+        (111, 'RVH-WS01', 'rvh-ws01', '{10.1.2.3}', '{MicrosoftIIS}', 'Riverside Health', NULL, NULL, now())""")
+    # their Falcon sensors (Hadrian's mock already has 203.0.113.5 and 198.51.100.7 on 443)
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, external_ip,
+                                       tags, site_label, os_version) VALUES
+        ('falcon', 'aid7', 'RVH-WEB01', 'server', now(), '{10.1.5.20}', '203.0.113.5', '{}', 'Riverside Health', 'Windows Server 2022'),
+        ('falcon', 'aid8', 'RVH-WEB02', 'server', now(), '{10.1.5.21}', '198.51.100.7', '{}', 'Riverside Health', NULL),
+        ('falcon', 'aid9', 'RVH-WEB03', 'server', now(), '{10.1.5.22}', '198.51.100.7', '{}', 'Riverside Health', NULL),
+        ('falcon', 'aid10', 'RVH-INTRA01', 'server', now(), '{10.1.5.30}', NULL, '{}', 'Riverside Health', NULL),
+        ('falcon', 'aid11', 'RVH-OLD01', 'server', now() - interval '10 days', '{10.1.5.31}', NULL,
+         '{FalconGroupingTags/DMZ}', 'Riverside Health', NULL),
+        ('falcon', 'aid12', 'RVH-INTRA02', 'server', now(), '{127.0.0.1}', NULL, '{}', 'Riverside Health', NULL)""")
+    # an external name that internal DNS resolves to a server's own address
+    cur.execute("""INSERT INTO external_assets (source, asset_id, name, ips, ports, site_label)
+                   VALUES ('hadrian', 'loc', 'localhost', '{}', '{8443}', 'Riverside Health')""")
+    conn.commit()
+    pushes_now = lambda: [{k: v[0] for k, v in c[2].items()} for c in mock_vendors.CALLS
+                          if c[1] == "/pushover/1/messages.json"]
+
+    def watch(*extra):
+        n0 = len(pushes_now())
+        r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfgp, *extra], cwd=ROOT,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print(r.stdout[-3000:], r.stderr[-3000:])
+        conn.commit()
+        return r, pushes_now()[n0:]
+
+    def hosts():
+        rows = q(cur, """SELECT host_key, status, exposure, source, alerted_at IS NOT NULL, external_names,
+                                exposure_reason, status_detail, retired
+                         FROM cve_watch_hosts WHERE watch = 'nemesiis'""")
+        conn.commit()
+        return {r[0]: r[1:] for r in rows}
+
+    r, p = watch("--probe")
+    check(r.returncode == 0 and "MicrosoftIIS=" in r.stdout and "servers in scope from LogicMonitor: 8" in r.stdout
+          and "CVE-2026-142748 open=" in r.stdout and not p,
+          f"--probe: counts only, writes and sends nothing ({r.stdout[-600:]})")
+    check(not q(cur, "SELECT 1 FROM cve_watch_hosts"), "--probe stored nothing")
+    r, p = watch()
+    h = hosts()
+    want = {
+        "lkh-srv01": ("Patched", "Possibly public", "LogicMonitor", False),
+        "rvh-app02": ("No sensor", "Internal", "LogicMonitor", False),
+        "rvh-web01": ("Vulnerable", "Public", "LogicMonitor", True),
+        "rvh-web02": ("Vulnerable", "Possibly public", "LogicMonitor", False),
+        "rvh-intra01": ("No finding", "Internal", "LogicMonitor", False),
+        "rvh-old01": ("Sensor stale", "Possibly public", "LogicMonitor", False),
+        "rvh-intra02": ("Vulnerable", "Public", "LogicMonitor", True),
+        "mystery": ("Vulnerable", "Internal", "Falcon only", False),
+    }
+    got = {k: v[:4] for k, v in h.items()}
+    check(r.returncode == 0 and got == want, f"cve_watch: status / exposure / source per server: {got}")
+    check("rvh-ws01" not in h, "servers only: a workstation's open finding and an LM entry matching a workstation "
+                               "sensor are both left out")
+    check(h["rvh-web01"][4] == ["portal.riversidehealth.test"] and "1:1 NAT" in h["rvh-web01"][5],
+          f"1:1 NAT egress IP seen by Hadrian -> Public, with Hadrian's name: {h['rvh-web01'][4:6]}")
+    check(h["rvh-intra02"][4] == ["localhost"] and "resolves internally to its address 127.0.0.1" in h["rvh-intra02"][5],
+          f"external name resolving in internal DNS to the server's own IP -> Public: {h['rvh-intra02'][4:6]}")
+    check("shared by 2 servers" in h["rvh-web02"][5], f"shared egress IP -> Possibly public: {h['rvh-web02'][5]}")
+    check("Falcon marks it internet-exposed" in h["lkh-srv01"][5] and "DMZ match: Falcon tag" in h["rvh-old01"][5],
+          f"Falcon internet exposure and DMZ rule -> Possibly public: {h['lkh-srv01'][5]} / {h['rvh-old01'][5]}")
+    check("no findings yet for CVE-2026-145705" in h["lkh-srv01"][6],
+          f"a CVE Falcon isn't assessing yet is called out: {h['lkh-srv01'][6]}")
+    cves = dict((c, (o, f)) for c, o, f in q(cur, "SELECT cve_id, open_hosts, fixed_hosts FROM cve_watch_cves"))
+    check(cves == {"CVE-2026-142748": (5, 1), "CVE-2026-145705": (0, 0)}, f"per-CVE Falcon coverage: {cves}")
+    check(len(p) == 1 and p[0]["priority"] == "1" and "2 public servers vulnerable" in p[0]["title"]
+          and "RVH-WEB01" in p[0]["message"] and "RVH-INTRA02" in p[0]["message"]
+          and "rvh-web02" not in p[0]["message"].lower(),
+          f"one high-priority Pushover for the Public + Vulnerable servers only: {p}")
+    r, p = watch()
+    check(r.returncode == 0 and not p, f"next run: nothing new, no repeat alert ({len(p)} pushes)")
+    mock_vendors.WATCH_VULNS[1]["status"] = "closed"
+    mock_vendors.WATCH_VULNS[1]["closed_timestamp"] = mock_vendors.iso(0)
+    r, p = watch()
+    h = hosts()
+    check(h["rvh-web01"][0] == "Patched" and not h["rvh-web01"][3] and not p,
+          f"patched: status flips, alert state clears, nothing sent ({h['rvh-web01'][:4]})")
+    mock_vendors.WATCH_VULNS[1]["status"] = "reopen"
+    r, p = watch()
+    check(len(p) == 1 and "1 public server vulnerable" in p[0]["title"] and "RVH-INTRA02" not in p[0]["message"],
+          f"reopened: alerts again for that server alone: {p}")
+    cur.execute("UPDATE lm_devices SET retired = TRUE WHERE device_id = 108")
+    conn.commit()
+    watch()
+    check(hosts()["rvh-intra01"][7] is True, "a server no longer in scope is retired")
+    mock_vendors.CVE_WATCH_FAIL = True
+    r1, p1 = watch()
+    r2, p2 = watch()
+    check(r1.returncode == 1 and len(p1) == 1 and "CVE watch failing" in p1[0]["title"]
+          and r2.returncode == 1 and not p2,
+          f"failing: one alert when it starts failing, none while it stays failed ({r1.returncode}, {p1}, {p2})")
+    mock_vendors.CVE_WATCH_FAIL = False
+    r, p = watch()
+    st = q(cur, "SELECT status FROM collector_runs WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1")
+    check(r.returncode == 0 and st == [("ok",)], f"recovers on the next run ({st})")
+    srv.shutdown()
+    srv.server_close()
+
     print("== dashboard SQL")
     n = 0
     for path in sorted(glob.glob(os.path.join(ROOT, "grafana", "*.json"))):
@@ -867,6 +988,53 @@ def main() -> int:
     check(ws[0] == 0 and ws[2] > 0, f"restricted assets: no managed workstations, servers kept {ws}")
     cur.execute("DROP SCHEMA remediation CASCADE")
     cur.execute("DROP ROLE e2e_remediation")
+    conn.commit()
+
+    print("== guest access (anonymous Grafana org)")
+    cur.execute("DROP SCHEMA IF EXISTS guest CASCADE")
+    cur.execute("DROP ROLE IF EXISTS e2e_guest")
+    cur.execute("CREATE ROLE e2e_guest")
+    status = ra.ensure_views(cur, {"grafana": {"guest_role": "e2e_guest"}})
+    conn.commit()
+    check("guest access: 5 views in schema guest" in status and "remediation access: off" in status,
+          f"guest views built, remediation untouched: {status}")
+
+    def as_guest(stmt):
+        cur.execute("SET ROLE e2e_guest")
+        cur.execute("SET search_path = guest, public")
+        try:
+            cur.execute(stmt)
+            return cur.fetchall()
+        finally:
+            conn.rollback()
+            cur.execute("RESET ROLE")
+            cur.execute("RESET search_path")
+    bad, ran = [], 0
+    for name in ra.PROFILES["guest"]["dashboards"]:
+        d = json.load(open(os.path.join(ROOT, "grafana", name + ".json")))
+        stmts = [(v.get("name"), v["query"]) for v in d.get("templating", {}).get("list", [])
+                 if v.get("type") == "query" and v.get("query")]
+        stmts += [(p.get("title"), dash_sql(t["rawSql"])) for p in walk2(d.get("panels", []))
+                  for t in p.get("targets", []) if t.get("rawSql")]
+        for title, stmt in stmts:
+            try:
+                as_guest(stmt)
+                ran += 1
+            except Exception as e:
+                bad.append(f"{name} :: {title} :: {str(e).splitlines()[0]}")
+    for b in bad[:5]:
+        print("   ", b)
+    check(ran >= 8 and not bad, f"CVE watch dashboard runs as the guest role ({ran} queries, {len(bad)} failed)")
+    for table in ("assets", "lm_devices", "external_assets", "vuln_findings", "identity_entities", "security_alerts"):
+        try:
+            as_guest(f"SELECT 1 FROM {table} LIMIT 1")
+            check(False, f"guest role can't read {table}")
+        except Exception as e:
+            check("permission denied" in str(e), f"guest role can't read {table}")
+    runs = as_guest("SELECT DISTINCT collector FROM collector_runs")
+    check(runs == [("cve_watch",)], f"guest sees only cve_watch's own run history: {runs}")
+    cur.execute("DROP SCHEMA guest CASCADE")
+    cur.execute("DROP ROLE e2e_guest")
     conn.commit()
 
     print(f"\n{'ALL PASSED' if not failures else f'{len(failures)} FAILURE(S)'}")

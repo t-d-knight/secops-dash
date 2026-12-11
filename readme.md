@@ -19,6 +19,7 @@ What it is and what it enables: [knowledge-base/overview.md](knowledge-base/over
 | Microsoft Entra ID (Graph) | `entra` | Risky users, risk detections, MFA registration |
 | Azure Log Analytics / Sentinel | `azure_log_analytics` | Sign-in failures, legacy auth, MFA denials, CA blocks (KQL you control) |
 | DMARC via parsedmarc → OpenSearch | `dmarc` | Pass/SPF/DKIM alignment per domain, failing senders |
+| Spotlight (live, watched CVEs only) + the nightly LogicMonitor, Falcon and Hadrian data | `cve_watch.py` (every 30 min) | **CVE watch**: for an urgent CVE, which servers running the affected service are still vulnerable, and whether each is Public, Possibly public or Internal; Pushover when one is newly Public + Vulnerable |
 | CISA KEV, FIRST EPSS, NVD | `kev_sync.py`, `epss_sync.py`, `nvd_enrich.py` | Vendor-neutral exploit context for every CVE |
 
 It grew out of the Tenable-only [tenable-vuln-dashboard](https://github.com/t-d-knight/tenable-vuln-dashboard) and keeps its vulnerability model (SLA, KEV, EPSS, MTTR), but it's a separate product with no Tenable dependency. To reuse an existing tenable-vuln-dashboard database, see [Coming from tenable-vuln-dashboard](#8-coming-from-tenable-vuln-dashboard).
@@ -31,7 +32,7 @@ It grew out of the Tenable-only [tenable-vuln-dashboard](https://github.com/t-d-
  vendor APIs ──► collectors/<feed>.py ──► site_resolver ──► Postgres tables ──► rollup_daily_metrics.py ──► daily_* snapshots
                  (one per feed,            (one site per                          (trend history)                │
                   isolated failures)        record, + why)                                                       ▼
-                                                                                           Grafana: 9 dashboards, $site filter
+                                                                                           Grafana: 10 dashboards, $site filter
 ```
 
 * **`collect.py`** runs every enabled collector in order. Each is wrapped on its own: if HEC's API is down, Falcon and DMARC still land. Every run is recorded in `collector_runs`, and the **Data freshness** panel shows any feed that's gone stale — so a dead feed shows up as *stale*, not as a suspiciously quiet week.
@@ -192,6 +193,7 @@ sed "s#/opt/secops-dashboard#$PWD#g" crontab.example | crontab -
 | 13:00 Mondays | `publish.py` again: a slow Monday night can let the 07:30 run take the lock before the weekly reports; no-op when nothing is new | `logs/publish.log` |
 | 09:00 daily | `backup.sh`: `pg_dump`, last 7 days kept in `backups/`; with `backup.offsite` enabled, also copied to an SMB share (`backup_offsite.py`, `keep_days` there) | `logs/backup.log` |
 | 10:00 daily | `run_collector.sh --catch-up`: finishes any stage the night run didn't (power loss, reboot, Postgres restart) and re-pulls collectors that failed, but never a full Spotlight pull (it would hold the lock past the reports' wait); silent no-op otherwise | `logs/collector.log` |
+| Every 30 min | `cve_watch.py` (config `cve_watch:`): live patch status and exposure of the servers an urgent CVE affects. Not on the collector lock: it only writes its own tables, so it keeps running through the nightly pull | `logs/cve_watch.log` |
 | 10:00 Sundays | `maintenance.sh`: retention pruning, `VACUUM`, log rotation, deploy `*.bak-YYYYMMDD` copies over 14 days | `logs/maintenance.log` |
 
 Everything after the collection waits on its lock (`flock -w`) instead of starting at a fixed time, so a long collection never leaves a later job working on half-collected data. The collector itself skips the night if the lock is still held at 01:00, so nothing heavy is scheduled before it.
@@ -254,9 +256,10 @@ sudo dnf install -y grafana && sudo systemctl enable --now grafana-server
 | `grafana/secops-patch-compliance.json` | **Server patch compliance**: servers against their SCCM patch schedule (from LogicMonitor), per team: on track, overdue past deadline, missed cycles, patch groups, schedule gaps, top missing fixes on servers not on track |
 | `grafana/secops-impact.json` | **Programme impact**: Day 0 vs now scorecard, trends, Patch Tuesday remediation cohorts, action log |
 | `grafana/secops-worklist.json` | **Cyber Team Worklist**: feed health, vulnerability-assessment coverage, stale/unmanaged endpoints, Hadrian triage queues, identity site-mapping gaps, DMARC |
+| `grafana/secops-cve-watch.json` | **CVE watch**: per urgent CVE (`$watch`), every server running the affected service with its patch status, exposure tier, the external names tied to it and why; progress over time; what Falcon assesses per CVE. Refreshes every 5 minutes. Can be shared without sign-in through the Guest org (section 9) |
 | `grafana/secops-preview.json` | **SecOps preview: new visuals**: trial panels (feed health as a status grid, patch status by team, opened vs fixed per week, annotated trend) before they move into the main dashboards. Not for decisions |
 
-All eight share the `$site` variable and link to each other, carrying the site selection and time range. Severity is red → orange → amber → yellow everywhere and never green; green only ever means a good number.
+All of them share the `$site` variable and link to each other, carrying the site selection and time range. Severity is red → orange → amber → yellow everywhere and never green; green only ever means a good number.
 
 The `secops-*` dashboards are generated by `grafana/build_dashboards.py`. Edit panels there and re-run it, rather than hand-editing the JSON. To update the live copies after that, `python3 grafana/push_dashboards.py --config config.yaml [name ...]` overwrites them through the API (needs `grafana.api_token` in secrets.yaml: a service account token with the Editor role).
 
@@ -300,6 +303,8 @@ All `daily_*` history is kept, so trend lines show an honest step at cutover. Di
 Sites get **reports, not Grafana**. Grafana OSS can't filter rows per user: any viewer can send arbitrary SQL to the data source, and a locked dashboard variable can be edited out of the URL.
 
 Remediation teams (infrastructure, applications, database) can get a separate **Remediation** Grafana org with the Servers, Server patch compliance and Vulnerability Management dashboards. Its data source logs in as a Postgres role that can only read a `remediation` schema of views (no identity, USB, email, alerts or managed workstations). That schema is maintained by `remediation_access.py` once `grafana.remediation_role` is set. Entra SSO and the rollout steps are in [knowledge-base/grafana-access.md](knowledge-base/grafana-access.md).
+
+The **CVE watch** dashboard can also be opened **without signing in**, through an anonymous **Guest** org whose data source logs in as a Postgres role that can read only the `guest` schema: the `cve_watch_*` tables, the site list and the watch's own run history. Set `grafana.guest_role` to turn it on. The steps, and what guests can and can't see, are in the same doc.
 
 ## 10. Testing
 

@@ -10,9 +10,11 @@ Needs grafana.url (config.yaml) and grafana.api_token (secrets.yaml): a service
 account token with the Editor role. The ${DS_POSTGRESQL} placeholder is
 replaced with the org's Postgres data source uid (the only one, or --datasource).
 
-With grafana.remediation_api_token (secrets.yaml) set too, the dashboards in
-remediation_access.DASHBOARDS also go to the Remediation org: service accounts
-belong to one org, so that's a token from a service account created in it.
+Restricted orgs (remediation_access.PROFILES): with grafana.<profile>_api_token
+(secrets.yaml) set too, that profile's dashboards also go to its org --
+grafana.remediation_api_token -> the Remediation org, grafana.guest_api_token ->
+the anonymous Guest org. Service accounts belong to one org, so each is a token
+from a service account created in that org.
 """
 import argparse
 import glob
@@ -73,6 +75,7 @@ def main() -> int:
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--datasource", help="Postgres data source uid in the main org, if it has more than one")
     ap.add_argument("--remediation-datasource", help="the same, in the Remediation org")
+    ap.add_argument("--guest-datasource", help="the same, in the Guest org")
     ap.add_argument("--message", default="pushed by push_dashboards.py", help="version history note")
     ap.add_argument("names", nargs="*", help="dashboard file names without .json (default: all)")
     args = ap.parse_args()
@@ -86,11 +89,12 @@ def main() -> int:
     path = lambda n: os.path.join(HERE, f"{n}.json")  # noqa: E731
     failed = push_org(base, g["api_token"], [path(n) for n in names], args.datasource, args.message, "main")
 
-    # Remediation org (knowledge-base/grafana-access.md): only its dashboards, with its own token
-    rem = [n for n in names if n in remediation_access.DASHBOARDS]
-    if g.get("remediation_api_token") and rem:
-        failed += push_org(base, g["remediation_api_token"], [path(n) for n in rem], args.remediation_datasource,
-                           args.message, "remediation")
+    # Restricted orgs (knowledge-base/grafana-access.md): only their dashboards, each with its own token
+    for profile, p in remediation_access.PROFILES.items():
+        mine = [n for n in names if n in p["dashboards"]]
+        if g.get(f"{profile}_api_token") and mine:
+            failed += push_org(base, g[f"{profile}_api_token"], [path(n) for n in mine],
+                               getattr(args, f"{profile}_datasource", None), args.message, profile)
     return 1 if failed else 0
 
 

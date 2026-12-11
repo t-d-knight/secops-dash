@@ -65,6 +65,32 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch (every 30 min) + guest org for its dashboard
+- **Status:** pushed, not deployed. Needs: deploy (creates the tables, pushes the dashboard to the main org),
+  `cve_watch:` enabled in `config.yaml`, the new crontab line. The Guest org is opt-in (`grafana.guest_role`
+  plus the Grafana steps in `knowledge-base/grafana-access.md`).
+- **Why:** an urgent IIS CVE (NemesIIS) being mass-exploited. TK wants the IIS servers' patch status on a
+  dashboard the team can open without signing in, refreshed every 30 min, with an exposure tier
+  (Public / Possibly public / Internal) and a Pushover alert for Public + Vulnerable. Servers only (LM has no
+  workstations).
+- **Changed:** new `cve_watch.py` (own cron line, own lock, never the collector lock or `ensure_schema`;
+  writes only `cve_watch_*` and its `collector_runs` row), schema (3 tables), new dashboard
+  `secops-cve-watch`, `remediation_access.py` generalised to profiles (`remediation` unchanged, new `guest`),
+  `push_dashboards.py` pushes to every restricted org with a token, example config/secrets, crontab, readme,
+  grafana-access doc. Exposure rules and the internal-DNS match of Hadrian names are in the module docstring.
+  Thresholds: `stale_sensor_days` 3 and `nat_max_hosts` 1 are **assumed**; `alert_tiers: [Public]` is **policy**
+  (TK, 2026-12-11).
+- **Verified:** e2e, all passed, 192 checks (26 new: every status and exposure rule, servers-only, internal DNS
+  tie via localhost, per-CVE coverage, alert once / no repeat / clear on patch / re-alert on reopen, retire,
+  failure alert once, `--probe` writes nothing, guest role runs the dashboard and is refused the other tables).
+  Remediation access tests still pass on the refactored module. `check_identifiers.py` clean.
+- **Not verified / open:** against the live APIs and data: that LM puts an IIS category in `system.categories`
+  (`--probe` prints the categories; change `lm_categories_regex` if not), that Spotlight accepts the
+  `cve.id:[...]` filter and has the NemesIIS CVEs yet, that Discover's managed records carry `aid` and filter on
+  `internet_exposure`, and how many Hadrian names resolve in internal DNS (or how long that takes). Hosts behind a
+  reverse proxy tie to the proxy, not the backend (list them in `exposure.public_hosts`). Grafana anonymous
+  access not tried on the live version.
+
 ### 2026-11-24, Claude for TK: ops guide accuracy pass, new overview doc
 - **Status:** pushed. Docs only, nothing to deploy.
 - **Changed:** ops guide: the Remediation Grafana org is marked as not switched on yet. Per-team Servers

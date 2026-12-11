@@ -1190,6 +1190,65 @@ DDL_STATEMENTS = [
     FROM collector_runs c
     ORDER BY collector, started_at DESC;
     """,
+    # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
+    # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
+    # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these
+    # three tables (it never runs ensure_schema, so it can't block the nightly run);
+    # deploy.sh creates them. Labels are stored as shown on the dashboard.
+    """
+    CREATE TABLE IF NOT EXISTS cve_watch_hosts (
+        watch             TEXT NOT NULL,
+        host_key          TEXT NOT NULL,        -- short lower-case hostname, as lm_devices / assets
+        hostname          TEXT,
+        aid               TEXT,                 -- Falcon sensor, if one matched
+        lm_device_ids     BIGINT[],
+        source            TEXT NOT NULL,        -- 'LogicMonitor' | 'Falcon only'
+        site_label        TEXT NOT NULL,
+        team              TEXT,
+        patch_group       TEXT,
+        patch_deadline    TIMESTAMPTZ,
+        os                TEXT,
+        status            TEXT NOT NULL,        -- Vulnerable | Patched | No finding | Not assessed | Sensor stale | No sensor
+        status_detail     TEXT,
+        open_cves         TEXT[],
+        fixed_cves        TEXT[],
+        fix_titles        TEXT[],
+        exposure          TEXT NOT NULL,        -- Public | Possibly public | Internal
+        exposure_reason   TEXT,
+        external_names    TEXT[],               -- hostnames the external scan lists that were tied to this server
+        sensor_last_seen  TIMESTAMPTZ,
+        vulnerable_since  TIMESTAMPTZ,          -- earliest open finding for the watch's CVEs
+        patched_at        TIMESTAMPTZ,          -- latest closed finding
+        alerted_at        TIMESTAMPTZ,          -- Pushover sent for this episode; cleared when it no longer qualifies
+        first_seen        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        checked_at        TIMESTAMPTZ NOT NULL,
+        retired           BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (watch, host_key)
+    );
+    """,
+    # Per run: hosts by exposure x status (the progress chart).
+    """
+    CREATE TABLE IF NOT EXISTS cve_watch_counts (
+        watch       TEXT NOT NULL,
+        checked_at  TIMESTAMPTZ NOT NULL,
+        exposure    TEXT NOT NULL,
+        status      TEXT NOT NULL,
+        hosts       INTEGER NOT NULL,
+        PRIMARY KEY (watch, checked_at, exposure, status)
+    );
+    """,
+    # Per CVE: how many Falcon findings exist estate-wide. Zero = Spotlight isn't
+    # assessing that CVE yet, so "No finding" means nothing for it.
+    """
+    CREATE TABLE IF NOT EXISTS cve_watch_cves (
+        watch        TEXT NOT NULL,
+        cve_id       TEXT NOT NULL,
+        open_hosts   INTEGER NOT NULL,
+        fixed_hosts  INTEGER NOT NULL,
+        checked_at   TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (watch, cve_id)
+    );
+    """,
 ]
 
 

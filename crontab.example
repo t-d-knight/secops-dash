@@ -17,6 +17,10 @@
 # Catch-up: finish today's pipeline if the night run was cut short (power, reboot, Postgres restart);
 # silent no-op when it finished. Waits for the lock, so a slow night run completes first.
 0 10 * * *        /opt/secops-dashboard/run_collector.sh --catch-up >> /opt/secops-dashboard/logs/collector.log 2>&1
+# CVE watch (config `cve_watch:`): live patch status of the servers an urgent CVE affects, every 30 min.
+# Deliberately NOT on the collector lock: it's a few small queries into its own tables, and must keep
+# running through the nightly pull. flock -n on its own lock so a slow run is skipped, not stacked.
+*/30 * * * *      cd /opt/secops-dashboard && flock -n logs/.cve_watch.lock venv/bin/python3 cve_watch.py --config config.yaml >> logs/cve_watch.log 2>&1
 
 # Weekly exec reports (last Mon-Sun week), region + every site, HTML + PDF -> reports/week-YYYY-Www/
 30 3 * * 1        cd /opt/secops-dashboard && flock -w 43200 logs/.collector.lock venv/bin/python3 exec_report.py --config config.yaml --period week --all-sites >> logs/report.log 2>&1 || venv/bin/python3 notify.py --config config.yaml send --priority 1 --title "weekly reports failed" --message "See logs/report.log"

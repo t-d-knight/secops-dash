@@ -378,6 +378,41 @@ notify:
   identity_console_url: null   # optional link in the nightly identity digest, e.g. the child CID's
                                # Identity Protection detections page
 
+# cve_watch.py (cron, every 30 min): for an urgent CVE, which servers running the
+# affected service are still vulnerable, and how exposed each is (Public / Possibly
+# public / Internal). Pushover alert when a server is newly Public + Vulnerable.
+# Reads the nightly lm_devices / assets / external_assets plus a live Spotlight query
+# for just these CVEs. Uses the crowdstrike API client (Vulnerabilities + Assets read).
+# Check what it would see first: python3 cve_watch.py --config config.yaml --probe
+cve_watch:
+  enabled: false
+  stale_sensor_days: 3             # ASSUMED: assets.last_seen is nightly; allow a missed night or two
+  alert_tiers: ["Public"]          # owner's call (2026-12): add "Possibly public" to alert on those too
+  alert_max_hosts: 10              # hostnames listed per Pushover message
+  nat_max_hosts: 1                 # ASSUMED: an egress IP used by more servers than this is shared NAT
+  falcon_exposure_filter: "entity_type:'managed'+internet_exposure:'Yes'"
+  falcon_only_product_types: ["Server", "Domain Controller"]
+  resolve_external_names: true     # look up every hostname Hadrian lists in this server's (internal) DNS; an
+                                   # answer that is a server's own IP ties the name to it -> Public
+  dns_workers: 16
+  dns_timeout_s: 30                # for all lookups together
+  exposure:                        # applies to every watch; a watch can override with its own `exposure:`
+    public_hosts: []               # short hostnames known to be published (e.g. via a reverse proxy)
+    possible_hosts: []
+    dmz:                           # regexes; any hit -> Possibly public
+      falcon_groups: []            # e.g. ["(?i)dmz"]
+      falcon_tags: []
+      ous: []
+      lm_properties: {}            # property -> regex; the property must be in
+                                   # collectors.logicmonitor.keep_properties
+  watches:
+    nemesiis:
+      title: "NemesIIS"
+      # CVE-2026-142748: IIS / ASP.NET RCE (.NET Framework update).
+      # CVE-2026-145705: config / machine-key leak (Windows cumulative update). Both are needed.
+      cves: ["CVE-2026-142748", "CVE-2026-145705"]
+      lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
+
 # Copy finished reports (weekly/quarterly exec reports, monthly action packs)
 # to a file share, laid out <base>/<Site>/<Weekly|Quarterly|Monthly>/ -- e.g. a
 # NAS that syncs into SharePoint. publish.py, run from cron after the reports.
@@ -432,5 +467,9 @@ grafana:
   # role a DBA has created; the schema code then gives it read access to the `remediation` views
   # only. Leave unset until that role exists. remediation_api_token -> secrets.yaml.
   # remediation_role: "grafana_remediation"
+  # Guest org: the CVE watch dashboard with no sign-in (Grafana anonymous access). Role that can
+  # read only the `guest` views (cve_watch_* tables, sites, cve_watch's run history).
+  # guest_api_token -> secrets.yaml.
+  # guest_role: "grafana_guest"
 
 secrets_file: "secrets.yaml"

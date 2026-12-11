@@ -1,0 +1,642 @@
+#!/usr/bin/env python3
+"""
+CVE watch: for an urgent CVE, which servers that run the affected service are
+still vulnerable, and how exposed each one is. Built for IIS (NemesIIS) but
+driven by config, so the next emergency is a config change.
+
+Runs every 30 minutes from cron, separately from the nightly pipeline:
+
+    */30 * * * * cd /opt/secops-dashboard && flock -n logs/.cve_watch.lock \
+        venv/bin/python3 cve_watch.py --config config.yaml >> logs/cve_watch.log 2>&1
+
+    python3 cve_watch.py --config config.yaml --probe   # read-only: counts only, writes nothing
+
+Each run, per watch (config `cve_watch.watches`):
+  1. Servers in scope: LogicMonitor devices (lm_devices, nightly) whose
+     categories match the watch's `lm_categories_regex`, plus servers Falcon
+     flags for the CVEs that LogicMonitor doesn't list ("Falcon only": a gap in
+     LM, or a server where Falcon flags the component without the service).
+     Servers only: anything Falcon reports as a workstation is skipped
+     (falcon_only_product_types; workstations_skipped in the run stats).
+  2. Patch status, live from Falcon Spotlight: one query filtered to the watch's
+     CVEs (a few hundred records, not the nightly multi-million pull).
+       Vulnerable    an open/reopened finding for any of the CVEs
+       Patched       findings exist and all are closed
+       No finding    sensor current, Falcon has findings for these CVEs
+                     elsewhere, none on this server
+       Not assessed  Falcon has no findings for any of the CVEs yet
+       Sensor stale  sensor not seen in stale_sensor_days (and nothing open)
+       No sensor     no Falcon sensor matched the LogicMonitor hostname
+  3. Exposure (each row keeps the reason and the external names it matched):
+       Public           Hadrian (external scan) sees the server: a hostname
+                        Hadrian lists resolves, in internal DNS, to one of the
+                        server's own addresses; its own public IP; its egress
+                        IP when no other server shares it (1:1 NAT); or its
+                        hostname; or listed in exposure.public_hosts
+       Possibly public  Falcon says internet-exposed; its egress IP is one
+                        Hadrian sees but several servers share it; it has a
+                        public IP Hadrian doesn't list; it matches exposure.dmz;
+                        or listed in exposure.possible_hosts
+       Internal         none of the above
+  4. Pushover (high priority) for servers newly in `alert_tiers` (default
+     Public) and Vulnerable. Each server alerts once per episode: it can alert
+     again only after it has left that state. A failing watch alerts once,
+     when it starts failing.
+
+Internal DNS: every hostname Hadrian lists is looked up from this server, the
+way an internal client would (split-horizon DNS usually answers with the
+internal address). An internal answer that is one of a server's NIC IPs
+(Falcon or LogicMonitor) ties that external name to that server. A name that
+resolves to a reverse proxy or load balancer ties to the proxy, not the server
+behind it: list those servers in exposure.public_hosts.
+
+Never takes logs/.collector.lock and never runs ensure_schema (whose DDL would
+queue behind the nightly writes). It writes only cve_watch_* and its
+collector_runs row (collector 'cve_watch'). Its tables are created by
+ensure_schema, i.e. by deploy.sh.
+
+Falcon API scopes: Vulnerabilities (read), Assets (read, for Discover's
+internet-exposure flag; without it the run is 'partial' and that signal is
+skipped). Read-only.
+"""
+import argparse
+import collections
+import datetime as dt
+import concurrent.futures
+import ipaddress
+import json
+import re
+import socket
+import sys
+import traceback
+from typing import Any, Dict, List, Optional, Set
+
+from psycopg2.extras import Json, execute_values
+
+import config as config_mod
+import notify
+from collectors.base import as_list, parse_ts
+from collectors.falcon_client import FalconClient
+from db import pg_connect
+
+NAME = "cve_watch"
+SPOTLIGHT = "/spotlight/combined/vulnerabilities/v1"
+FACETS = ["cve", "host_info", "remediation"]
+TABLES = ("cve_watch_hosts", "cve_watch_counts", "cve_watch_cves")
+
+PUBLIC, POSSIBLE, INTERNAL = "Public", "Possibly public", "Internal"
+VULN, PATCHED, NO_FINDING, NOT_ASSESSED, STALE, NO_SENSOR = (
+    "Vulnerable", "Patched", "No finding", "Not assessed", "Sensor stale", "No sensor")
+
+DEFAULTS = {
+    "stale_sensor_days": 3,          # ASSUMED: assets.last_seen is refreshed nightly, so allow a missed night or two
+    "alert_tiers": [PUBLIC],         # owner's call, 2026-12-11
+    "alert_max_hosts": 10,           # hostnames listed in one Pushover message; the rest are counted
+    "nat_max_hosts": 1,              # ASSUMED: an egress IP used by more servers than this is shared NAT, not 1:1
+    "falcon_exposure_filter": "entity_type:'managed'+internet_exposure:'Yes'",
+    "falcon_only_product_types": ["Server", "Domain Controller"],
+    "lock_timeout": "2min",
+    "resolve_external_names": True,  # look Hadrian's hostnames up in internal DNS
+    "dns_workers": 16,
+    "dns_timeout_s": 30,             # for all lookups together; unanswered names are skipped
+    "dns_ignore_cidrs": ["127.0.0.0/8", "::1/128", "169.254.0.0/16", "0.0.0.0/8"],
+}
+
+# Addresses that are never reachable from the internet. Spelt out rather than
+# ipaddress.is_global, which also excludes the documentation ranges.
+_NON_PUBLIC = [ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "0.0.0.0/8", "224.0.0.0/4", "240.0.0.0/4", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8")]
+
+
+def is_public_ip(v: Any) -> bool:
+    try:
+        ip = ipaddress.ip_address(str(v).strip())
+    except ValueError:
+        return False
+    return not any(ip.version == n.version and ip in n for n in _NON_PUBLIC)
+
+
+def host_key(name: Optional[str]) -> Optional[str]:
+    """Same rule as lm_devices.host_key / the SQL lower(split_part(hostname, '.', 1))."""
+    if not name:
+        return None
+    k = str(name).strip().split(".")[0].lower()
+    return k or None
+
+
+def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    c = dict(DEFAULTS)
+    c.update({k: v for k, v in (cfg.get("cve_watch") or {}).items() if v is not None})
+    return c
+
+
+# ---------------------------------------------------------------------------
+#  Inputs
+# ---------------------------------------------------------------------------
+def load_lm(cur, cat_re: re.Pattern) -> Dict[str, Dict[str, Any]]:
+    """host_key -> merged LogicMonitor entries for hosts whose categories match.
+    A server LM monitors twice (name and IP entry) merges: patch group from the entry
+    that has one, teams combined -- the same duplicate rule as falcon_tag_sync."""
+    cur.execute("""SELECT device_id, host_key, display_name, site_label, team, patch_group, patch_deadline,
+                          os, categories, properties, ips
+                   FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL""")
+    by_key: Dict[str, List[tuple]] = collections.defaultdict(list)
+    for r in cur.fetchall():
+        by_key[r[1]].append(r)
+    out = {}
+    for hk, rows in by_key.items():
+        if not any(cat_re.search(c or "") for r in rows for c in (r[8] or [])):
+            continue
+        grp = next((r for r in rows if r[5]), rows[0])
+        teams = sorted({t.strip() for r in rows for t in (r[4] or "").split(",") if t.strip()})
+        props: Dict[str, Any] = {}
+        for r in rows:
+            props.update(r[9] or {})
+        out[hk] = {"device_ids": sorted(r[0] for r in rows), "display_name": grp[2], "site_label": grp[3],
+                   "team": ", ".join(teams) or None, "patch_group": grp[5], "patch_deadline": grp[6],
+                   "os": next((r[7] for r in rows if r[7]), None), "properties": props,
+                   "ips": sorted({str(ip) for r in rows for ip in (r[10] or [])})}
+    return out
+
+
+def load_assets(cur):
+    """Managed Falcon hosts: host_key -> newest asset row, aid -> row, egress IP -> how many hosts use it."""
+    cur.execute("""SELECT source_asset_id, hostname, site_label, product_type, last_seen, ips, external_ip,
+                          groups, tags, ous, os_version
+                   FROM assets WHERE source = 'falcon' AND NOT retired
+                   ORDER BY last_seen DESC NULLS LAST""")
+    cols = ("aid", "hostname", "site_label", "product_type", "last_seen", "ips", "external_ip",
+            "groups", "tags", "ous", "os_version")
+    by_key, by_aid = {}, {}
+    egress: Dict[str, int] = collections.Counter()
+    recent = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+    for r in cur.fetchall():
+        a = dict(zip(cols, r))
+        by_aid[a["aid"]] = a
+        hk = host_key(a["hostname"])
+        if hk and hk not in by_key:
+            by_key[hk] = a
+        if a["external_ip"] and a["last_seen"] and a["last_seen"] > recent:
+            egress[a["external_ip"]] += 1
+    return by_key, by_aid, egress
+
+
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,62})(\.[a-z0-9_-]{1,63})*\.?$", re.I)
+
+
+def load_hadrian(cur):
+    """What the external scan sees: public IP -> ports, hostname (lower) -> (name, ports),
+    and public IP -> the hostnames Hadrian saw on it."""
+    cur.execute("SELECT name, ips, ports FROM external_assets WHERE NOT retired")
+    ip_ports: Dict[str, Set[str]] = collections.defaultdict(set)
+    ip_names: Dict[str, Set[str]] = collections.defaultdict(set)
+    names: Dict[str, tuple] = {}
+    for name, ips, ports in cur.fetchall():
+        ps = {str(p) for p in (ports or [])}
+        host = str(name).strip() if name and _HOSTNAME.match(str(name).strip()) else None
+        for ip in ips or []:
+            ip_ports[str(ip)].update(ps)
+            if host:
+                ip_names[str(ip)].add(host)
+        if host:
+            n, old = names.get(host.lower(), (host, set()))
+            names[host.lower()] = (n, old | ps)
+    return ip_ports, names, ip_names
+
+
+def resolve_internal(names: List[str], workers: int, timeout_s: float, ignore: List[str]) -> Dict[str, Set[str]]:
+    """Look each name up in this server's DNS. -> address -> names that resolve to it.
+    Unanswered names (NXDOMAIN, timeout) are skipped: most external names have no internal record."""
+    nets = [ipaddress.ip_network(c) for c in ignore or []]
+
+    def one(n):
+        try:
+            return n, {ai[4][0] for ai in socket.getaddrinfo(n, None, proto=socket.IPPROTO_TCP)}
+        except (OSError, UnicodeError):
+            return n, set()
+    out: Dict[str, Set[str]] = collections.defaultdict(set)
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers))
+    futs = [ex.submit(one, n) for n in names]
+    done, _ = concurrent.futures.wait(futs, timeout=timeout_s)
+    ex.shutdown(wait=False, cancel_futures=True)
+    for f in done:
+        n, addrs = f.result()
+        for a in addrs:
+            ip = ipaddress.ip_address(a.split("%")[0])
+            if not any(ip.version == net.version and ip in net for net in nets):
+                out[str(ip)].add(n)
+    return out
+
+
+def pull_spotlight(fc: FalconClient, cves: List[str], page: int) -> List[Dict[str, Any]]:
+    fql = "cve.id:[%s]" % ",".join("'%s'" % c for c in cves)
+    return list(fc.iter_after(SPOTLIGHT, {"filter": fql, "facet": FACETS, "limit": page}))
+
+
+def pull_exposed_aids(fc: FalconClient, flt: str) -> Set[str]:
+    """Managed hosts Falcon's Discover marks internet-exposed."""
+    ids = list(fc.iter_offset_ids("/discover/queries/hosts/v1", {"filter": flt}, limit=100))
+    out = set()
+    for i in range(0, len(ids), 100):
+        for d in fc.get("/discover/entities/hosts/v1", {"ids": ids[i:i + 100]}).get("resources") or []:
+            if d.get("aid"):
+                out.add(d["aid"])
+    return out
+
+
+# ---------------------------------------------------------------------------
+#  Classification (pure, so the rules read in one place)
+# ---------------------------------------------------------------------------
+def _ports(ps: Set[str]) -> str:
+    return ", ".join(sorted(ps, key=lambda p: (len(p), p))) or "no ports listed"
+
+
+def _regex_hit(patterns: List[str], values: List[Any]) -> Optional[str]:
+    for pat in patterns or []:
+        for v in values or []:
+            if v and re.search(pat, str(v), re.I):
+                return str(v)
+    return None
+
+
+def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dict[str, Any]],
+                      hadrian, egress: Dict[str, int], dns_map: Dict[str, Set[str]],
+                      falcon_exposed: bool, ecfg: Dict[str, Any], nat_max: int):
+    """-> (tier, reason, external names). The strongest evidence wins; every reason found is kept.
+    `hadrian` = load_hadrian()'s (ip -> ports, name -> (name, ports), ip -> names);
+    `dns_map` = resolve_internal()'s internal address -> external names."""
+    hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
+    public, possible, ext_names = [], [], set()
+
+    nic = {str(ip) for ip in ((asset or {}).get("ips") or [])} | {str(ip) for ip in ((lm or {}).get("ips") or [])}
+    for ip in sorted(nic):
+        for nm in sorted(dns_map.get(ip) or ()):
+            name, ports = hadrian_names.get(nm.lower(), (nm, set()))
+            ext_names.add(name)
+            public.append(f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}")
+    if hk in {str(h).lower() for h in ecfg.get("public_hosts") or []}:
+        public.append("listed in cve_watch.exposure.public_hosts")
+    if hk in {str(h).lower() for h in ecfg.get("possible_hosts") or []}:
+        possible.append("listed in cve_watch.exposure.possible_hosts")
+
+    own = sorted(ip for ip in nic if is_public_ip(ip))
+    for ip in own:
+        if ip in hadrian_ips:
+            ext_names |= hadrian_ip_names.get(ip, set())
+            public.append(f"own public IP {ip} seen externally (ports {_ports(hadrian_ips[ip])})")
+        else:
+            possible.append(f"has public IP {ip}, not in the external scan")
+
+    ext = (asset or {}).get("external_ip")
+    if ext and ext not in own and ext in hadrian_ips:
+        n = egress.get(ext, 1)
+        if n <= nat_max:
+            ext_names |= hadrian_ip_names.get(ext, set())
+            public.append(f"egress IP {ext} is its own (1:1 NAT) and seen externally "
+                          f"(ports {_ports(hadrian_ips[ext])})")
+        else:
+            possible.append(f"egress IP {ext} seen externally, shared by {n} servers "
+                            f"(one of them may be published)")
+
+    for nm_lower, (nm, _) in hadrian_names.items():
+        if nm_lower.split(".")[0] == hk:
+            ext_names.add(nm)
+            public.append(f"external scan lists {nm}")
+            break
+
+    if falcon_exposed:
+        possible.append("Falcon marks it internet-exposed")
+
+    dmz = ecfg.get("dmz") or {}
+    a = asset or {}
+    for label, pats, vals in (("Falcon host group", dmz.get("falcon_groups"), a.get("groups")),
+                              ("Falcon tag", dmz.get("falcon_tags"), a.get("tags")),
+                              ("OU", dmz.get("ous"), a.get("ous"))):
+        hit = _regex_hit(pats, vals)
+        if hit:
+            possible.append(f"DMZ match: {label} {hit}")
+    for prop, pat in (dmz.get("lm_properties") or {}).items():
+        v = ((lm or {}).get("properties") or {}).get(prop)
+        if v is not None and re.search(pat, str(v), re.I):
+            possible.append(f"DMZ match: LogicMonitor {prop}")
+
+    names = sorted(ext_names, key=str.lower)
+    if public:
+        return PUBLIC, "; ".join(public + possible), names
+    if possible:
+        return POSSIBLE, "; ".join(possible), names
+    return INTERNAL, "no sign of external exposure", names
+
+
+def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves: List[str],
+                    stale_days: float, now: dt.datetime):
+    """-> (status, detail, open_cves, fixed_cves, fix_titles, vulnerable_since, patched_at)."""
+    open_c, fixed_c, titles = set(), set(), set()
+    since, patched, suppressed = None, None, False
+    for r in recs:
+        cid = (r.get("cve") or {}).get("id") or r.get("vulnerability_id")
+        st = (r.get("status") or "").lower()
+        if st in ("open", "reopen"):
+            open_c.add(cid)
+            c = parse_ts(r.get("created_timestamp"))
+            since = min(since, c) if since and c else (since or c)
+            suppressed |= bool((r.get("suppression_info") or {}).get("is_suppressed"))
+            for e in (r.get("remediation") or {}).get("entities") or []:
+                if e.get("title"):
+                    titles.add(e["title"])
+        elif st == "closed":
+            fixed_c.add(cid)
+            c = parse_ts(r.get("closed_timestamp"))
+            patched = max(patched, c) if patched and c else (patched or c)
+    fixed_c -= open_c
+    unassessed = [c for c in cves if c not in assessed]
+    note = f"Falcon has no findings yet for {', '.join(unassessed)}" if unassessed and assessed else ""
+    seen = (asset or {}).get("last_seen")
+
+    if open_c:
+        d = "Missing the fix for " + ", ".join(sorted(open_c))
+        if suppressed:
+            d += " (suppressed in Falcon: still counted as vulnerable)"
+        st, detail = VULN, d
+    elif not asset:
+        st, detail = NO_SENSOR, "no Falcon sensor matched this hostname"
+    elif not seen or seen < now - dt.timedelta(days=stale_days):
+        st, detail = STALE, f"sensor last seen {seen:%Y-%m-%d}" if seen else "sensor never seen"
+    elif not assessed:
+        st, detail = NOT_ASSESSED, "Falcon has no findings for these CVEs anywhere yet"
+    elif fixed_c:
+        st, detail = PATCHED, "Falcon closed " + ", ".join(sorted(fixed_c))
+    else:
+        st, detail = NO_FINDING, "sensor current, no finding for these CVEs"
+    if note and st in (PATCHED, NO_FINDING):
+        detail += f"; {note}"
+    return (st, detail, sorted(open_c), sorted(fixed_c), sorted(titles), since,
+            patched if not open_c else None)
+
+
+# ---------------------------------------------------------------------------
+#  Run
+# ---------------------------------------------------------------------------
+def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats):
+    cves = [str(c).strip().upper() for c in as_list(w.get("cves")) if str(c).strip()]
+    if not cves:
+        raise RuntimeError(f"cve_watch.watches.{wname}: no cves listed")
+    cat_re = re.compile(w.get("lm_categories_regex") or "(?!)")
+    by_key, by_aid, egress = assets
+    ecfg = dict(wc_all.get("exposure") or {})
+    ecfg.update(w.get("exposure") or {})
+
+    lm = load_lm(cur, cat_re)
+    recs = pull_spotlight(fc, cves, int(wc_all.get("page_size", 400)))
+    per_aid: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
+    cve_open, cve_fixed = collections.defaultdict(set), collections.defaultdict(set)
+    host_info: Dict[str, Dict[str, Any]] = {}
+    for r in recs:
+        aid = r.get("aid")
+        if not aid:
+            continue
+        per_aid[aid].append(r)
+        host_info.setdefault(aid, r.get("host_info") or {})
+        cid = ((r.get("cve") or {}).get("id") or r.get("vulnerability_id") or "").upper()
+        st = (r.get("status") or "").lower()
+        if st in ("open", "reopen"):
+            cve_open[cid].add(aid)
+        elif st == "closed":
+            cve_fixed[cid].add(aid)
+    assessed = {c for c in cves if cve_open[c] or cve_fixed[c]}
+
+    # population: LM servers running the service, then servers only Falcon knows about
+    hosts: Dict[str, Dict[str, Any]] = {}
+    for hk, l in lm.items():
+        hosts[hk] = {"lm": l, "asset": by_key.get(hk), "source": "LogicMonitor"}
+    only_types = {t.lower() for t in wc_all["falcon_only_product_types"]}
+    for aid, rs in per_aid.items():
+        hi = host_info[aid]
+        a = by_aid.get(aid)
+        hk = host_key(hi.get("hostname") or (a or {}).get("hostname"))
+        if not hk:
+            continue
+        if hk in hosts:
+            if hosts[hk]["asset"] is None or hosts[hk]["asset"]["aid"] != aid:
+                # LM's hostname matched a different (older) sensor record, or none: trust Spotlight's aid
+                hosts[hk]["asset"] = a or hosts[hk]["asset"]
+            continue
+        if (hi.get("product_type_desc") or "").lower() not in only_types:
+            continue
+        if not any((r.get("status") or "").lower() in ("open", "reopen", "closed") for r in rs):
+            continue
+        hosts[hk] = {"lm": None, "asset": a, "source": "Falcon only", "host_info": hi, "aid": aid}
+
+    # servers only (owner, 2026-12-11): LogicMonitor monitors no workstations, but a hostname can still
+    # match a workstation's sensor; Falcon's own product type decides
+    ws = [hk for hk, h in hosts.items() if ((h["asset"] or {}).get("product_type") or "") == "workstation"]
+    for hk in ws:
+        del hosts[hk]
+
+    cur.execute("SELECT host_key, alerted_at FROM cve_watch_hosts WHERE watch = %s AND NOT retired", (wname,))
+    alerted_before = dict(cur.fetchall())
+    alert_tiers = set(as_list(wc_all["alert_tiers"]))
+    ungrouped = cfg.get("ungrouped_label", "Ungrouped")
+    rows, to_alert = [], []
+    for hk, h in sorted(hosts.items()):
+        a, l = h["asset"], h["lm"]
+        aid = (a or {}).get("aid") or h.get("aid")
+        rs = per_aid.get(aid, []) if aid else []
+        hi = host_info.get(aid) or {}
+        status, detail, oc, fx, titles, since, patched = classify_status(
+            a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now)
+        falcon_exp = (aid in exposed_aids) or str(hi.get("internet_exposure") or "").lower() == "yes"
+        tier, reason, ext_names = classify_exposure(hk, a, l, hadrian, egress, dns_map, falcon_exp, ecfg,
+                                                    int(wc_all["nat_max_hosts"]))
+        qualifies = status == VULN and tier in alert_tiers
+        prev = alerted_before.get(hk)
+        alerted = (prev or now) if qualifies else None
+        site = (l or {}).get("site_label") or (a or {}).get("site_label") or ungrouped
+        row = {
+            "watch": wname, "host_key": hk,
+            "hostname": (a or {}).get("hostname") or (l or {}).get("display_name") or hi.get("hostname") or hk,
+            "aid": aid, "lm_device_ids": (l or {}).get("device_ids"), "source": h["source"],
+            "site_label": site, "team": (l or {}).get("team"),
+            "patch_group": (l or {}).get("patch_group"), "patch_deadline": (l or {}).get("patch_deadline"),
+            "os": (a or {}).get("os_version") or (l or {}).get("os"),
+            "status": status, "status_detail": detail, "open_cves": oc, "fixed_cves": fx, "fix_titles": titles,
+            "exposure": tier, "exposure_reason": reason, "external_names": ext_names,
+            "sensor_last_seen": (a or {}).get("last_seen"), "vulnerable_since": since, "patched_at": patched,
+            "alerted_at": alerted, "checked_at": now, "retired": False,
+        }
+        rows.append(row)
+        if qualifies and not prev:
+            to_alert.append(row)
+
+    cols = list(rows[0].keys()) if rows else []
+    if rows:
+        execute_values(cur, f"""
+            INSERT INTO cve_watch_hosts ({', '.join(cols)}) VALUES %s
+            ON CONFLICT (watch, host_key) DO UPDATE SET
+            {', '.join(f'{c} = EXCLUDED.{c}' for c in cols if c not in ('watch', 'host_key'))}""",
+            [tuple(r[c] for c in cols) for r in rows])
+    cur.execute("UPDATE cve_watch_hosts SET retired = TRUE, alerted_at = NULL "
+                "WHERE watch = %s AND checked_at < %s AND NOT retired", (wname, now))
+    counts = collections.Counter((r["exposure"], r["status"]) for r in rows)
+    if counts:
+        execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, hosts) VALUES %s",
+                       [(wname, now, e, s, n) for (e, s), n in counts.items()])
+    cur.execute("DELETE FROM cve_watch_cves WHERE watch = %s", (wname,))
+    execute_values(cur, "INSERT INTO cve_watch_cves (watch, cve_id, open_hosts, fixed_hosts, checked_at) VALUES %s",
+                   [(wname, c, len(cve_open[c]), len(cve_fixed[c]), now) for c in cves])
+
+    stats[wname] = {"hosts": len(rows), "lm_hosts": len(lm), "spotlight_records": len(recs),
+                    "falcon_only": sum(1 for r in rows if r["source"] == "Falcon only"),
+                    "workstations_skipped": len(ws),
+                    "not_assessed_cves": [c for c in cves if c not in assessed],
+                    "by_status": dict(collections.Counter(r["status"] for r in rows)),
+                    "by_exposure": dict(collections.Counter(r["exposure"] for r in rows)),
+                    "matched_external_names": sum(1 for r in rows if r["external_names"]),
+                    "alerts": len(to_alert)}
+    return w.get("title") or wname, to_alert
+
+
+def send_alert(cfg, title: str, rows: List[Dict[str, Any]], max_hosts: int) -> bool:
+    tiers = sorted({r["exposure"].lower() for r in rows})
+    lines = [f"{r['hostname']} ({r['site_label']})"
+             + (f" as {', '.join(r['external_names'][:3])}" if r["external_names"] else "")
+             + f": {', '.join(r['open_cves'])}" for r in rows[:max_hosts]]
+    if len(rows) > max_hosts:
+        lines.append(f"... and {len(rows) - max_hosts} more")
+    noun = "server" if len(rows) == 1 else "servers"
+    return notify.send(cfg, f"{title}: {len(rows)} {' / '.join(tiers)} {noun} vulnerable",
+                       "\n".join(lines) + "\n\nSee the CVE watch dashboard.", notify.HIGH)
+
+
+def _tables_ready(cur) -> List[str]:
+    cur.execute("SELECT " + ", ".join(f"to_regclass('{t}') IS NOT NULL" for t in TABLES))
+    return [t for t, ok in zip(TABLES, cur.fetchone()) if not ok]
+
+
+def run(cfg) -> int:
+    wc = _cfg(cfg)
+    watches = {k: v for k, v in (wc.get("watches") or {}).items() if (v or {}).get("enabled", True)}
+    if not wc.get("enabled") or not watches:
+        print("[cve_watch] disabled or no watches configured; nothing to do")
+        return 0
+    conn = pg_connect(cfg)
+    cur = conn.cursor()
+    cur.execute("SET lock_timeout = %s", (str(wc["lock_timeout"]),))
+    missing = _tables_ready(cur)
+    if missing:
+        print(f"[cve_watch] tables missing: {missing}. Deploy first (deploy.sh runs ensure_schema).",
+              file=sys.stderr)
+        return 2
+    started = dt.datetime.now(dt.timezone.utc)
+    cur.execute("SELECT status FROM collector_runs WHERE collector = %s AND status <> 'running' "
+                "ORDER BY started_at DESC LIMIT 1", (NAME,))
+    prev = cur.fetchone()
+    cur.execute("INSERT INTO collector_runs (collector, started_at, status) VALUES (%s, %s, 'running') RETURNING id",
+                (NAME, started))
+    run_id = cur.fetchone()[0]
+    conn.commit()
+
+    stats: Dict[str, Any] = {}
+    try:
+        fc = FalconClient(cfg, wc)
+        assets = load_assets(cur)
+        hadrian = load_hadrian(cur)
+        dns_map: Dict[str, Set[str]] = {}
+        if wc["resolve_external_names"] and hadrian[1]:
+            dns_map = resolve_internal([n for n, _ in hadrian[1].values()], int(wc["dns_workers"]),
+                                       float(wc["dns_timeout_s"]), wc["dns_ignore_cidrs"])
+        stats["external_names"] = len(hadrian[1])
+        stats["external_names_resolving_internally"] = len({n for ns in dns_map.values() for n in ns})
+        try:
+            exposed = pull_exposed_aids(fc, wc["falcon_exposure_filter"])
+            stats["falcon_exposed_hosts"] = len(exposed)
+        except Exception as e:   # Assets scope missing or Discover down: the other signals still stand
+            exposed = set()
+            stats["partial"] = True
+            stats["falcon_exposure_error"] = f"{type(e).__name__}: {e}"[:300]
+            print(f"[cve_watch] Falcon internet-exposure lookup failed, skipped: {stats['falcon_exposure_error']}")
+        alerts = []
+        for wname, w in watches.items():
+            alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started, stats))
+        conn.commit()     # store first: a Pushover outage mustn't lose the run, nor re-alert next time
+        for title, rows in alerts:
+            if rows and not send_alert(cfg, title, rows, int(wc["alert_max_hosts"])):
+                print(f"[cve_watch] alert for {title} not sent (notify disabled or Pushover failed)")
+        status, err = ("partial" if stats.get("partial") else "ok"), None
+    except Exception as e:
+        conn.rollback()
+        status, err = "error", f"{type(e).__name__}: {e}"
+        traceback.print_exc()
+        if not prev or prev[0] != "error":
+            notify.send(cfg, "CVE watch failing", f"{err[:600]}\n\nSee logs/cve_watch.log. "
+                        "No further alerts until it recovers.", notify.HIGH)
+    cur.execute("UPDATE collector_runs SET finished_at = now(), status = %s, stats = %s, error = %s WHERE id = %s",
+                (status, Json(stats, dumps=lambda o: json.dumps(o, default=str)), err and err[:4000], run_id))
+    conn.commit()
+    conn.close()
+    print(f"[cve_watch] {status} {json.dumps(stats, default=str)}", flush=True)
+    return 0 if status != "error" else 1
+
+
+def probe(cfg) -> int:
+    """Read-only: what would a run see? Counts only (safe to paste back)."""
+    wc = _cfg(cfg)
+    conn = pg_connect(cfg)
+    cur = conn.cursor()
+    cur.execute("SELECT max(collected_at), count(*) FROM lm_devices WHERE NOT retired")
+    when, n = cur.fetchone()
+    print(f"lm_devices: {n} current devices, last collected {when}")
+    cur.execute("""SELECT c, count(*) FROM lm_devices, unnest(categories) c WHERE NOT retired
+                   GROUP BY c ORDER BY 2 DESC""")
+    cats = cur.fetchall()
+    fc = FalconClient(cfg, wc)
+    for wname, w in (wc.get("watches") or {}).items():
+        cat_re = re.compile(w.get("lm_categories_regex") or "(?!)")
+        hits = [(c, k) for c, k in cats if cat_re.search(c or "")]
+        print(f"\n[{wname}] LM categories matching {cat_re.pattern!r}: "
+              + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
+        print(f"[{wname}] servers in scope from LogicMonitor: {len(load_lm(cur, cat_re))}")
+        cves = [str(c).upper() for c in as_list(w.get("cves"))]
+        try:
+            recs = pull_spotlight(fc, cves, 400)
+            by = collections.Counter(((r.get("cve") or {}).get("id"), r.get("status")) for r in recs)
+            print(f"[{wname}] Spotlight records: {len(recs)} -> "
+                  + (", ".join(f"{c} {s}={k}" for (c, s), k in sorted(by.items(), key=str)) or "none yet"))
+        except Exception as e:
+            print(f"[{wname}] Spotlight query FAILED: {type(e).__name__}: {str(e)[:300]}")
+    if not any(re.search((w.get("lm_categories_regex") or "(?!)"), c or "")
+               for w in (wc.get("watches") or {}).values() for c, _ in cats):
+        print("\nNo category matched. Most common LM categories (to pick a regex from):")
+        print(", ".join(f"{c}={k}" for c, k in cats[:40]))
+    try:
+        print(f"\nFalcon internet-exposed managed hosts: {len(pull_exposed_aids(fc, wc['falcon_exposure_filter']))}")
+    except Exception as e:
+        print(f"\nFalcon internet-exposure lookup FAILED: {type(e).__name__}: {str(e)[:300]}")
+    cur.execute("SELECT count(*), max(collected_at) FROM external_assets WHERE NOT retired")
+    n, when = cur.fetchone()
+    print(f"external_assets (Hadrian): {n} current, last collected {when}")
+    _, names, _ = load_hadrian(cur)
+    if wc["resolve_external_names"] and names:
+        t0 = dt.datetime.now()
+        m = resolve_internal([v[0] for v in names.values()], int(wc["dns_workers"]), float(wc["dns_timeout_s"]),
+                             wc["dns_ignore_cidrs"])
+        by_ip_kind = collections.Counter("public" if is_public_ip(ip) else "internal" for ip in m)
+        print(f"Internal DNS: {len({x for v in m.values() for x in v})} of {len(names)} external hostnames resolve "
+              f"here ({by_ip_kind['internal']} internal / {by_ip_kind['public']} public addresses), "
+              f"{(dt.datetime.now() - t0).total_seconds():.1f}s")
+    conn.close()
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="CVE watch: vulnerable + exposed servers for urgent CVEs")
+    ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--probe", action="store_true", help="read-only: print counts of what a run would see")
+    args = ap.parse_args()
+    cfg = config_mod.load_config(args.config)
+    return probe(cfg) if args.probe else run(cfg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

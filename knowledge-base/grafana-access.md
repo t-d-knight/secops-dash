@@ -115,6 +115,59 @@ Enterprise app "Grafana"                 Org: SecOps (cyber team)               
 
 To withdraw the database access, unset `remediation_role` and run `DROP SCHEMA remediation CASCADE`.
 
+## Guest org: CVE watch without signing in
+
+**Status:** database and dashboard side built and tested (`remediation_access.PROFILES["guest"]`,
+`tests/run_e2e.py` "guest access"). The Grafana side is the configuration below.
+
+During an emergency patch the people fixing servers need the CVE watch dashboard without waiting for
+accounts. Grafana's anonymous access gives that, but **an anonymous viewer is still a viewer**: they can
+send any SQL through any data source in the org they land in. So anonymous visitors land in a separate
+**Guest** org whose only data source logs in as a role that can read just the `guest` schema.
+
+| Guests can see | Guests can't reach |
+| --- | --- |
+| `cve_watch_hosts`, `cve_watch_counts`, `cve_watch_cves` (server names, site, team, patch status, exposure tier and the evidence for it, external hostnames tied to each server), the site list, `cve_watch`'s own run history | Everything else: assets, vulnerabilities, Hadrian data, LogicMonitor, identity, USB, email, alerts, other feeds' run errors |
+
+**Before turning it on:** anyone who can reach Grafana's address sees which servers are vulnerable and which
+of them face the internet. Make sure Grafana isn't reachable from outside (it shouldn't be; check the
+firewall/NAT, and that Hadrian doesn't list it), and turn guest access off again when the emergency is over.
+
+1. **Database (DBA):**
+   ```sql
+   CREATE ROLE grafana_guest LOGIN PASSWORD '<new password>' CONNECTION LIMIT 10;
+   GRANT CONNECT ON DATABASE secops_dashboard TO grafana_guest;
+   ALTER ROLE grafana_guest SET search_path = guest, public;
+   ALTER ROLE grafana_guest SET statement_timeout = '30s';
+   ```
+   Set `grafana.guest_role: "grafana_guest"` in `config.yaml`, then build the views:
+   `venv/bin/python3 -c "import config, db_schema; db_schema.ensure_schema(config.load_config('config.yaml'))"`
+   (silent when they built). Check as that login: `SELECT count(*) FROM cve_watch_hosts` works,
+   `SELECT 1 FROM assets` is refused.
+2. **Grafana:** create the org **Guest**. In it:
+   - add a PostgreSQL data source logging in as `grafana_guest` (the only data source in the org);
+   - create a service account with the Editor role; its token goes in `secrets.yaml` as
+     `grafana.guest_api_token`;
+   - run `grafana/push_dashboards.py --config config.yaml secops-cve-watch`. A `[grafana:guest]` line shows
+     it arriving; `deploy.sh` keeps it current from then on;
+   - Administration → Default preferences (in the Guest org): set the home dashboard to **SecOps CVE watch**,
+     so the bare Grafana URL opens it.
+3. **Grafana config** (`grafana.ini`), then restart Grafana:
+   ```ini
+   [auth.anonymous]
+   enabled = true
+   org_name = Guest          # must match the org's name exactly
+   org_role = Viewer
+   hide_version = true
+   ```
+   Signed-in users are unaffected: they still get their own orgs.
+4. **Test** in a private browser window: the Grafana URL opens the CVE watch with no sign-in; the org switcher
+   offers nothing else; Explore isn't offered. As a check of the database fence, the e2e test runs the
+   dashboard's queries as a guest-only role and confirms the other tables are refused.
+
+To withdraw: `enabled = false` under `[auth.anonymous]` and restart Grafana. To remove the database access
+too, unset `guest_role` and `DROP SCHEMA guest CASCADE`.
+
 ## Nested groups
 
 Entra Connect syncs on-prem groups and their membership, nested groups included. But **assigning a group to
