@@ -18,6 +18,10 @@ Each run, per watch (config `cve_watch.watches`):
      LM, or a server where Falcon flags the component without the service).
      Servers only: anything Falcon reports as a workstation is skipped
      (falcon_only_product_types; workstations_skipped in the run stats).
+     "Falcon only" servers are stored and alert like the rest, but the
+     dashboard's headline and cve_watch_counts cover the LogicMonitor ones:
+     a CVE in a shared component (NemesIIS: .NET Framework) is open on nearly
+     every Windows server, most of which don't run the service.
   2. Patch status, live from Falcon Spotlight: one query filtered to the watch's
      CVEs (a few hundred records, not the nightly multi-million pull).
        Vulnerable    an open/reopened finding for any of the CVEs
@@ -96,6 +100,7 @@ DEFAULTS = {
     "falcon_exposure_filter": "entity_type:'managed'+internet_exposure:'Yes'",
     "falcon_only_product_types": ["Server", "Domain Controller"],
     "lock_timeout": "2min",
+    "page_size": 5000,               # Spotlight's max; one CVE can be open on most Windows hosts (.NET Framework)
     "resolve_external_names": True,  # look Hadrian's hostnames up in internal DNS
     "dns_workers": 16,
     "dns_timeout_s": 30,             # for all lookups together; unanswered names are skipped
@@ -388,7 +393,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     ecfg.update(w.get("exposure") or {})
 
     lm = load_lm(cur, cat_re)
-    recs = pull_spotlight(fc, cves, int(wc_all.get("page_size", 400)))
+    recs = pull_spotlight(fc, cves, int(wc_all["page_size"]))
     per_aid: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
     cve_open, cve_fixed = collections.defaultdict(set), collections.defaultdict(set)
     host_info: Dict[str, Dict[str, Any]] = {}
@@ -478,7 +483,9 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             [tuple(r[c] for c in cols) for r in rows])
     cur.execute("UPDATE cve_watch_hosts SET retired = TRUE, alerted_at = NULL "
                 "WHERE watch = %s AND checked_at < %s AND NOT retired", (wname, now))
-    counts = collections.Counter((r["exposure"], r["status"]) for r in rows)
+    # progress chart: servers LogicMonitor says run the service. "Falcon only" can be every Windows server
+    # when the CVE sits in a shared component (.NET Framework), which would bury the servers that matter.
+    counts = collections.Counter((r["exposure"], r["status"]) for r in rows if r["source"] == "LogicMonitor")
     if counts:
         execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, hosts) VALUES %s",
                        [(wname, now, e, s, n) for (e, s), n in counts.items()])

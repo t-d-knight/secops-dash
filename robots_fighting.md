@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch headline covers LogicMonitor's servers only
+- **Status:** pushed, not deployed. The previous CVE watch commit was deployed by TK the same day (schema,
+  dashboards pushed, checks passed; crontab not yet updated).
+- **Why:** TK's `--probe` on the live install confirmed the LM category regex and that Spotlight assesses both
+  CVEs, and showed the .NET Framework CVE open on most Windows hosts. "Falcon only" would have pulled in Windows
+  servers that don't run IIS and buried the IIS ones in the tiles.
+- **Changed:** dashboard: tiles, main table and Exposure x status cover LogicMonitor servers; "Falcon only" moved
+  to its own collapsed row. `cve_watch_counts` (progress chart) counts LogicMonitor servers only. Falcon-only
+  servers are still stored and still alert when Public + Vulnerable. Spotlight page size 400 -> 5000 (the
+  endpoint's max, as the nightly collector uses).
+- **Verified:** e2e, all passed, 193 checks (1 new: counts exclude Falcon-only). The probe also confirmed the
+  Discover exposure lookup and that internal DNS answers for Hadrian's names quickly.
+- **Not verified / open:** a real (non-probe) run; how many servers land Public via internal DNS, and whether
+  any of those are reverse proxies.
+
 ### 2026-12-11, Claude for TK: CVE watch (every 30 min) + guest org for its dashboard
 - **Status:** pushed, not deployed. Needs: deploy (creates the tables, pushes the dashboard to the main org),
   `cve_watch:` enabled in `config.yaml`, the new crontab line. The Guest org is opt-in (`grafana.guest_role`

@@ -2365,22 +2365,27 @@ CW_HELP = {
     "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
                   "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
     "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
-    "Servers": "Every server in the watch, most urgent first. Source: LogicMonitor = a server LM says runs the "
-               "service; Falcon only = Falcon flags the CVE on a server LM doesn't list as running it. "
+    "Servers": "Every server LogicMonitor says runs the service, most urgent first. "
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
                "LogicMonitor (SCCM).",
     "Exposure x status": "Servers per exposure tier and status, as at the last check.",
+    "Falcon flags the CVE, LogicMonitor doesn't list the service": "Servers where Falcon has a finding for these "
+        "CVEs but LogicMonitor doesn't show the service (e.g. IIS). For a CVE in a shared component such as the .NET "
+        "Framework that's most Windows servers, and most aren't exploitable this way. Look at the Public and "
+        "Possibly public ones first: they may run the service without LogicMonitor knowing. Public ones still alert.",
     "What Falcon sees per CVE": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
                                 "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
                                 "'No finding' says nothing about it.",
-    "Vulnerable servers over time": "Vulnerable servers per exposure tier at each 30-minute check.",
+    "Vulnerable servers over time": "Vulnerable servers LogicMonitor says run the service, per exposure tier, at "
+                                    "each 30-minute check.",
 }
 CW_STATUS_COLORS = {"Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Patched": "green", "No finding": "green"}
 CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
-CW_WHERE = "h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site)"
+CW_ANY = "h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site)"
+CW_WHERE = CW_ANY + " AND h.source = 'LogicMonitor'"
 CW_RANK = ("CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END, "
            "CASE h.status WHEN 'Vulnerable' THEN 0 WHEN 'No sensor' THEN 1 WHEN 'Sensor stale' THEN 2 "
            "WHEN 'Not assessed' THEN 3 ELSE 4 END")
@@ -2426,7 +2431,7 @@ def cve_watch():
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
                coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
-               h.sensor_last_seen AS "Sensor last seen", h.source AS "Source", h.alerted_at AS "Alerted"
+               h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_WHERE}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
@@ -2448,6 +2453,16 @@ def cve_watch():
                  AS "Falcon", c.checked_at AS "Checked"
         FROM cve_watch_cves c WHERE c.watch = ${watch:sqlstring} ORDER BY c.cve_id""", w=12, h=7,
         links=NVD_LINK)
+
+    b.row("Falcon flags the CVE, LogicMonitor doesn't list the service", collapsed=True)
+    b.table("Falcon flags the CVE, LogicMonitor doesn't list the service", f"""
+        SELECT h.hostname AS "Server", h.site_label AS "Site", h.exposure AS "Exposure",
+               array_to_string(h.external_names, ', ') AS "External names", h.status AS "Status",
+               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.exposure_reason AS "Why exposed",
+               h.os AS "OS", h.vulnerable_since AS "Vulnerable since", h.alerted_at AS "Alerted"
+        FROM cve_watch_hosts h WHERE {CW_ANY} AND h.source = 'Falcon only'
+        ORDER BY {CW_RANK}, h.hostname""", h=12,
+        overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
     b.row("Progress")
     b.ts("Vulnerable servers over time", f"""

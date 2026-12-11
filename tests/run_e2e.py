@@ -860,6 +860,8 @@ def main() -> int:
           f"a CVE Falcon isn't assessing yet is called out: {h['lkh-srv01'][6]}")
     cves = dict((c, (o, f)) for c, o, f in q(cur, "SELECT cve_id, open_hosts, fixed_hosts FROM cve_watch_cves"))
     check(cves == {"CVE-2026-142748": (5, 1), "CVE-2026-145705": (0, 0)}, f"per-CVE Falcon coverage: {cves}")
+    counted = q(cur, "SELECT sum(hosts) FROM cve_watch_counts WHERE checked_at = (SELECT max(checked_at) FROM cve_watch_counts)")
+    check(counted == [(7,)], f"progress counts cover LogicMonitor servers only, not Falcon-only ones: {counted}")
     check(len(p) == 1 and p[0]["priority"] == "1" and "2 public servers vulnerable" in p[0]["title"]
           and "RVH-WEB01" in p[0]["message"] and "RVH-INTRA02" in p[0]["message"]
           and "rvh-web02" not in p[0]["message"].lower(),
