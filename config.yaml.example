@@ -445,13 +445,17 @@ cve_watch:
       # still vulnerable). min_build adds a second check on the build the server actually runs.
       fixed_by:
         CVE-2026-105519:
-          # Each server KB page's title gives "(OS Build <build>.<revision>)". Windows 11's KB5143579 lists
-          # 26100.10251; check KB5143580 before using that number for Server 2025.
-          min_build: {}    # e.g. {"14393": <rev>, "17763": <rev>, "20348": <rev>, "26100": <rev>}
+          # From each server KB page's title, "(OS Build <build>.<revision>)" (Microsoft, 10 Dec 2026).
+          # Server 2025 (26100.34034, KB5143580) is left out: its hotpatch KB5143588 lands on 26100.33922,
+          # below that, so a build check would call hotpatched servers unpatched. The KB check covers it.
+          min_build: {"14393": 9784,    # Server 2016, KB5143581
+                      "17763": 9625,    # Server 2019, KB5143582
+                      "20348": 6019}    # Server 2022, KB5143584
           kbs: ["KB5143581",   # Server 2016
                 "KB5143582",   # Server 2019
                 "KB5143584",   # Server 2022
-                "KB5143580"]   # Server 2025
+                "KB5143580",   # Server 2025
+                "KB5143588"]   # Server 2025 hotpatch (no restart)
           # Builds that get no update (out of support): Vulnerable, flagged "No fix" on the dashboard.
           no_fix_builds: {"9600": "Server 2012 R2", "7601": "Server 2008 R2"}
       lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
