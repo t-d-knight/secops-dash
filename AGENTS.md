@@ -52,7 +52,10 @@ the real organisation's details exist only in untracked files on the server that
    vendor state (containing hosts, closing or assigning alerts, suppressing findings, disabling accounts),
    even if the scope would allow it.
    **One exception, approved by the owner on 2026-11-16:** `tools/falcon_tag_sync.py` adds and removes
-   Falcon grouping tags under the `Patch-` and `Team-` prefixes on servers, and nothing else. It has its
+   Falcon grouping tags under the `Patch-` and `Team-` prefixes on servers, and nothing else.
+   **Extended by the owner on 2026-12-11** to the `Exposure-` prefix (`Exposure-Published`,
+   `Exposure-Restricted`), from published_services only, opt-in with `falcon_tag_sync.exposure_tags`,
+   for populating Falcon host groups. It has its
    own API client (Hosts: Write), is dry-run by default and is never called by the collectors. Don't
    widen what it touches, or add another writer, without the owner's say-so.
 5. **Don't rewrite shared history.** No force-push, no history rewrites, no deleting branches unless the

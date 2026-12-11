@@ -42,12 +42,14 @@ Each run, per watch (config `cve_watch.watches`):
      server is Vulnerable for that CVE while unassessed, and flagged "no fix"
      whenever the CVE is open on it, assessed or not.
   3. Exposure (each row keeps the reason and the external names it matched):
-       Public           Hadrian (external scan) sees the server: a hostname
+       Public           a firewall / load balancer publishes it to any source
+                        (published_services, from its management plane);
+                        Hadrian (external scan) sees the server: a hostname
                         Hadrian lists resolves, in internal DNS, to one of the
                         server's own addresses; its own public IP; its egress
                         IP when no other server shares it (1:1 NAT); or its
                         hostname; or listed in exposure.public_hosts
-       Possibly public  Falcon says internet-exposed; its egress IP is one
+       Possibly public  published to listed sources only; Falcon says internet-exposed; its egress IP is one
                         Hadrian sees but several servers share it; it has a
                         public IP Hadrian doesn't list; it matches exposure.dmz;
                         or listed in exposure.possible_hosts
@@ -374,16 +376,49 @@ def _regex_hit(patterns: List[str], values: List[Any]) -> Optional[str]:
     return None
 
 
+def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
+    """Internal address -> the published services that reach it (published_services, any source)."""
+    cur.execute("""SELECT to_regclass('published_services') IS NOT NULL""")
+    if not cur.fetchone()[0]:
+        return {}
+    cur.execute("""SELECT int_ip, source, container, rule_id, rule_name, object_name, ext_ip, ext_port,
+                          int_port, src_any, src_detail
+                   FROM published_services WHERE NOT retired""")
+    cols = [c[0] for c in cur.description]
+    out: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
+    for r in cur.fetchall():
+        out[r[0]].append(dict(zip(cols, r)))
+    return out
+
+
+def _published_txt(p: Dict[str, Any]) -> str:
+    ext = f"{p['ext_ip']}:{p['ext_port']}" if p.get("ext_port") else (p.get("ext_ip") or "?")
+    rule = f"rule {p['rule_id']}" + (f" '{p['rule_name']}'" if p.get("rule_name") else "")
+    return (f"{p['source']} publishes {ext} -> {p['int_ip']}" + (f":{p['int_port']}" if p.get("int_port") else "")
+            + f" ({p['container']} {rule}" + (f", {p['object_name']}" if p.get("object_name") else "") + ")")
+
+
 def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dict[str, Any]],
                       hadrian, egress: Dict[str, int], dns_map: Dict[str, Set[str]],
-                      falcon_exposed: bool, ecfg: Dict[str, Any], nat_max: int):
+                      falcon_exposed: bool, ecfg: Dict[str, Any], nat_max: int,
+                      published: Optional[Dict[str, List[Dict[str, Any]]]] = None):
     """-> (tier, reason, external names). The strongest evidence wins; every reason found is kept.
     `hadrian` = load_hadrian()'s (ip -> ports, name -> (name, ports), ip -> names);
-    `dns_map` = resolve_internal()'s internal address -> external names."""
+    `dns_map` = resolve_internal()'s internal address -> external names;
+    `published` = load_published(): what the firewalls / load balancers say they publish."""
     hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
     public, possible, ext_names = [], [], set()
 
     nic = {str(ip) for ip in ((asset or {}).get("ips") or [])} | {str(ip) for ip in ((lm or {}).get("ips") or [])}
+    # the edge's own config: the strongest evidence there is
+    for ip in sorted(nic):
+        for p in (published or {}).get(ip, []):
+            if p.get("ext_ip"):
+                ext_names |= hadrian_ip_names.get(p["ext_ip"], set())
+            if p["src_any"]:
+                public.append(_published_txt(p) + " to any source")
+            else:
+                possible.append(_published_txt(p) + f" to listed sources only ({p.get('src_detail') or '?'})")
     for ip in sorted(nic):
         for nm in sorted(dns_map.get(ip) or ()):
             name, ports = hadrian_names.get(nm.lower(), (nm, set()))
@@ -503,7 +538,7 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
 # ---------------------------------------------------------------------------
 #  Run
 # ---------------------------------------------------------------------------
-def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats):
+def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats, published=None):
     cves = [str(c).strip().upper() for c in as_list(w.get("cves")) if str(c).strip()]
     if not cves:
         raise RuntimeError(f"cve_watch.watches.{wname}: no cves listed")
@@ -612,7 +647,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             detail += f"; no fix released for {', '.join(no_fix)}"
         falcon_exp = (aid in exposed_aids) or str(hi.get("internet_exposure") or "").lower() == "yes"
         tier, reason, ext_names = classify_exposure(hk, a, l, hadrian, egress, dns_map, falcon_exp, ecfg,
-                                                    int(wc_all["nat_max_hosts"]))
+                                                    int(wc_all["nat_max_hosts"]), published)
         qualifies = status == VULN and tier in alert_tiers
         prev = alerted_before.get(hk)
         alerted = (prev or now) if qualifies else None
@@ -716,6 +751,8 @@ def run(cfg) -> int:
         fc = FalconClient(cfg, wc)
         assets = load_assets(cur)
         hadrian = load_hadrian(cur)
+        published = load_published(cur)
+        stats["published_addresses"] = len(published)
         dns_map: Dict[str, Set[str]] = {}
         if wc["resolve_external_names"] and hadrian[1]:
             dns_map = resolve_internal([n for n, _ in hadrian[1].values()], int(wc["dns_workers"]),
@@ -732,7 +769,8 @@ def run(cfg) -> int:
             print(f"[cve_watch] Falcon internet-exposure lookup failed, skipped: {stats['falcon_exposure_error']}")
         alerts = []
         for wname, w in watches.items():
-            alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started, stats))
+            alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started, stats,
+                                    published))
         conn.commit()     # store first: a Pushover outage mustn't lose the run, nor re-alert next time
         for title, rows in alerts:
             if rows and not send_alert(cfg, title, rows, int(wc["alert_max_hosts"])):

@@ -88,7 +88,49 @@ WATCH_VULNS = [
 INSTALLED_PATCHES = [{"aid": "aid2", "hostname": "LKH-SRV01", "reboot_required": "Yes",
                       "installed_patches": [{"id": "KB5143580", "status": "active"}]}]
 PATCHES_FAIL = False     # True: 400, as if the endpoint didn't accept the aid filter
-CVE_WATCH_FAIL = False   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
+CVE_WATCH_FAIL = False
+
+# FortiManager JSON-RPC (/fmg/jsonrpc), API key "fk". Shapes from the documented API; the
+# cases: published to any source, restricted source, disabled policy, unused VIP, internal
+# interface, deny, VIP group with a range, load balance (one real server disabled), per-device
+# dynamic mapping in a package inside a folder.
+FMG_VIPS = [
+    {"name": "vip-web04", "type": "static-nat", "extip": "198.51.100.40", "mappedip": [{"range": "10.1.5.40"}],
+     "portforward": "enable", "extport": "443", "mappedport": "443", "protocol": "tcp"},
+    {"name": "vip-web05", "type": "static-nat", "extip": "198.51.100.41", "mappedip": ["10.1.5.41"],
+     "portforward": "disable"},
+    {"name": "vip-off", "extip": "198.51.100.42", "mappedip": [{"range": "10.1.5.42"}]},
+    {"name": "vip-unused", "extip": "198.51.100.43", "mappedip": [{"range": "10.1.5.43"}]},
+    {"name": "vip-internal", "extip": "10.9.9.44", "mappedip": [{"range": "10.1.5.44"}]},
+    {"name": "vip-range", "extip": "198.51.100.50-198.51.100.52", "mappedip": [{"range": "10.1.5.50-10.1.5.52"}]},
+    {"name": "vip-lb", "type": "load-balance", "extip": "198.51.100.60", "extport": "443",
+     "realservers": [{"ip": "10.1.5.70", "port": 8443, "status": "active"},
+                     {"ip": "10.1.5.71", "port": 8443, "status": "disable"}]},
+    {"name": "vip-dyn", "dynamic_mapping": [{"_scope": [{"name": "FGT-BR", "vdom": "root"}],
+                                             "extip": "198.51.100.80", "mappedip": [{"range": "10.1.5.80"}]}]},
+]
+FMG_VIPGRP = [{"name": "grp-range", "member": ["vip-range"]}]
+FMG_PKGS = [{"name": "default", "type": "pkg", "scope member": [{"name": "FGT-HQ", "vdom": "root"}]},
+            {"name": "Branch", "type": "folder",
+             "subobj": [{"name": "branch-pkg", "type": "pkg", "scope member": [{"name": "FGT-BR", "vdom": "root"}]}]}]
+
+
+def _pol(pid, name, intf, src, dst, status="enable", action="accept"):
+    return {"policyid": pid, "name": name, "status": status, "action": action, "srcintf": intf, "srcaddr": src,
+            "dstaddr": dst, "srcaddr-negate": "disable", "internet-service-src": "disable"}
+
+
+FMG_POLICIES = {
+    "default": [_pol(10, "Web in", ["wan1"], ["all"], ["vip-web04"]),
+                _pol(11, "Partner", [{"name": "port1-internet"}], ["partner-net"], ["vip-web05"]),
+                _pol(12, "Off", ["wan1"], ["all"], ["vip-off"], status="disable"),
+                _pol(13, "Inside", ["internal"], ["all"], ["vip-internal"]),
+                _pol(14, "Range", ["wan1"], ["all"], ["grp-range"]),
+                _pol(15, "LB", ["any"], ["all"], ["vip-lb"]),
+                _pol(16, "Deny", ["wan1"], ["all"], ["vip-web04"], action="deny")],
+    "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["all"], ["vip-dyn"])],
+}
+FMG_MODE = "ok"   # "fail": HTTP 401; "empty": no VIPs at all   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
 # Discover's managed-host records for the internet-exposure filter
 MANAGED_EXPOSED = [{"id": "m1", "aid": "aid2", "entity_type": "managed", "internet_exposure": "Yes"}]
 
@@ -609,6 +651,25 @@ class H(BaseHTTPRequestHandler):
         CALLS.append(("POST", p, body))
         if p == "/falcon/oauth2/token":
             return self._send({"access_token": "tok", "expires_in": 1799})
+        if p == "/fmg/jsonrpc":
+            if FMG_MODE == "fail" or self.headers.get("Authorization") != "Bearer fk":
+                return self._send({"error": "unauthorized"}, 401)
+            prm = body["params"][0]
+            assert body["method"] == "get" and prm.get("verbose") == 1, body
+            url = prm["url"]
+            ok = lambda data: self._send({"id": body["id"], "result": [  # noqa: E731
+                {"status": {"code": 0, "message": "OK"}, "url": url, "data": data}]})
+            if url == "/pm/config/adom/root/obj/firewall/vip":
+                return ok([] if FMG_MODE == "empty" else FMG_VIPS)
+            if url == "/pm/config/adom/root/obj/firewall/vipgrp":
+                return ok(FMG_VIPGRP)
+            if url == "/pm/pkg/adom/root":
+                return ok(FMG_PKGS)
+            m = re.match(r"^/pm/config/adom/root/pkg/(.+)/firewall/policy$", url)
+            if m and m.group(1) in FMG_POLICIES:
+                return ok(FMG_POLICIES[m.group(1)])
+            return self._send({"id": body["id"], "result": [{"status": {"code": -3, "message": "Object does not exist"},
+                                                             "url": url}]})
         if p == "/pushover/1/messages.json":   # auth is the token in the form body
             assert body.get("token") and body.get("user") and body.get("message"), body
             return self._send({"status": 1, "request": "r1"})

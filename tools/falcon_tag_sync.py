@@ -9,11 +9,20 @@ patch group a server is in, and which team manages it.
     FalconGroupingTags/Patch-None      monitored in LogicMonitor, in no update group
     FalconGroupingTags/Team-<Name>     lm_devices.team (collectors.logicmonitor.team_property;
                                        falcon_tag_sync.team_property still works as a fallback)
+    FalconGroupingTags/Exposure-Published   a firewall / load balancer publishes it to any internet
+                                            source (published_services); only with exposure_tags: true
+    FalconGroupingTags/Exposure-Restricted  published, but only to listed sources
+
+Exposure- tags are for Falcon host groups (and the policies on them). They come
+only from the edge's own config, never from inference (Hadrian, DNS), so a
+tag means the server IS published. Managed only when falcon_tag_sync.exposure_tags
+is true, and only after a complete, recent published_services run (a partial or
+stale one would strip tags from servers still published).
 
 THE ONE PLACE THIS REPO WRITES TO A VENDOR (see AGENTS.md rule 4). Limits:
   - Only managed Falcon hosts whose type is server or domain controller.
-  - Only tags under the managed prefixes (Patch-, Team-) are ever added or
-    removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
+  - Only tags under the managed prefixes (Patch-, Team-, and Exposure- when
+    enabled; owner approved 2026-12-11) are ever added or removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
   - Dry run by default: prints the plan and writes it to a CSV. --apply sends it.
   - Refuses to run on stale LogicMonitor data, and stops if the plan changes
     more hosts than --max-changes (a mass change is more likely a bug or a bad
@@ -56,6 +65,7 @@ from db import pg_connect  # noqa: E402
 
 PREFIX = "FalconGroupingTags/"
 MANAGED = ("Patch-", "Team-")
+EXPOSURE = "Exposure-"
 TAG_PATH = "/devices/entities/devices/tags/v1"
 BATCH = 100
 
@@ -85,12 +95,31 @@ def team_tags(v: Optional[str]) -> Set[str]:
     return {f"Team-{s}" for s in (slug(p) for p in re.split(r"[,;/&]", v or "")) if s}
 
 
-def is_managed(tag: str) -> bool:
+def is_managed(tag: str, managed=MANAGED) -> bool:
     t = tag[len(PREFIX):] if tag.lower().startswith(PREFIX.lower()) else None
-    return bool(t) and any(t.lower().startswith(m.lower()) for m in MANAGED)
+    return bool(t) and any(t.lower().startswith(m.lower()) for m in managed)
 
 
-def build_plan(conn, team_property: Optional[str]):
+def exposure_tags(conn) -> Dict[str, str]:
+    """aid -> Exposure- tag: a published service reaches one of the host's NIC addresses."""
+    cur = conn.cursor()
+    cur.execute("""SELECT a.source_asset_id, bool_or(p.src_any)
+                   FROM assets a JOIN published_services p ON NOT p.retired AND p.int_ip = ANY(a.ips)
+                   WHERE a.source = 'falcon' AND NOT a.retired GROUP BY 1""")
+    return {aid: "Exposure-Published" if any_src else "Exposure-Restricted" for aid, any_src in cur.fetchall()}
+
+
+def published_freshness(conn) -> Tuple[Optional[str], Optional[dt.datetime]]:
+    cur = conn.cursor()
+    cur.execute("""SELECT status, finished_at FROM collector_runs WHERE collector = 'published_services'
+                   AND status <> 'running' ORDER BY started_at DESC LIMIT 1""")
+    r = cur.fetchone()
+    return (r[0], r[1]) if r else (None, None)
+
+
+def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, str]] = None):
+    """`exposure`: aid -> Exposure- tag, or None to leave Exposure- tags alone (not managed)."""
+    managed = MANAGED + ((EXPOSURE,) if exposure is not None else ())
     cur = conn.cursor()
     cur.execute("""
         SELECT a.source_asset_id, a.hostname, coalesce(a.tags, '{}'),
@@ -120,7 +149,9 @@ def build_plan(conn, team_property: Optional[str]):
             skipped.append((aid, h["hostname"], "LogicMonitor devices disagree: " + ", ".join(sorted(patch))))
             continue
         want = {PREFIX + t for t in patch | h["teams"]}
-        have = {t for t in h["tags"] if is_managed(t)}
+        if exposure is not None and exposure.get(aid):
+            want.add(PREFIX + exposure[aid])
+        have = {t for t in h["tags"] if is_managed(t, managed)}
         have_l = {t.lower() for t in have}
         add = sorted(t for t in want if t.lower() not in have_l)
         want_l = {t.lower() for t in want}
@@ -191,7 +222,19 @@ def main() -> int:
               "Run the logicmonitor collector first.")
         return 2
 
-    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"))
+    exposure = None
+    if tcfg.get("exposure_tags"):
+        max_pub_h = float(tcfg.get("max_published_age_hours", 36))
+        status, finished = published_freshness(conn)
+        if status != "ok" or not finished or \
+                dt.datetime.now(dt.timezone.utc) - finished > dt.timedelta(hours=max_pub_h):
+            print(f"exposure_tags is on, but the last published_services run is {status or 'missing'} "
+                  f"(finished {finished}); Exposure- tags need a complete run within {max_pub_h:g}h. "
+                  "Fix the source (or set exposure_tags: false to sync the other tags).")
+            return 2
+        exposure = exposure_tags(conn)
+        print(f"Exposure- tags on: {len(exposure)} Falcon hosts reached by a published service")
+    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"), exposure)
     if args.host:
         only = {h.strip().lower().split(".")[0] for h in args.host if h.strip()}
         keep = lambda host: (host or "").lower().split(".")[0] in only  # noqa: E731

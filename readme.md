@@ -15,6 +15,7 @@ What it is and what it enables: [knowledge-base/overview.md](knowledge-base/over
 | Hadrian Atlas | `hadrian` | External attack surface: internet assets + external risks (same SLA/KEV treatment as endpoint vulns) |
 | Check Point Harmony Email & Collaboration | `checkpoint_hec` | Phishing / malware / DLP events per recipient site |
 | Check Point HEC mail-flow counts | `checkpoint_hec_flow` | Inbound and internal mail per site per day, and what the Microsoft and Check Point layers did with it (inbox, junk, quarantine, restores) |
+| Firewall / load balancer management (FortiManager; F5 and Cisco FMC placeholders) | `published_services` | What the edge publishes to the internet (VIP / NAT -> internal address, rule, allowed sources), matched to servers: the strongest exposure evidence for the CVE watch, and Falcon `Exposure-` tags |
 | LogicMonitor | `logicmonitor` | Server inventory, owner team and SCCM patch group/schedule, for patch compliance and the Falcon server tags |
 | Microsoft Entra ID (Graph) | `entra` | Risky users, risk detections, MFA registration |
 | Azure Log Analytics / Sentinel | `azure_log_analytics` | Sign-in failures, legacy auth, MFA denials, CA blocks (KQL you control) |
@@ -161,6 +162,11 @@ venv/bin/python3 tools/falcon_tag_sync.py --config config.yaml --apply --host SR
 venv/bin/python3 tools/falcon_tag_sync.py --config config.yaml --apply --max-changes 800  # first full run
 ```
 Afterwards the commented line in `crontab.example` runs it daily, refusing and alerting if more than `max_changes` hosts would change.
+
+With `falcon_tag_sync.exposure_tags: true` it also keeps `FalconGroupingTags/Exposure-Published` (the firewall publishes the server to any internet source) and `Exposure-Restricted` (to listed sources only), from `published_services` alone, for building Falcon host groups. It refuses to touch them unless the last `published_services` run was complete and recent, so a bad firewall pull can't strip the tags.
+
+### Published services (`published_services`)
+Reads what the edge publishes from its management plane, read-only. FortiManager: enabled ACCEPT policies from internet-facing interfaces whose destination is a VIP (or VIP group), one row per internal address and port, with the policy, VIP and allowed sources. Needs a **read-only** API admin whose trusted hosts are just this server. Check a source before enabling it: `venv/bin/python3 tools/published_probe.py --config config.yaml` (counts only). F5 BIG-IP and Cisco FMC adapters are placeholders: `collectors/published/` documents what each would read.
 
 ## 5. Running
 

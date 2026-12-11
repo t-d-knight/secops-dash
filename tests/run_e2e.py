@@ -90,6 +90,9 @@ collectors:
     workspaces: [{{name: ws, tenant: main, workspace_id: w1}}]
     queries: [{{name: signins, key_type: upn, kql: "SigninLogs | take 1"}}]
   dmarc: {{enabled: true, opensearch_url: "{M}/os", username: u}}
+  published_services:
+    enabled: true
+    sources: [{{name: fmg, type: fortimanager, base_url: "{M}/fmg", adoms: ["root"]}}]
 falcon_tag_sync: {{max_changes: 5}}
 cve_watch:
   enabled: true
@@ -111,6 +114,7 @@ collectors:
   checkpoint_hec: {client_id: hc, access_key: hk}
   entra: {tenants: [{name: main, client_id: ac, client_secret: as}]}
   dmarc: {password: p}
+  published_services: {sources: [{name: fmg, api_key: fk}]}
 notify: {pushover: {app_token: at, user_key: uk}}
 falcon_tag_sync: {client_id: tcid, client_secret: tsec}
 """
@@ -255,7 +259,7 @@ def main() -> int:
     rows = q(cur, "SELECT collector, status, error FROM collector_freshness ORDER BY 1")
     for r in rows:
         check(r[1] == "ok", f"collector {r[0]} status ok ({r[2] or ''})")
-    check(len(rows) == 12, f"12 collectors ran (got {len(rows)})")
+    check(len(rows) == 13, f"13 collectors ran (got {len(rows)})")
 
     print("== site resolution")
     sites = dict(q(cur, "SELECT source_asset_id, site_label || '/' || site_matched_by FROM assets"))
@@ -973,6 +977,98 @@ def main() -> int:
           and "restart pending" not in det("lkh-srv01"),
           f"live installed-patches call refused: nightly list used, run partial ({st}, {det('lkh-srv01')})")
     mock_vendors.PATCHES_FAIL = False
+
+    print("== published services (FortiManager)")
+    pub = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, rule_id, int_port, src_any, src_detail, container,
+                                                device_scope, ext_ip FROM published_services WHERE NOT retired""")}
+    conn.commit()
+    check(sorted(pub) == ["10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80"],
+          f"only enabled ACCEPT policies from internet interfaces to a VIP; ranges expanded, disabled real server "
+          f"left out: {sorted(pub)}")
+    check(pub["10.1.5.40"][:4] == ("10", "443", True, None) and pub["10.1.5.41"][2:4] == (False, "partner-net"),
+          f"port forward kept; listed source = restricted: {pub['10.1.5.40'][:4]} / {pub['10.1.5.41'][2:4]}")
+    check(pub["10.1.5.70"][:2] == ("15", "8443") and pub["10.1.5.80"][4:6] == ("root/Branch/branch-pkg", ["FGT-BR/root"]),
+          f"load-balance real server; dynamic mapping in a foldered package with its device: "
+          f"{pub['10.1.5.70'][:2]} {pub['10.1.5.80'][4:6]}")
+
+    # two IIS servers the firewall publishes: one to anyone, one to a partner range
+    cur.execute("""INSERT INTO lm_devices (device_id, display_name, host_key, ips, categories, site_label, collected_at)
+                   VALUES (112, 'RVH-WEB04', 'rvh-web04', '{10.1.5.40}', '{MicrosoftIIS}', 'Riverside Health', now()),
+                          (113, 'RVH-WEB05', 'rvh-web05', '{10.1.5.41}', '{MicrosoftIIS}', 'Riverside Health', now())""")
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags, site_label)
+                   VALUES ('falcon', 'aid13', 'RVH-WEB04', 'server', now(), '{10.1.5.40}', '{}', 'Riverside Health'),
+                          ('falcon', 'aid14', 'RVH-WEB05', 'server', now(), '{10.1.5.41}', '{}', 'Riverside Health')""")
+    cur.execute("UPDATE assets SET tags = array_append(tags, 'FalconGroupingTags/Exposure-Published') "
+                "WHERE source_asset_id = 'aid2'")   # carries the tag, no longer published
+    conn.commit()
+    r, _ = watch()
+    h = hosts()
+    check(h["rvh-web04"][1] == "Public" and "fortimanager publishes 198.51.100.40:443 -> 10.1.5.40:443 "
+          "(root/default rule 10 'Web in', vip-web04) to any source" in h["rvh-web04"][5],
+          f"published by the firewall to any source -> Public, rule named: {h['rvh-web04'][1:2]} {h['rvh-web04'][5]}")
+    check(h["rvh-web05"][1] == "Possibly public" and "listed sources only (partner-net)" in h["rvh-web05"][5],
+          f"published to listed sources only -> Possibly public: {h['rvh-web05'][1:2]} {h['rvh-web05'][5]}")
+
+    def tag_plan(extra):
+        cfg_t = os.path.join(tmp, "config-exposure.yaml")
+        open(cfg_t, "w").write(open(cfgp).read().replace("falcon_tag_sync: {max_changes: 5}",
+                                                          "falcon_tag_sync: {max_changes: 5%s}" % extra))
+        r = subprocess.run([sys.executable, "tools/falcon_tag_sync.py", "--config", cfg_t], cwd=ROOT,
+                           capture_output=True, text=True)
+        rows = {row["aid"]: (row["add"], row["remove"]) for row in
+                csv.DictReader(open(os.path.join(tmp, "reports", "falcon-tag-plan.csv")))}
+        return r, rows
+    r, plan = tag_plan(", exposure_tags: true")
+    exp = {aid: tuple(" ".join(t for t in v.split() if "Exposure-" in t) for v in pv) for aid, pv in plan.items()}
+    exp = {aid: v for aid, v in exp.items() if any(v)}
+    check(r.returncode == 0 and exp == {"aid13": ("FalconGroupingTags/Exposure-Published", ""),
+                                       "aid14": ("FalconGroupingTags/Exposure-Restricted", ""),
+                                       "aid2": ("", "FalconGroupingTags/Exposure-Published")},
+          f"Exposure- tags: published -> Published, restricted -> Restricted, no longer published -> removed: {exp} "
+          f"{r.stdout[-300:]}")
+    r, plan = tag_plan("")
+    check(r.returncode == 0 and not any("Exposure-" in a + b for a, b in plan.values()),
+          "exposure_tags off: Exposure- tags neither added nor removed")
+    cur.execute("""UPDATE collector_runs SET status = 'partial' WHERE id = (SELECT id FROM collector_runs
+                   WHERE collector = 'published_services' ORDER BY started_at DESC LIMIT 1)""")
+    conn.commit()
+    r, _ = tag_plan(", exposure_tags: true")
+    check(r.returncode == 2 and "need a complete run" in r.stdout,
+          f"last published pull partial: tag sync refuses Exposure- tags (rc {r.returncode})")
+
+    def published_run(cfg_path=cfgp):
+        r = subprocess.run([sys.executable, "collect.py", "--config", cfg_path, "--only", "published_services"],
+                           cwd=ROOT, capture_output=True, text=True)
+        conn.commit()
+        st = q(cur, "SELECT status, coalesce(stats::text, '') || coalesce(error, '') FROM collector_runs "
+                    "WHERE collector = 'published_services' ORDER BY started_at DESC LIMIT 1")[0]
+        n = q(cur, "SELECT count(*) FROM published_services WHERE NOT retired")[0][0]
+        conn.commit()
+        return r.returncode, st, n
+    mock_vendors.FMG_MODE = "fail"
+    rc, st, n = published_run()
+    check(rc == 1 and st[0] == "error" and n == 7, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
+    mock_vendors.FMG_MODE = "empty"
+    rc, st, n = published_run()
+    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 7,
+          f"empty pull after a full one (the only source): rows kept, run fails ({st[0]}, {n})")
+    mock_vendors.FMG_MODE = "ok"
+    cfg_f5 = os.path.join(tmp, "config-f5.yaml")
+    open(cfg_f5, "w").write(open(cfgp).read().replace(
+        'sources: [{{name: fmg'.replace("{{", "{"), 'sources: [{name: edge, type: f5_bigip}, {name: fmg'))
+    rc, st, n = published_run(cfg_f5)
+    check(st[0] == "partial" and "not built yet" in st[1] and n == 7,
+          f"a placeholder source reports 'not built yet', the others still run ({st[0]}, {n})")
+    gone = mock_vendors.FMG_POLICIES["default"].pop(0)
+    rc, st, n = published_run()
+    check(st[0] == "ok" and n == 6, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
+    mock_vendors.FMG_POLICIES["default"].insert(0, gone)
+    published_run()
+    r = subprocess.run([sys.executable, "tools/published_probe.py", "--config", cfgp], cwd=ROOT,
+                       capture_output=True, text=True)
+    check(r.returncode == 0 and "published services: 7 (6 to any source, 1 restricted)" in r.stdout
+          and "matched to a known server: 2, with a Falcon sensor: 2" in r.stdout and "10.1.5" not in r.stdout,
+          f"probe: counts only, no addresses ({r.stdout[-400:]})")
     srv.shutdown()
     srv.server_close()
 

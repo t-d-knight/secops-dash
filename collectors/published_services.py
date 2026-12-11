@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""
+Published services -> published_services: what the edge actually exposes to
+the internet, from each configured source (collectors/published/: FortiManager
+built; F5 BIG-IP and Cisco FMC placeholders). One row per (source, rule,
+internal address, internal port).
+
+Each row's internal address is matched to a server: a managed Falcon host
+holding that IP on a NIC, else a LogicMonitor device listing it. The match is
+stored for reading convenience; cve_watch.py and tools/falcon_tag_sync.py
+match again at their own run time against the current hosts.
+
+Safety for the tag writer downstream: rows are retired only for a source that
+returned a complete, non-empty pull. A source that fails, or comes back empty
+when it had rows before, keeps its previous rows and makes the run 'partial'
+(tools/falcon_tag_sync.py refuses to touch Exposure- tags after a partial run).
+
+Config (collectors.published_services):
+  enabled: true
+  sources:
+    - {name: fmg, type: fortimanager, base_url: ..., ...}   # see the adapter's docstring
+  secrets.yaml: collectors.published_services.sources: [{name: fmg, api_key: ...}]
+"""
+from typing import Any, Dict, List, Tuple
+
+from collectors.base import RunContext, TextArray, upsert_rows
+from collectors.published import ADAPTERS
+from http_client import make_session
+from site_resolver import SiteContext
+
+NAME = "published_services"
+
+
+def host_ip_map(cur) -> Dict[str, Tuple[str, str, str, str]]:
+    """ip -> (host_key, aid, site_label, site_tag): Falcon NIC addresses first, then LogicMonitor's."""
+    out: Dict[str, Tuple[str, str, str, str]] = {}
+    cur.execute("""SELECT lower(split_part(hostname, '.', 1)), source_asset_id, site_label, site_tag, ips
+                   FROM assets WHERE source = 'falcon' AND NOT retired ORDER BY last_seen DESC NULLS LAST""")
+    for hk, aid, label, tag, ips in cur.fetchall():
+        for ip in ips or []:
+            out.setdefault(str(ip), (hk, aid, label, tag))
+    cur.execute("SELECT host_key, site_label, site_tag, ips FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL")
+    for hk, label, tag, ips in cur.fetchall():
+        for ip in ips or []:
+            out.setdefault(str(ip), (hk, None, label, tag))
+    return out
+
+
+def run(ctx: RunContext) -> Dict[str, Any]:
+    cur = ctx.conn.cursor()
+    sources: List[Dict[str, Any]] = [s for s in (ctx.ccfg.get("sources") or []) if isinstance(s, dict)]
+    if not sources:
+        raise RuntimeError("collectors.published_services.sources is empty")
+    ip_map = host_ip_map(cur)
+    stats: Dict[str, Any] = {}
+    failed = []
+    for src in sources:
+        name = str(src.get("name") or src.get("type"))
+        st: Dict[str, Any] = {}
+        stats[name] = st
+        adapter = ADAPTERS.get(str(src.get("type")))
+        if adapter is None or not adapter.IMPLEMENTED:
+            st["error"] = f"type {src.get('type')!r} " + ("unknown" if adapter is None else "not built yet")
+            failed.append(name)
+            continue
+        session = make_session(timeout=int(src.get("timeout", 120)), verify=src.get("verify_tls", True))
+        try:
+            found = list(adapter.fetch(src, session, lambda m, n=name: ctx.log(f"{n}: {m}")))
+        except Exception as e:   # one source down must not take the others (or their rows) with it
+            st["error"] = f"{type(e).__name__}: {e}"[:400]
+            failed.append(name)
+            ctx.log(f"{name}: FAILED {st['error']}")
+            continue
+
+        rows = []
+        for p in found:
+            key = "|".join([p.container, p.rule_id, p.object_name or "", ",".join(sorted(p.device_scope)),
+                            p.int_ip, p.int_port or ""])
+            hk, aid, label, tag = ip_map.get(p.int_ip, (None, None, None, None))
+            by = "host" if label else None
+            if not label:
+                m = ctx.resolver.resolve(SiteContext(ips=[p.int_ip]))
+                label, tag, by = m.label, m.key, m.matched_by
+            rows.append({
+                "source": p.source, "source_name": name, "service_key": key, "container": p.container,
+                "rule_id": p.rule_id, "rule_name": p.rule_name, "object_name": p.object_name,
+                "ext_ip": p.ext_ip, "ext_port": p.ext_port, "int_ip": p.int_ip, "int_port": p.int_port,
+                "protocol": p.protocol, "src_any": p.src_any, "src_detail": p.src_detail,
+                "device_scope": TextArray(p.device_scope), "note": p.note, "host_key": hk, "aid": aid,
+                "site_label": label, "site_tag": tag, "site_matched_by": by,
+                "collected_at": ctx.run_started, "retired": False,
+            })
+        cur.execute("SELECT count(*) FROM published_services WHERE source_name = %s AND NOT retired", (name,))
+        before = cur.fetchone()[0]
+        if not rows and before:
+            st["error"] = f"returned nothing, had {before} rows: kept them (check the source before trusting this)"
+            failed.append(name)
+            continue
+        upsert_rows(ctx.conn, "published_services", rows, ["source_name", "service_key"])
+        cur.execute("UPDATE published_services SET retired = TRUE WHERE source_name = %s AND collected_at < %s "
+                    "AND NOT retired", (name, ctx.run_started))
+        st.update({"services": len(rows), "retired": cur.rowcount,
+                   "any_source": sum(1 for r in rows if r["src_any"]),
+                   "restricted_source": sum(1 for r in rows if not r["src_any"]),
+                   "matched_to_host": sum(1 for r in rows if r["host_key"]),
+                   "internal_addresses": len({r["int_ip"] for r in rows})})
+        ctx.conn.commit()
+        ctx.log(f"{name}: {st}")
+    if failed and len(failed) == len(sources):
+        raise RuntimeError("every source failed: " + "; ".join(f"{n}: {stats[n].get('error')}" for n in failed))
+    if failed:
+        stats["partial"] = True
+        stats["failed_sources"] = failed
+    return stats

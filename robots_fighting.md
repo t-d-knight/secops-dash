@@ -65,6 +65,26 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: published services from FortiManager; Falcon Exposure- tags
+- **Status:** pushed, not deployed. Off until `collectors.published_services` is configured and enabled;
+  Exposure- tags off until `falcon_tag_sync.exposure_tags: true`.
+- **Why:** TK wants published servers worked out from the firewall config rather than inferred, fed into the CVE
+  watch, and tagged in Falcon to populate host groups. Owner approved naming the vendor and widening the tag
+  writer to the `Exposure-` prefix (AGENTS.md rule 4 updated).
+- **Changed:** new collector `published_services` with adapters in `collectors/published/` (FortiManager
+  built; F5 BIG-IP and Cisco FMC placeholders documenting what they'd read). New table `published_services`.
+  `cve_watch.py`: published to any source -> Public (strongest evidence, rule named), listed sources -> Possibly
+  public. `tools/falcon_tag_sync.py`: `Exposure-Published` / `Exposure-Restricted`, opt-in, refused after a
+  partial / stale published pull. `tools/published_probe.py` (counts only). Config, secrets example, readme.
+- **Verified:** e2e, all passed, 223 checks (14 new: policy logic incl. disabled / deny / internal interface /
+  unused VIP / VIP group range / load balance / dynamic mapping in a foldered package; exposure tiers; tag add /
+  restricted / remove / off / refused when partial; source down or empty keeps rows; placeholder source;
+  removed policy retires; probe prints no addresses).
+- **Not verified / open:** everything against a real FortiManager: JSON-RPC paths (notably packages in folders),
+  `verbose` enum names, mappedip shapes, Bearer API key auth, internet interface naming (normalised interfaces /
+  zones). Central NAT mode is simplified (every enabled VIP). IPv6 VIPs, proxy policies, global header/footer
+  policies not read.
+
 ### 2026-12-11, Claude for TK: CVE watch donut + 3x3 tiles
 - **Status:** pushed, not deployed.
 - **Changed:** dashboard only. "Patch status" donut on the left (unpatched red, restart pending amber, no fix

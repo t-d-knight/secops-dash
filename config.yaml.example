@@ -349,6 +349,22 @@ collectors:
     # ca_file: "/etc/pki/tls/certs/opensearch-ca.pem"    # or verify_tls: false for a self-signed lab box
     # username / password -> secrets.yaml
 
+  # What the edge publishes to the internet, read from its management plane (read-only):
+  # feeds cve_watch's exposure tiers and, if falcon_tag_sync.exposure_tags is on, Falcon
+  # Exposure- tags. Adapters in collectors/published/ (FortiManager built; f5_bigip and
+  # cisco_fmc are placeholders). Check a source first: tools/published_probe.py (counts only).
+  published_services:
+    enabled: false
+    sources:
+      - name: fmg
+        type: fortimanager
+        base_url: "https://fortimanager.example.org"   # JSON-RPC at <base_url>/jsonrpc
+        adoms: ["root"]                                 # omit for every ADOM the key can see
+        internet_interfaces: "(?i)^(any|wan.*|.*(internet|outside|untrust|isp).*)$"   # srcintf regex
+        central_nat: false            # true: VIPs aren't referenced by policies; every enabled VIP counts
+        verify_tls: true              # or the path of the CA bundle that signed FortiManager's cert
+        # api_key -> secrets.yaml (same source name): a READ-ONLY API admin, trusted hosts = this server
+
 # Alerts (notify.py): Pushover when something needs a look -- a collector
 # failed or went stale, a run overran or failed, publishing/backup/report jobs
 # failed, disk filling -- plus a quiet note when reports are published.
@@ -359,12 +375,15 @@ collectors:
 
 # tools/falcon_tag_sync.py: the one tool that writes to a vendor (AGENTS.md rule 4).
 # Keeps FalconGroupingTags/Patch-* and FalconGroupingTags/Team-* on Falcon servers in
-# step with LogicMonitor (lm_devices). Run by hand after the nightly collection; dry
+# step with LogicMonitor (lm_devices), and Exposure-* with published_services when on. Run by hand after the nightly collection; dry
 # run unless --apply. client_id / client_secret -> secrets.yaml (separate API client).
 falcon_tag_sync:
   # Team- tags come from lm_devices.team (collectors.logicmonitor.team_property).
   max_changes: 100                 # ASSUMED safety cap: refuse a plan touching more hosts than this
   max_lm_age_hours: 36             # refuse if the LogicMonitor pull is older than this
+  exposure_tags: false             # owner approved 2026-12-11: Exposure-Published / Exposure-Restricted from
+                                   # published_services (firewall config only, never inferred), for host groups
+  max_published_age_hours: 36      # Exposure- tags need a complete published_services run this recent
   # plan_out: "reports/falcon-tag-plan.csv"
 notify:
   enabled: false

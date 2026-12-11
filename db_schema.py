@@ -1190,6 +1190,39 @@ DDL_STATEMENTS = [
     FROM collector_runs c
     ORDER BY collector, started_at DESC;
     """,
+    # --- published services (collectors/published_services.py) -------------
+    # What the edge exposes, from firewall / load balancer management planes: one row per
+    # (rule, internal address, internal port). host_key / aid = the server matched at collect time.
+    """
+    CREATE TABLE IF NOT EXISTS published_services (
+        source           TEXT NOT NULL,          -- adapter: fortimanager, f5_bigip, ...
+        source_name      TEXT NOT NULL,          -- config name of the source
+        service_key      TEXT NOT NULL,
+        container        TEXT,                   -- ADOM/package, partition, NAT policy
+        rule_id          TEXT,
+        rule_name        TEXT,
+        object_name      TEXT,                   -- VIP / virtual server / NAT object
+        ext_ip           TEXT,
+        ext_port         TEXT,
+        int_ip           TEXT NOT NULL,
+        int_port         TEXT,
+        protocol         TEXT,
+        src_any          BOOLEAN NOT NULL,       -- any internet source, or only listed ones
+        src_detail       TEXT,
+        device_scope     TEXT[],
+        note             TEXT,
+        host_key         TEXT,
+        aid              TEXT,
+        site_label       TEXT NOT NULL,
+        site_tag         TEXT,
+        site_matched_by  TEXT,
+        first_seen       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        collected_at     TIMESTAMPTZ NOT NULL,
+        retired          BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (source_name, service_key)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_published_services_int_ip ON published_services (int_ip) WHERE NOT retired;",
     # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
     # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
     # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these
