@@ -31,6 +31,13 @@ Each run, per watch (config `cve_watch.watches`):
        Not assessed  Falcon has no findings for any of the CVEs yet
        Sensor stale  sensor not seen in stale_sensor_days (and nothing open)
        No sensor     no Falcon sensor matched the LogicMonitor hostname
+     Until Spotlight assesses a CVE (no findings for it anywhere), the watch's
+     optional `fixed_by` rule for it decides per server instead: Windows build
+     (Falcon's kernel_version 10.0.<build>.<revision>, read live each run) at or
+     above `min_build[<build>]`, or one of `kbs` in Falcon's installed-patch
+     list (nightly). KB installed but build still below = restart pending =
+     still vulnerable. Neither known = can't tell, never "fixed". Once Spotlight
+     has findings for the CVE, the rule is ignored.
   3. Exposure (each row keeps the reason and the external names it matched):
        Public           Hadrian (external scan) sees the server: a hostname
                         Hadrian lists resolves, in internal DNS, to one of the
@@ -169,11 +176,11 @@ def load_lm(cur, cat_re: re.Pattern) -> Dict[str, Dict[str, Any]]:
 def load_assets(cur):
     """Managed Falcon hosts: host_key -> newest asset row, aid -> row, egress IP -> how many hosts use it."""
     cur.execute("""SELECT source_asset_id, hostname, site_label, product_type, last_seen, ips, external_ip,
-                          groups, tags, ous, os_version
+                          groups, tags, ous, os_version, kernel_version
                    FROM assets WHERE source = 'falcon' AND NOT retired
                    ORDER BY last_seen DESC NULLS LAST""")
     cols = ("aid", "hostname", "site_label", "product_type", "last_seen", "ips", "external_ip",
-            "groups", "tags", "ous", "os_version")
+            "groups", "tags", "ous", "os_version", "kernel_version")
     by_key, by_aid = {}, {}
     egress: Dict[str, int] = collections.Counter()
     recent = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
@@ -249,6 +256,57 @@ def pull_exposed_aids(fc: FalconClient, flt: str) -> Set[str]:
             if d.get("aid"):
                 out.add(d["aid"])
     return out
+
+
+def live_kernels(fc: FalconClient, aids: List[str]) -> Dict[str, str]:
+    """aid -> kernel_version, straight from Falcon (the nightly copy lags a reboot by up to a day)."""
+    out = {}
+    for i in range(0, len(aids), 500):
+        for d in fc.post("/devices/entities/devices/v2", {"ids": aids[i:i + 500]}).get("resources") or []:
+            if d.get("device_id") and d.get("kernel_version"):
+                out[d["device_id"]] = d["kernel_version"]
+    return out
+
+
+def load_installed_kbs(cur, aids: List[str]) -> Dict[str, Set[str]]:
+    """aid -> KB numbers (digits) in Falcon's installed-patch list (nightly, falcon_patches).
+    Entries whose status reads as not installed (pending, failed, missing) are left out."""
+    cur.execute("SELECT aid, installed_patches FROM host_patch_status WHERE aid = ANY(%s)", (aids,))
+    out: Dict[str, Set[str]] = {}
+    for aid, pats in cur.fetchall():
+        kbs = set()
+        for p in pats or []:
+            if re.search(r"pend|fail|miss|not", str((p or {}).get("status") or ""), re.I):
+                continue
+            m = re.search(r"(?i)\b(?:KB)?(\d{6,8})\b", str((p or {}).get("id") or ""))
+            if m:
+                kbs.add(m.group(1))
+        out[aid] = kbs
+    return out
+
+
+_BUILD = re.compile(r"^\d+\.\d+\.(\d+)\.(\d+)")
+
+
+def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Set[str]):
+    """One CVE on one server, from its build and installed KBs -> ('fixed'|'missing'|'unknown', how)."""
+    need_by_build = {str(k): int(v) for k, v in (rule.get("min_build") or {}).items() if v is not None}
+    want = {re.sub(r"(?i)^kb", "", str(k)).strip() for k in as_list(rule.get("kbs"))}
+    kb = sorted(want & (kbs or set()))
+    kb_txt = ", ".join("KB" + k for k in kb)
+    m = _BUILD.match(str(kernel or ""))
+    if m and m.group(1) in need_by_build:
+        need = need_by_build[m.group(1)]
+        if int(m.group(2)) >= need:
+            return "fixed", f"build {kernel} at or above .{need}"
+        if kb:
+            return "missing", f"{kb_txt} installed but build {kernel} still below .{need}: restart pending"
+        return "missing", f"build {kernel} below .{need}"
+    if kb:
+        return "fixed", f"{kb_txt} installed"
+    if m:
+        return "unknown", f"no fixed build listed for build {m.group(1)}, no listed KB installed"
+    return "unknown", "no build or installed-KB data"
 
 
 # ---------------------------------------------------------------------------
@@ -336,8 +394,12 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
 
 
 def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves: List[str],
-                    stale_days: float, now: dt.datetime):
-    """-> (status, detail, open_cves, fixed_cves, fix_titles, vulnerable_since, patched_at)."""
+                    stale_days: float, now: dt.datetime, fb: Optional[Dict[str, tuple]] = None):
+    """-> (status, detail, open_cves, fixed_cves, fix_titles, vulnerable_since, patched_at).
+    `fb`: CVE -> fixed_by_evidence() for CVEs Spotlight isn't assessing yet."""
+    fb = fb or {}
+    fb_missing = {c for c, (st, _) in fb.items() if st == "missing"}
+    fb_fixed = {c for c, (st, _) in fb.items() if st == "fixed"}
     open_c, fixed_c, titles = set(), set(), set()
     since, patched, suppressed = None, None, False
     for r in recs:
@@ -355,28 +417,35 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
             fixed_c.add(cid)
             c = parse_ts(r.get("closed_timestamp"))
             patched = max(patched, c) if patched and c else (patched or c)
-    fixed_c -= open_c
-    unassessed = [c for c in cves if c not in assessed]
-    note = f"Falcon has no findings yet for {', '.join(unassessed)}" if unassessed and assessed else ""
+    falcon_open = set(open_c)
+    open_c |= fb_missing
+    fixed_c = (fixed_c | fb_fixed) - open_c
+    unassessed = [c for c in cves if c not in assessed and c not in fb]
+    notes = [f"Falcon has no findings yet for {', '.join(unassessed)}"] if unassessed and (assessed or fb) else []
+    notes += [f"{c} {'fixed' if st == 'fixed' else 'unclear'}: {how} (Falcon not assessing it yet)"
+              for c, (st, how) in sorted(fb.items()) if st != "missing"]
     seen = (asset or {}).get("last_seen")
 
     if open_c:
-        d = "Missing the fix for " + ", ".join(sorted(open_c))
+        d = "Missing the fix for " + ", ".join(sorted(falcon_open)) if falcon_open else ""
         if suppressed:
             d += " (suppressed in Falcon: still counted as vulnerable)"
+        d = "; ".join([x for x in [d] + [f"{c} not fixed: {fb[c][1]} (Falcon not assessing it yet)"
+                                         for c in sorted(fb_missing)] if x])
         st, detail = VULN, d
     elif not asset:
         st, detail = NO_SENSOR, "no Falcon sensor matched this hostname"
     elif not seen or seen < now - dt.timedelta(days=stale_days):
         st, detail = STALE, f"sensor last seen {seen:%Y-%m-%d}" if seen else "sensor never seen"
-    elif not assessed:
+    elif not assessed and not fb_fixed:
         st, detail = NOT_ASSESSED, "Falcon has no findings for these CVEs anywhere yet"
     elif fixed_c:
-        st, detail = PATCHED, "Falcon closed " + ", ".join(sorted(fixed_c))
+        closed = sorted(fixed_c - fb_fixed)
+        st, detail = PATCHED, ("Falcon closed " + ", ".join(closed)) if closed else "fixed by build / KB"
     else:
         st, detail = NO_FINDING, "sensor current, no finding for these CVEs"
-    if note and st in (PATCHED, NO_FINDING):
-        detail += f"; {note}"
+    if notes and st in (PATCHED, NO_FINDING, NOT_ASSESSED, VULN):
+        detail += "; " + "; ".join(notes)
     return (st, detail, sorted(open_c), sorted(fixed_c), sorted(titles), since,
             patched if not open_c else None)
 
@@ -411,6 +480,8 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         elif st == "closed":
             cve_fixed[cid].add(aid)
     assessed = {c for c in cves if cve_open[c] or cve_fixed[c]}
+    rules = {str(k).strip().upper(): v or {} for k, v in (w.get("fixed_by") or {}).items()}
+    fb_cves = [c for c in cves if c not in assessed and c in rules]
 
     # population: LM servers running the service, then servers only Falcon knows about
     hosts: Dict[str, Dict[str, Any]] = {}
@@ -440,6 +511,18 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     for hk in ws:
         del hosts[hk]
 
+    kernels: Dict[str, str] = {}
+    kbs_by_aid: Dict[str, Set[str]] = {}
+    if fb_cves:
+        aids = sorted({(h["asset"] or {}).get("aid") or h.get("aid") for h in hosts.values()} - {None})
+        try:
+            kernels = live_kernels(fc, aids)
+        except Exception as e:   # Hosts scope or API trouble: fall back to the nightly build
+            stats["partial"] = True
+            stats["live_build_error"] = f"{type(e).__name__}: {e}"[:300]
+        kbs_by_aid = load_installed_kbs(cur, aids)
+    fb_count = {c: collections.Counter() for c in fb_cves}
+
     cur.execute("SELECT host_key, alerted_at FROM cve_watch_hosts WHERE watch = %s AND NOT retired", (wname,))
     alerted_before = dict(cur.fetchall())
     alert_tiers = set(as_list(wc_all["alert_tiers"]))
@@ -450,8 +533,15 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         aid = (a or {}).get("aid") or h.get("aid")
         rs = per_aid.get(aid, []) if aid else []
         hi = host_info.get(aid) or {}
+        fb = {}
+        if a and fb_cves:
+            kernel = kernels.get(aid) or a.get("kernel_version")
+            fb = {c: fixed_by_evidence(rules[c], kernel, kbs_by_aid.get(aid, set())) for c in fb_cves}
+            for c, (st_, _) in fb.items():
+                if h["source"] == "LogicMonitor":
+                    fb_count[c][st_] += 1
         status, detail, oc, fx, titles, since, patched = classify_status(
-            a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now)
+            a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now, fb)
         falcon_exp = (aid in exposed_aids) or str(hi.get("internet_exposure") or "").lower() == "yes"
         tier, reason, ext_names = classify_exposure(hk, a, l, hadrian, egress, dns_map, falcon_exp, ecfg,
                                                     int(wc_all["nat_max_hosts"]))
@@ -492,13 +582,18 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, team, hosts) "
                             "VALUES %s", [(wname, now, e, s, t, n) for (e, s, t), n in counts.items()])
     cur.execute("DELETE FROM cve_watch_cves WHERE watch = %s", (wname,))
-    execute_values(cur, "INSERT INTO cve_watch_cves (watch, cve_id, open_hosts, fixed_hosts, checked_at) VALUES %s",
-                   [(wname, c, len(cve_open[c]), len(cve_fixed[c]), now) for c in cves])
+    execute_values(cur, "INSERT INTO cve_watch_cves (watch, cve_id, open_hosts, fixed_hosts, by_build_missing, "
+                        "by_build_fixed, by_build_unknown, checked_at) VALUES %s",
+                   [(wname, c, len(cve_open[c]), len(cve_fixed[c]),
+                     *((fb_count[c]["missing"], fb_count[c]["fixed"], fb_count[c]["unknown"]) if c in fb_count
+                       else (None, None, None)), now) for c in cves])
 
     stats[wname] = {"hosts": len(rows), "lm_hosts": len(lm), "spotlight_records": len(recs),
                     "falcon_only": sum(1 for r in rows if r["source"] == "Falcon only"),
                     "workstations_skipped": len(ws),
                     "not_assessed_cves": [c for c in cves if c not in assessed],
+                    "checked_by_build_kb": {c: dict(n) for c, n in fb_count.items()},
+                    "live_builds": len(kernels),
                     "by_status": dict(collections.Counter(r["status"] for r in rows)),
                     "by_exposure": dict(collections.Counter(r["exposure"] for r in rows)),
                     "matched_external_names": sum(1 for r in rows if r["external_names"]),
@@ -605,7 +700,15 @@ def probe(cfg) -> int:
         hits = [(c, k) for c, k in cats if cat_re.search(c or "")]
         print(f"\n[{wname}] LM categories matching {cat_re.pattern!r}: "
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
-        print(f"[{wname}] servers in scope from LogicMonitor: {len(load_lm(cur, cat_re))}")
+        lm = load_lm(cur, cat_re)
+        print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
+        cur.execute("""SELECT coalesce(substring(a.kernel_version from '^\\d+\\.\\d+\\.(\\d+)'), '(none)'),
+                              count(DISTINCT a.source_asset_id)
+                       FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
+                         AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) GROUP BY 1 ORDER BY 2 DESC""",
+                    (list(lm),))
+        print(f"[{wname}] their Windows builds (for fixed_by.min_build): "
+              + (", ".join(f"{b}={n}" for b, n in cur.fetchall()) or "none matched"))
         cves = [str(c).upper() for c in as_list(w.get("cves"))]
         try:
             recs = pull_spotlight(fc, cves, 400)
@@ -622,6 +725,14 @@ def probe(cfg) -> int:
         print(f"\nFalcon internet-exposed managed hosts: {len(pull_exposed_aids(fc, wc['falcon_exposure_filter']))}")
     except Exception as e:
         print(f"\nFalcon internet-exposure lookup FAILED: {type(e).__name__}: {str(e)[:300]}")
+    cur.execute("""SELECT count(DISTINCT aid), count(*), count(*) FILTER (WHERE p->>'id' ~* '^(KB)?\\d{6,8}$'),
+                          count(DISTINCT p->>'status')
+                   FROM host_patch_status, jsonb_array_elements(coalesce(installed_patches, '[]')) p""")
+    hosts_n, ids_n, kb_like, statuses = cur.fetchone()
+    cur.execute("""SELECT DISTINCT p->>'status' FROM host_patch_status,
+                   jsonb_array_elements(coalesce(installed_patches, '[]')) p ORDER BY 1 LIMIT 20""")
+    print(f"\nInstalled-patch list: {hosts_n} hosts, {ids_n} entries, {kb_like} look like KB numbers; "
+          f"status values: {', '.join(str(r[0]) for r in cur.fetchall())}")
     cur.execute("SELECT count(*), max(collected_at) FROM external_assets WHERE NOT retired")
     n, when = cur.fetchone()
     print(f"external_assets (Hadrian): {n} current, last collected {when}")

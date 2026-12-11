@@ -65,6 +65,23 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch judges an unassessed CVE by Windows build / installed KB
+- **Status:** pushed, not deployed. Needs `fixed_by` in the live `config.yaml` (example has the server KBs).
+- **Why:** Spotlight has no findings for CVE-2026-105519 yet, so every server read "no finding" for it. TK
+  asked whether installed KBs could show patch state from data already collected.
+- **Changed:** `cve_watch.py`: per-CVE `fixed_by` rule (min Windows build revision per build, and/or KBs), used
+  only while Spotlight has no findings for that CVE anywhere. Build is read live from Falcon each run (Hosts
+  read), falling back to the nightly copy; KBs come from the nightly installed-patch list. KB installed but build
+  below = restart pending = vulnerable; nothing known = can't tell, never fixed. Missing counts as Vulnerable
+  (and alerts if Public). `cve_watch_cves` gains build/KB counts; dashboard shows them. `--probe` lists the
+  servers' Windows builds and whether installed-patch ids look like KB numbers.
+- **Verified:** e2e, all passed, 201 checks (7 new: live build over nightly, restart pending, KB-only fix, build
+  fix, stale sensor below the fix, pending KB ignored, rule dropped once Spotlight assesses).
+- **Not verified / open:** the shape of Falcon's installed-patch ids and status values on the live tenant (the
+  probe prints both); the fixed build revisions per server OS (TK to take from each KB page; only the client
+  KB's 26100 build is known so far). Status filter treats anything mentioning pending/failed/missing/not as not
+  installed.
+
 ### 2026-12-11, Claude for TK: CVE watch Team filter; CVE-2026-105519 joins the IIS watch
 - **Status:** pushed, not deployed. The CVE itself is a live `config.yaml` change (TK); the example matches.
 - **Why:** TK wants the team filter on the CVE watch dashboard, and a second exploited IIS CVE (out-of-band

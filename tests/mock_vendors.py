@@ -24,7 +24,7 @@ HOSTS = {
              "product_type_desc": "Workstation", "last_seen": iso(0, 2), "first_seen": iso(300),
              "agent_version": "7.20", "reduced_functionality_mode": "no", "status": "normal",
              "mac_address": "00-50-56-aa-bb-01", "device_policies": {"prevention": {"policy_id": "p1"}}},
-    "aid2": {"device_id": "aid2", "hostname": "LKH-SRV01", "groups": [], "tags": ["SensorGroupingTags/LKH", "FalconGroupingTags/Owner-Vendor"],
+    "aid2": {"device_id": "aid2", "hostname": "LKH-SRV01", "groups": [], "kernel_version": "10.0.17763.5000", "tags": ["SensorGroupingTags/LKH", "FalconGroupingTags/Owner-Vendor"],
              "local_ip": "10.9.0.4", "platform_name": "Windows", "product_type_desc": "Server",
              "last_seen": iso(2), "first_seen": iso(400), "reduced_functionality_mode": "no"},
     "aid3": {"device_id": "aid3", "hostname": "RANDOM01", "groups": [], "tags": [], "machine_domain": "rvh.local",

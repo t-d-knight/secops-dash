@@ -896,6 +896,51 @@ def main() -> int:
     r, p = watch()
     st = q(cur, "SELECT status FROM collector_runs WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1")
     check(r.returncode == 0 and st == [("ok",)], f"recovers on the next run ({st})")
+
+    # A third CVE Spotlight doesn't assess yet, judged by Windows build / installed KB (fixed_by)
+    cfg_fb = os.path.join(tmp, "config-fixed-by.yaml")
+    open(cfg_fb, "w").write(open(cfgp).read().replace(
+        'cves: ["CVE-2026-142748", "cve-2026-145705"], lm_categories_regex: "(?i)iis"',
+        'cves: ["CVE-2026-142748", "cve-2026-145705", "CVE-2026-105519"], lm_categories_regex: "(?i)iis", '
+        'fixed_by: {"cve-2026-105519": {min_build: {"17763": 6000, "20348": 2900}, kbs: ["KB5143580"]}}'))
+    cur.execute("UPDATE assets SET kernel_version = '10.0.17763.9999' WHERE source_asset_id = 'aid2'")  # live says .5000
+    cur.execute("UPDATE assets SET kernel_version = '10.0.14393.7000' WHERE source_asset_id = 'aid7'")  # build not listed
+    cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2950' WHERE source_asset_id = 'aid12'")
+    cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2000' WHERE source_asset_id = 'aid11'")
+    cur.execute("UPDATE assets SET kernel_version = NULL WHERE source_asset_id = 'aid8'")
+    for aid, pats in (("aid2", '[{"id": "KB5143580", "status": "Installed"}]'),
+                      ("aid7", '[{"id": "5143580", "status": "Installed"}, {"id": "KB5000001", "status": "Installed"}]'),
+                      ("aid8", '[{"id": "KB5143580", "status": "Install pending"}]')):
+        cur.execute("""INSERT INTO host_patch_status (aid, installed_patches) VALUES (%s, %s)
+                       ON CONFLICT (aid) DO UPDATE SET installed_patches = EXCLUDED.installed_patches""", (aid, pats))
+    conn.commit()
+    r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    h = hosts()
+    det = lambda k: h[k][6]   # noqa: E731
+    check(r.returncode == 0 and h["lkh-srv01"][0] == "Vulnerable" and "restart pending" in det("lkh-srv01")
+          and "10.0.17763.5000" in det("lkh-srv01"),
+          f"KB installed but live build below the fix: restart pending -> Vulnerable, live build used: {det('lkh-srv01')}")
+    check("CVE-2026-105519 fixed: KB5143580 installed" in det("rvh-web01") and h["rvh-web01"][0] == "Vulnerable",
+          f"build not listed, KB installed -> fixed for that CVE (still open for NemesIIS): {det('rvh-web01')}")
+    check("CVE-2026-105519 fixed: build 10.0.20348.2950" in det("rvh-intra02"),
+          f"build at or above the fix -> fixed: {det('rvh-intra02')}")
+    check(h["rvh-old01"][0] == "Vulnerable" and "below .2900" in det("rvh-old01"),
+          f"build below the fix -> Vulnerable even with a stale sensor: {det('rvh-old01')}")
+    check("CVE-2026-105519 unclear: no build or installed-KB data" in det("rvh-web02"),
+          f"pending KB doesn't count, no build -> can't tell (not fixed): {det('rvh-web02')}")
+    fbc = q(cur, "SELECT by_build_missing, by_build_fixed, by_build_unknown FROM cve_watch_cves "
+                 "WHERE cve_id = 'CVE-2026-105519'")
+    check(fbc == [(2, 2, 1)], f"per-CVE build/KB counts over LogicMonitor servers: {fbc}")
+    mock_vendors.WATCH_VULNS.append(mock_vendors._wvuln("w7", "aid9", "RVH-WEB03", "closed", cve="CVE-2026-105519",
+                                                        closed=0))
+    subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    h = hosts()
+    fbc = q(cur, "SELECT by_build_missing FROM cve_watch_cves WHERE cve_id = 'CVE-2026-105519'")
+    check(h["lkh-srv01"][0] == "Patched" and fbc == [(None,)],
+          f"once Spotlight assesses the CVE, the build/KB rule is ignored ({h['lkh-srv01'][:1]}, {fbc})")
+    mock_vendors.WATCH_VULNS.pop()
     srv.shutdown()
     srv.server_close()
 

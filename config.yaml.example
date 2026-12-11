@@ -412,6 +412,21 @@ cve_watch:
       # CVE-2026-145705: config / machine-key leak (Windows cumulative update).
       # CVE-2026-105519: IIS path-equivalence flaw (out-of-band Windows update, 10 Dec). All three are needed.
       cves: ["CVE-2026-142748", "CVE-2026-145705", "CVE-2026-105519"]
+      # Until Spotlight assesses a CVE, judge it by Windows build or installed KB instead (ignored once
+      # Spotlight has findings for it). Take the numbers from Microsoft's KB page for each OS: its title
+      # reads "(OS Build <build>.<revision>)". A wrong number marks servers fixed that aren't: check them.
+      # Build below min_build = vulnerable; KB installed but build below = restart pending = vulnerable;
+      # a build not listed and no KB = "can't tell". `--probe` lists the builds your servers run.
+      # With KBs only, "installed" counts as fixed even before the restart; add min_build to catch that.
+      fixed_by:
+        CVE-2026-105519:
+          # Each server KB page's title gives "(OS Build <build>.<revision>)". Windows 11's KB5143579 lists
+          # 26100.10251; check KB5143580 before using that number for Server 2025.
+          min_build: {}    # e.g. {"14393": <rev>, "17763": <rev>, "20348": <rev>, "26100": <rev>}
+          kbs: ["KB5143581",   # Server 2016
+                "KB5143582",   # Server 2019
+                "KB5143584",   # Server 2022
+                "KB5143580"]   # Server 2025
       lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
 
 # Copy finished reports (weekly/quarterly exec reports, monthly action packs)

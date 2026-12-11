@@ -1253,6 +1253,11 @@ DDL_STATEMENTS = [
         PRIMARY KEY (watch, cve_id)
     );
     """,
+    # While Spotlight isn't assessing a CVE: LogicMonitor servers judged by the watch's fixed_by
+    # rule (Windows build / installed KB). NULL when no rule applies.
+    "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_missing INTEGER;",
+    "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_fixed INTEGER;",
+    "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_unknown INTEGER;",
 ]
 
 

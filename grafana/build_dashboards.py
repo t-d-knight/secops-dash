@@ -2377,7 +2377,9 @@ CW_HELP = {
         "Possibly public ones first: they may run the service without LogicMonitor knowing. Public ones still alert.",
     "What Falcon sees per CVE": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
                                 "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
-                                "'No finding' says nothing about it.",
+                                "'No finding' says nothing about it. For such a CVE with a fixed_by rule in config, "
+                                "the build/KB columns count the servers above judged by Windows build (live from "
+                                "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
     "Vulnerable servers over time": "Vulnerable servers LogicMonitor says run the service, per exposure tier, at "
                                     "each 30-minute check. Checks from before the Team filter existed show only "
                                     "with Team = All.",
@@ -2458,8 +2460,11 @@ def cve_watch():
         overrides=[map_cell("Exposure", CW_EXPOSURE_COLORS)])
     b.table("What Falcon sees per CVE", """
         SELECT c.cve_id AS "CVE", c.open_hosts AS "Hosts open", c.fixed_hosts AS "Hosts fixed",
-               CASE WHEN c.open_hosts + c.fixed_hosts = 0 THEN 'Not assessed by Falcon yet' ELSE 'Assessed' END
-                 AS "Falcon", c.checked_at AS "Checked"
+               CASE WHEN c.open_hosts + c.fixed_hosts > 0 THEN 'Assessed'
+                    WHEN c.by_build_missing IS NOT NULL THEN 'Not assessed yet: checked by build / KB'
+                    ELSE 'Not assessed by Falcon yet' END AS "Falcon",
+               c.by_build_missing AS "Missing (build/KB)", c.by_build_fixed AS "Fixed (build/KB)",
+               c.by_build_unknown AS "Can't tell (build/KB)", c.checked_at AS "Checked"
         FROM cve_watch_cves c WHERE c.watch = ${watch:sqlstring} ORDER BY c.cve_id""", w=12, h=7,
         links=NVD_LINK)
 
