@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch reads Falcon's 'pending' KBs as restart pending
+- **Status:** pushed, not deployed.
+- **Why:** TK's probe after deploying 928ad66: both live calls work (installed patches accepts the aid filter),
+  installed-patch ids are KB numbers, and Falcon's only status values are `active` and `pending`. The code
+  treated `pending` as not installed, so a server waiting on a restart read "can't tell".
+- **Changed:** `cve_watch.py`: a listed KB that is `pending` = installed, restart pending = still vulnerable;
+  `active` = fixed (unless a min_build says the running build is older). **Assumed** meaning of `pending`, from
+  Falcon's separate pending-patch count. Example config note.
+- **Verified:** e2e, all passed, 203 checks (pending case and failed-status exclusion updated).
+- **Not verified / open:** that `pending` means "installed, awaiting restart" on every server (spot-check one
+  in the console). Out-of-support OS builds in scope (2012 R2, 2008 R2) have no out-of-band KB and read
+  "can't tell" for CVE-2026-105519.
+
 ### 2026-12-11, Claude for TK: CVE watch reads sensor, build and installed patches live
 - **Status:** pushed, not deployed.
 - **Why:** people are watching the dashboard during patching; TK wants it as close to real time as the sources

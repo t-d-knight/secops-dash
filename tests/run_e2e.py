@@ -910,8 +910,9 @@ def main() -> int:
     cur.execute("UPDATE assets SET kernel_version = '10.0.20348.2000' WHERE source_asset_id = 'aid11'")
     cur.execute("UPDATE assets SET kernel_version = NULL WHERE source_asset_id = 'aid8'")
     for aid, pats in (("aid2", '[]'),   # nightly: nothing; live (mock) has the KB and a restart pending
-                      ("aid7", '[{"id": "5143580", "status": "Installed"}, {"id": "KB5000001", "status": "Installed"}]'),
-                      ("aid8", '[{"id": "KB5143580", "status": "Install pending"}]')):
+                      ("aid7", '[{"id": "5143580", "status": "active"}, {"id": "KB5000001", "status": "active"}]'),
+                      ("aid8", '[{"id": "KB5143580", "status": "pending"}]'),
+                      ("aid12", '[{"id": "KB5143580", "status": "failed"}]')):
         cur.execute("""INSERT INTO host_patch_status (aid, installed_patches) VALUES (%s, %s)
                        ON CONFLICT (aid) DO UPDATE SET installed_patches = EXCLUDED.installed_patches""", (aid, pats))
     conn.commit()
@@ -932,11 +933,11 @@ def main() -> int:
           f"build at or above the fix -> fixed: {det('rvh-intra02')}")
     check(h["rvh-old01"][0] == "Vulnerable" and "below .2900" in det("rvh-old01"),
           f"build below the fix -> Vulnerable even with a stale sensor: {det('rvh-old01')}")
-    check("CVE-2026-105519 unclear: no build or installed-KB data" in det("rvh-web02"),
-          f"pending KB doesn't count, no build -> can't tell (not fixed): {det('rvh-web02')}")
+    check("CVE-2026-105519 not fixed: KB5143580 pending in Falcon: installed, restart pending" in det("rvh-web02"),
+          f"KB 'pending' in Falcon, no build rule -> restart pending, not fixed: {det('rvh-web02')}")
     fbc = q(cur, "SELECT by_build_missing, by_build_fixed, by_build_unknown FROM cve_watch_cves "
                  "WHERE cve_id = 'CVE-2026-105519'")
-    check(fbc == [(2, 2, 1)], f"per-CVE build/KB counts over LogicMonitor servers: {fbc}")
+    check(fbc == [(3, 2, 0)], f"per-CVE build/KB counts over LogicMonitor servers: {fbc}")
     mock_vendors.WATCH_VULNS.append(mock_vendors._wvuln("w7", "aid9", "RVH-WEB03", "closed", cve="CVE-2026-105519",
                                                         closed=0))
     subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)

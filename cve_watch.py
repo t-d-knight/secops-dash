@@ -281,16 +281,18 @@ def _yes(v: Any) -> Optional[bool]:
     return None if v is None else str(v).strip().lower() in ("yes", "true", "1")
 
 
-def _kbs(pats) -> Set[str]:
-    """KB numbers (digits) from an installed-patch list. Entries whose status reads as not installed
-    (pending, failed, missing, not ...) are left out."""
-    kbs = set()
+def _kbs(pats) -> Dict[str, str]:
+    """KB number (digits) -> 'active' | 'pending' from an installed-patch list. Falcon's statuses seen live
+    (2026-12-11): 'active' (installed, in effect) and 'pending' (installed, waiting on a restart -- ASSUMED
+    from Falcon's separate pending-patch count). Anything reading as failed / missing / not ... is left out."""
+    kbs: Dict[str, str] = {}
     for p in pats or []:
-        if re.search(r"pend|fail|miss|not", str((p or {}).get("status") or ""), re.I):
+        status = str((p or {}).get("status") or "")
+        if re.search(r"fail|miss|not", status, re.I):
             continue
         m = re.search(r"(?i)\b(?:KB)?(\d{6,8})\b", str((p or {}).get("id") or ""))
-        if m:
-            kbs.add(m.group(1))
+        if m and kbs.get(m.group(1)) != "active":
+            kbs[m.group(1)] = "pending" if re.search(r"pend", status, re.I) else "active"
     return kbs
 
 
@@ -315,22 +317,27 @@ def load_patches(cur, aids: List[str]) -> Dict[str, Dict[str, Any]]:
 _BUILD = re.compile(r"^\d+\.\d+\.(\d+)\.(\d+)")
 
 
-def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Set[str]):
-    """One CVE on one server, from its build and installed KBs -> ('fixed'|'missing'|'unknown', how)."""
+def fixed_by_evidence(rule: Dict[str, Any], kernel: Optional[str], kbs: Dict[str, str]):
+    """One CVE on one server, from its build and installed KBs -> ('fixed'|'missing'|'unknown', how).
+    `kbs`: KB digits -> 'active' | 'pending' (see _kbs)."""
     need_by_build = {str(k): int(v) for k, v in (rule.get("min_build") or {}).items() if v is not None}
     want = {re.sub(r"(?i)^kb", "", str(k)).strip() for k in as_list(rule.get("kbs"))}
-    kb = sorted(want & (kbs or set()))
-    kb_txt = ", ".join("KB" + k for k in kb)
+    kbs = kbs or {}
+    active = sorted(k for k in want if kbs.get(k) == "active")
+    pending = sorted(k for k in want if kbs.get(k) == "pending")
+    txt = lambda ks: ", ".join("KB" + k for k in ks)   # noqa: E731
     m = _BUILD.match(str(kernel or ""))
     if m and m.group(1) in need_by_build:
         need = need_by_build[m.group(1)]
         if int(m.group(2)) >= need:
             return "fixed", f"build {kernel} at or above .{need}"
-        if kb:
-            return "missing", f"{kb_txt} installed but build {kernel} still below .{need}: restart pending"
+        if active or pending:
+            return "missing", f"{txt(active + pending)} installed but build {kernel} still below .{need}: restart pending"
         return "missing", f"build {kernel} below .{need}"
-    if kb:
-        return "fixed", f"{kb_txt} installed"
+    if active:
+        return "fixed", f"{txt(active)} installed (active in Falcon)"
+    if pending:
+        return "missing", f"{txt(pending)} pending in Falcon: installed, restart pending"
     if m:
         return "unknown", f"no fixed build listed for build {m.group(1)}, no listed KB installed"
     return "unknown", "no build or installed-KB data"

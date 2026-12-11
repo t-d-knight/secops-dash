@@ -417,7 +417,8 @@ cve_watch:
       # reads "(OS Build <build>.<revision>)". A wrong number marks servers fixed that aren't: check them.
       # Build below min_build = vulnerable; KB installed but build below = restart pending = vulnerable;
       # a build not listed and no KB = "can't tell". `--probe` lists the builds your servers run.
-      # With KBs only, "installed" counts as fixed even before the restart; add min_build to catch that.
+      # KBs alone work: Falcon lists an installed KB as 'active' (fixed) or 'pending' (restart pending =
+      # still vulnerable). min_build adds a second check on the build the server actually runs.
       fixed_by:
         CVE-2026-105519:
           # Each server KB page's title gives "(OS Build <build>.<revision>)". Windows 11's KB5143579 lists

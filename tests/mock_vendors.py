@@ -86,7 +86,7 @@ WATCH_VULNS = [
 ]
 # Spotlight installed patches (cve_watch asks for its servers by aid filter)
 INSTALLED_PATCHES = [{"aid": "aid2", "hostname": "LKH-SRV01", "reboot_required": "Yes",
-                      "installed_patches": [{"id": "KB5143580", "status": "Installed"}]}]
+                      "installed_patches": [{"id": "KB5143580", "status": "active"}]}]
 PATCHES_FAIL = False     # True: 400, as if the endpoint didn't accept the aid filter
 CVE_WATCH_FAIL = False   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
 # Discover's managed-host records for the internet-exposure filter
