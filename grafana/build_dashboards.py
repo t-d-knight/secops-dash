@@ -2371,6 +2371,8 @@ CW_HELP = {
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
                "LogicMonitor (SCCM).",
     "Exposure x status": "Servers per exposure tier and status, as at the last check.",
+    "Restart pending (vulnerable)": "Vulnerable servers where Falcon reports a restart pending: usually the update "
+                                    "is installed and the server just needs a reboot.",
     "Falcon flags the CVE, LogicMonitor doesn't list the service": "Servers where Falcon has a finding for these "
         "CVEs but LogicMonitor doesn't show the service (e.g. IIS). For a CVE in a shared component such as the .NET "
         "Framework that's most Windows servers, and most aren't exploitable this way. Look at the Public and "
@@ -2426,11 +2428,13 @@ def cve_watch():
            thresholds=ORANGE_AT_1)
     b.stat("Internal + vulnerable", f"{cnt} AND h.exposure = 'Internal' AND h.status = 'Vulnerable'",
            thresholds=ORANGE_AT_1)
-    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green")
+    b.stat("Patched / no finding", f"{cnt} AND h.status IN ('Patched', 'No finding')", color="green", w=4)
+    b.stat("Restart pending (vulnerable)", f"{cnt} AND h.status = 'Vulnerable' AND h.reboot_required",
+           thresholds=ORANGE_AT_1, w=3)
     b.stat("Can't tell", f"{cnt} AND h.status IN ('No sensor', 'Sensor stale', 'Not assessed')",
-           thresholds=ORANGE_AT_1)
+           thresholds=ORANGE_AT_1, w=3)
     b.stat("Last checked", """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
-           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s",
+           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s", w=2,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
                        {"color": "red", "value": 10800}])
 
@@ -2440,6 +2444,7 @@ def cve_watch():
                h.status AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
+               CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
                coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
                h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"

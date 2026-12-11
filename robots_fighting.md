@@ -65,6 +65,21 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch reads sensor, build and installed patches live
+- **Status:** pushed, not deployed.
+- **Why:** people are watching the dashboard during patching; TK wants it as close to real time as the sources
+  allow, not waiting on the nightly copies.
+- **Changed:** `cve_watch.py` now asks Falcon each run, for just the watched servers, for sensor last seen and
+  Windows build (Hosts) and for installed KBs and reboot-required (Spotlight installed patches, aid filter, 50
+  per call). Per server, whatever a live call doesn't return falls back to the nightly copy; a refused call makes
+  the run partial. LogicMonitor and Hadrian stay nightly (they don't move within the day). New
+  `cve_watch_hosts.reboot_required`; dashboard: "Restart pending" column and a "Restart pending (vulnerable)"
+  tile. `--probe` tries both live calls on a sample of five servers.
+- **Verified:** e2e, all passed, 203 checks (2 new, 2 extended: live last seen beats a stale nightly one, live KB
+  and restart pending, refused live call -> nightly list + partial).
+- **Not verified / open:** that the installed-patches endpoint accepts `aid:[...]` as a filter (the probe says;
+  if not, the nightly list is used and every run reports partial).
+
 ### 2026-12-11, Claude for TK: CVE watch judges an unassessed CVE by Windows build / installed KB
 - **Status:** pushed, not deployed. Needs `fixed_by` in the live `config.yaml` (example has the server KBs).
 - **Why:** Spotlight has no findings for CVE-2026-105519 yet, so every server read "no finding" for it. TK

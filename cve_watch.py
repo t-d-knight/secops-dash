@@ -61,6 +61,13 @@ internal address). An internal answer that is one of a server's NIC IPs
 resolves to a reverse proxy or load balancer ties to the proxy, not the server
 behind it: list those servers in exposure.public_hosts.
 
+Live each run, for just the watched servers: Spotlight findings, sensor last
+seen and Windows build (Hosts), installed KBs and reboot-required (Spotlight
+installed patches, filtered by aid). Anything a live call doesn't return falls
+back to last night's copy for that server, and the run is 'partial'. Nightly
+only: which servers run the service, team and patch group (LogicMonitor), and
+the external scan (Hadrian) -- neither moves within the day.
+
 Never takes logs/.collector.lock and never runs ensure_schema (whose DDL would
 queue behind the nightly writes). It writes only cve_watch_* and its
 collector_runs row (collector 'cve_watch'). Its tables are created by
@@ -258,31 +265,51 @@ def pull_exposed_aids(fc: FalconClient, flt: str) -> Set[str]:
     return out
 
 
-def live_kernels(fc: FalconClient, aids: List[str]) -> Dict[str, str]:
-    """aid -> kernel_version, straight from Falcon (the nightly copy lags a reboot by up to a day)."""
+def live_hosts(fc: FalconClient, aids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """aid -> {last_seen, kernel_version}, straight from Falcon for the watched servers. The nightly
+    copy in `assets` can be a day old: a reboot (new build) or a sensor coming back shows here within a run."""
     out = {}
     for i in range(0, len(aids), 500):
         for d in fc.post("/devices/entities/devices/v2", {"ids": aids[i:i + 500]}).get("resources") or []:
-            if d.get("device_id") and d.get("kernel_version"):
-                out[d["device_id"]] = d["kernel_version"]
+            if d.get("device_id"):
+                out[d["device_id"]] = {"last_seen": parse_ts(d.get("last_seen")),
+                                       "kernel_version": d.get("kernel_version")}
     return out
 
 
-def load_installed_kbs(cur, aids: List[str]) -> Dict[str, Set[str]]:
-    """aid -> KB numbers (digits) in Falcon's installed-patch list (nightly, falcon_patches).
-    Entries whose status reads as not installed (pending, failed, missing) are left out."""
-    cur.execute("SELECT aid, installed_patches FROM host_patch_status WHERE aid = ANY(%s)", (aids,))
-    out: Dict[str, Set[str]] = {}
-    for aid, pats in cur.fetchall():
-        kbs = set()
-        for p in pats or []:
-            if re.search(r"pend|fail|miss|not", str((p or {}).get("status") or ""), re.I):
-                continue
-            m = re.search(r"(?i)\b(?:KB)?(\d{6,8})\b", str((p or {}).get("id") or ""))
-            if m:
-                kbs.add(m.group(1))
-        out[aid] = kbs
+def _yes(v: Any) -> Optional[bool]:
+    return None if v is None else str(v).strip().lower() in ("yes", "true", "1")
+
+
+def _kbs(pats) -> Set[str]:
+    """KB numbers (digits) from an installed-patch list. Entries whose status reads as not installed
+    (pending, failed, missing, not ...) are left out."""
+    kbs = set()
+    for p in pats or []:
+        if re.search(r"pend|fail|miss|not", str((p or {}).get("status") or ""), re.I):
+            continue
+        m = re.search(r"(?i)\b(?:KB)?(\d{6,8})\b", str((p or {}).get("id") or ""))
+        if m:
+            kbs.add(m.group(1))
+    return kbs
+
+
+def live_patches(fc: FalconClient, aids: List[str], batch: int = 50) -> Dict[str, Dict[str, Any]]:
+    """aid -> {kbs, reboot_required} from Spotlight's installed-patches view, for just these hosts."""
+    out = {}
+    for i in range(0, len(aids), batch):
+        fql = "aid:[%s]" % ",".join("'%s'" % a for a in aids[i:i + batch])
+        for r in fc.iter_after("/spotlight/combined/installed-patches/v1", {"filter": fql, "limit": 400}):
+            if r.get("aid"):
+                out[r["aid"]] = {"kbs": _kbs(r.get("installed_patches")),
+                                 "reboot_required": _yes(r.get("reboot_required"))}
     return out
+
+
+def load_patches(cur, aids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """The same from last night's falcon_patches pull (host_patch_status): the fallback."""
+    cur.execute("SELECT aid, installed_patches, reboot_required FROM host_patch_status WHERE aid = ANY(%s)", (aids,))
+    return {aid: {"kbs": _kbs(pats), "reboot_required": reboot} for aid, pats, reboot in cur.fetchall()}
 
 
 _BUILD = re.compile(r"^\d+\.\d+\.(\d+)\.(\d+)")
@@ -511,16 +538,25 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     for hk in ws:
         del hosts[hk]
 
-    kernels: Dict[str, str] = {}
-    kbs_by_aid: Dict[str, Set[str]] = {}
-    if fb_cves:
-        aids = sorted({(h["asset"] or {}).get("aid") or h.get("aid") for h in hosts.values()} - {None})
+    # Live, for just these servers: sensor last seen + build, installed KBs + reboot required. Whatever
+    # the live calls don't return falls back to last night's copy, server by server.
+    aids = sorted({(h["asset"] or {}).get("aid") or h.get("aid") for h in hosts.values()} - {None})
+    live: Dict[str, Dict[str, Any]] = {}
+    patches = load_patches(cur, aids)
+    if aids:
         try:
-            kernels = live_kernels(fc, aids)
-        except Exception as e:   # Hosts scope or API trouble: fall back to the nightly build
+            live = live_hosts(fc, aids)
+        except Exception as e:   # Hosts scope or API trouble: nightly last_seen / build
             stats["partial"] = True
-            stats["live_build_error"] = f"{type(e).__name__}: {e}"[:300]
-        kbs_by_aid = load_installed_kbs(cur, aids)
+            stats["live_hosts_error"] = f"{type(e).__name__}: {e}"[:300]
+        try:
+            lp = live_patches(fc, aids)
+            patches.update(lp)
+            stats["live_patch_hosts"] = len(lp)
+        except Exception as e:   # filter not accepted, scope: nightly installed-patch list
+            stats["partial"] = True
+            stats["live_patches_error"] = f"{type(e).__name__}: {e}"[:300]
+    stats["live_hosts"] = len(live)
     fb_count = {c: collections.Counter() for c in fb_cves}
 
     cur.execute("SELECT host_key, alerted_at FROM cve_watch_hosts WHERE watch = %s AND NOT retired", (wname,))
@@ -531,12 +567,17 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     for hk, h in sorted(hosts.items()):
         a, l = h["asset"], h["lm"]
         aid = (a or {}).get("aid") or h.get("aid")
+        lv = live.get(aid) or {}
+        if a and lv:
+            seen = max(x for x in (lv.get("last_seen"), a.get("last_seen")) if x) if (
+                lv.get("last_seen") or a.get("last_seen")) else None
+            a = dict(a, last_seen=seen, kernel_version=lv.get("kernel_version") or a.get("kernel_version"))
+        pt = patches.get(aid) or {}
         rs = per_aid.get(aid, []) if aid else []
         hi = host_info.get(aid) or {}
         fb = {}
         if a and fb_cves:
-            kernel = kernels.get(aid) or a.get("kernel_version")
-            fb = {c: fixed_by_evidence(rules[c], kernel, kbs_by_aid.get(aid, set())) for c in fb_cves}
+            fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs") or set()) for c in fb_cves}
             for c, (st_, _) in fb.items():
                 if h["source"] == "LogicMonitor":
                     fb_count[c][st_] += 1
@@ -558,7 +599,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             "os": (a or {}).get("os_version") or (l or {}).get("os"),
             "status": status, "status_detail": detail, "open_cves": oc, "fixed_cves": fx, "fix_titles": titles,
             "exposure": tier, "exposure_reason": reason, "external_names": ext_names,
-            "sensor_last_seen": (a or {}).get("last_seen"), "vulnerable_since": since, "patched_at": patched,
+            "sensor_last_seen": (a or {}).get("last_seen"), "reboot_required": pt.get("reboot_required"), "vulnerable_since": since, "patched_at": patched,
             "alerted_at": alerted, "checked_at": now, "retired": False,
         }
         rows.append(row)
@@ -593,7 +634,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                     "workstations_skipped": len(ws),
                     "not_assessed_cves": [c for c in cves if c not in assessed],
                     "checked_by_build_kb": {c: dict(n) for c, n in fb_count.items()},
-                    "live_builds": len(kernels),
+
                     "by_status": dict(collections.Counter(r["status"] for r in rows)),
                     "by_exposure": dict(collections.Counter(r["exposure"] for r in rows)),
                     "matched_external_names": sum(1 for r in rows if r["external_names"]),
@@ -702,6 +743,15 @@ def probe(cfg) -> int:
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
         lm = load_lm(cur, cat_re)
         print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
+        cur.execute("""SELECT a.source_asset_id FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
+                       AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(lm),))
+        sample = [r[0] for r in cur.fetchall()]
+        for label, fn in (("live host details", lambda: live_hosts(fc, sample)),
+                          ("live installed patches (filter by aid)", lambda: live_patches(fc, sample))):
+            try:
+                print(f"[{wname}] {label}: OK, {len(fn())} of {len(sample)} sample servers returned")
+            except Exception as e:
+                print(f"[{wname}] {label}: FAILED {type(e).__name__}: {str(e)[:300]}")
         cur.execute("""SELECT coalesce(substring(a.kernel_version from '^\\d+\\.\\d+\\.(\\d+)'), '(none)'),
                               count(DISTINCT a.source_asset_id)
                        FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
@@ -711,7 +761,7 @@ def probe(cfg) -> int:
               + (", ".join(f"{b}={n}" for b, n in cur.fetchall()) or "none matched"))
         cves = [str(c).upper() for c in as_list(w.get("cves"))]
         try:
-            recs = pull_spotlight(fc, cves, 400)
+            recs = pull_spotlight(fc, cves, int(wc["page_size"]))
             by = collections.Counter(((r.get("cve") or {}).get("id"), r.get("status")) for r in recs)
             print(f"[{wname}] Spotlight records: {len(recs)} -> "
                   + (", ".join(f"{c} {s}={k}" for (c, s), k in sorted(by.items(), key=str)) or "none yet"))

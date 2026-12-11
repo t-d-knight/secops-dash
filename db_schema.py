@@ -1226,6 +1226,7 @@ DDL_STATEMENTS = [
         PRIMARY KEY (watch, host_key)
     );
     """,
+    "ALTER TABLE cve_watch_hosts ADD COLUMN IF NOT EXISTS reboot_required BOOLEAN;",   # Falcon, live per run
     # Per run: hosts by exposure x status x team (the progress chart). team is the server's team
     # string as stored ("A, B" when several; '(no team)'); NULL on rows from before the team split.
     """

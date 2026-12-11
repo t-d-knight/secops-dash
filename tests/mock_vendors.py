@@ -84,6 +84,10 @@ WATCH_VULNS = [
     _wvuln("w5", "aid12", "RVH-INTRA02", "reopen"),
     _wvuln("w6", "aid1", "RVH-WS01", "open", ptype="Workstation"),   # not a server: out of scope
 ]
+# Spotlight installed patches (cve_watch asks for its servers by aid filter)
+INSTALLED_PATCHES = [{"aid": "aid2", "hostname": "LKH-SRV01", "reboot_required": "Yes",
+                      "installed_patches": [{"id": "KB5143580", "status": "Installed"}]}]
+PATCHES_FAIL = False     # True: 400, as if the endpoint didn't accept the aid filter
 CVE_WATCH_FAIL = False   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
 # Discover's managed-host records for the internet-exposure filter
 MANAGED_EXPOSED = [{"id": "m1", "aid": "aid2", "entity_type": "managed", "internet_exposure": "Yes"}]
@@ -468,6 +472,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/falcon/discover/entities/hosts/v1":
             want = set(q.get("ids", []))
             return self._send({"resources": [d for d in DISCOVER + MANAGED_EXPOSED if d["id"] in want]})
+        if p == "/falcon/spotlight/combined/installed-patches/v1":
+            if PATCHES_FAIL:
+                return self._send({"errors": [{"code": 400, "message": "invalid filter"}]}, 400)
+            want = set(re.findall(r"'([^']+)'", q.get("filter", [""])[0]))
+            data = [r for r in INSTALLED_PATCHES if not want or r["aid"] in want]
+            return self._send({"resources": data, "meta": {"pagination": {"after": ""}}})
         if p == "/falcon/spotlight/combined/vulnerabilities/v1":
             flt = q.get("filter", [""])[0]
             assert set(q.get("facet", [])) == {"cve", "host_info", "remediation"}, q
