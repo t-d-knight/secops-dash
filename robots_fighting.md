@@ -65,6 +65,15 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: CVE watch donut + 3x3 tiles
+- **Status:** pushed, not deployed.
+- **Changed:** dashboard only. "Patch status" donut on the left (unpatched red, restart pending amber, no fix
+  purple, patched green, no finding light green, can't tell grey; slices don't overlap and add up to every server;
+  each slice drills down). Number tiles move to a 3 x 3 grid on its right; new "Servers watched" tile.
+- **Verified:** e2e, all passed, 209 checks (1 new: slices add up to the total and each drills to its servers;
+  tile drill check now covers 8 tiles).
+- **Not verified / open:** how the donut and grid read in the live Grafana at its screen width.
+
 ### 2026-12-11, Claude for TK: CVE watch drill-downs; server list sorted by urgency
 - **Status:** pushed, not deployed.
 - **Changed:** dashboard only. Clicking a top tile's number, or a count in Exposure x status, opens "Servers

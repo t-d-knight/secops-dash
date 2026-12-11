@@ -2364,6 +2364,14 @@ CW_HELP = {
                             "for these CVEs on it (No finding).",
     "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
                   "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
+    "Patch status": "Every server LogicMonitor says runs the service, by where it stands. Unpatched (red): "
+                    "vulnerable, a fix exists, no restart pending. Restart pending (amber): vulnerable, Falcon reports "
+                    "a restart pending -- usually installed, needs the reboot. No fix (purple): vulnerable and no "
+                    "update exists for its OS. Patched (green): Falcon closed it, or the build / KB check says fixed. "
+                    "No finding: never flagged. Can't tell: no sensor, stale sensor, or not assessed. Click a slice "
+                    "to list those servers.",
+    "Servers watched": "All servers in the watch with the filters above (LogicMonitor's servers running the "
+                       "service).",
     "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
     "Servers": "Every server LogicMonitor says runs the service, most urgent first: vulnerable, then vulnerable "
                "with no fix, can't tell, no finding, patched last; public before possibly public before internal "
@@ -2431,7 +2439,17 @@ CW_FOCUS = {
     "No finding in this tier": "h.exposure = $KEY AND h.status = 'No finding'",
     "Can't tell in this tier": f"h.exposure = $KEY AND {CANT_TELL}",
     "All in this tier": "h.exposure = $KEY",
+    "Servers watched": "TRUE",
+    # donut slices: one each, no overlap (no fix wins over restart pending wins over unpatched)
+    "Unpatched": "h.status = 'Vulnerable' AND NOT h.no_fix AND h.reboot_required IS NOT TRUE",
+    "Restart pending": "h.status = 'Vulnerable' AND NOT h.no_fix AND h.reboot_required",
+    "No fix": "h.status = 'Vulnerable' AND h.no_fix",
+    "Patched": "h.status = 'Patched'",
+    "No finding": "h.status = 'No finding'",
 }
+# donut slice -> colour: red / amber / green as the team reads them, purple = no update exists
+CW_DONUT = [("Unpatched", "red"), ("Restart pending", "orange"), ("No fix", "purple"), ("Patched", "green"),
+            ("No finding", "light-green"), ("Can't tell", "gray")]
 CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
                h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
                CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
@@ -2469,21 +2487,40 @@ def cve_watch():
            f"{HOVER}", h=3)
 
     b.row("Where things stand")
+    # donut on the left (9 wide), 3 x 3 number tiles on the right (5 wide each), 12 high together
+    top, DW, TW, TH = b.y, 9, 5, 4
+    slices = ",\n".join(f"count(*) FILTER (WHERE {CW_FOCUS[n]}) AS \"{n}\"" for n, _ in CW_DONUT)
+    donut = b._panel("piechart", "Patch status", f"""
+        SELECT {slices} FROM cve_watch_hosts h WHERE {CW_WHERE}""", DW, 3 * TH,
+        overrides=fixed_colors(CW_DONUT),
+        options={"pieType": "donut", "displayLabels": ["value"],
+                 "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                 "legend": {"showLegend": True, "displayMode": "table", "placement": "right",
+                            "values": ["value", "percent"]},
+                 "tooltip": {"mode": "single"}})
+    donut["gridPos"] = {"x": 0, "y": top, "w": DW, "h": 3 * TH}
     cnt = "SELECT count(*) FROM cve_watch_hosts h WHERE " + CW_WHERE
     tiles = []
-    for title, kw in (("Public + vulnerable", {"thresholds": RED_AT_1}),
-                      ("Possibly public + vulnerable", {"thresholds": ORANGE_AT_1}),
-                      ("Internal + vulnerable", {"thresholds": ORANGE_AT_1}),
-                      ("Patched / no finding", {"color": "green"}),
-                      ("Restart pending (vulnerable)", {"thresholds": ORANGE_AT_1}),
-                      ("No fix available", {"thresholds": [{"color": "green", "value": None},
-                                                           {"color": "purple", "value": 1}]}),
-                      ("Can't tell", {"thresholds": ORANGE_AT_1})):
-        tiles.append((b.stat(title, f"{cnt} AND {CW_FOCUS[title]}", w=3, **kw), title))
-    b.stat("Last checked", """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
-           WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s", w=3,
-           thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
-                       {"color": "red", "value": 10800}])
+    for i, (title, kw) in enumerate((
+            ("Public + vulnerable", {"thresholds": RED_AT_1}),
+            ("Possibly public + vulnerable", {"thresholds": ORANGE_AT_1}),
+            ("Internal + vulnerable", {"thresholds": ORANGE_AT_1}),
+            ("Restart pending (vulnerable)", {"thresholds": ORANGE_AT_1}),
+            ("No fix available", {"thresholds": [{"color": "green", "value": None}, {"color": "purple", "value": 1}]}),
+            ("Can't tell", {"thresholds": ORANGE_AT_1}),
+            ("Patched / no finding", {"color": "green"}),
+            ("Servers watched", {"thresholds": NEUTRAL}),
+            ("Last checked", None))):
+        if kw is None:
+            t = b.stat(title, """SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) FROM collector_runs
+                       WHERE collector = 'cve_watch' AND status IN ('ok', 'partial')""", unit="s",
+                       thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 3600},
+                                   {"color": "red", "value": 10800}])
+        else:
+            t = b.stat(title, f"{cnt} AND {CW_FOCUS[title]}", **kw)
+            tiles.append((t, title))
+        t["gridPos"] = {"x": DW + (i % 3) * TW, "y": top + (i // 3) * TH, "w": TW, "h": TH}
+    b.x, b.row_h, b.y = 0, 0, top + 3 * TH
 
     b.table("Servers", f"""
         SELECT {CW_COLS}
@@ -2534,6 +2571,8 @@ def cve_watch():
                             "same filters. Opened directly it's empty. Esc goes back. " + EXPORT_HINT)
     for panel, title in tiles:
         stat_drill(panel, title, drill["id"])
+    drill_links(donut, CW_UID, drill["id"], {n: n for n, _ in CW_DONUT}, {"dkey": ""},
+                keep=("watch", "site", "team"), noun="these servers")
     drill_links(tier_tbl, CW_UID, drill["id"],
                 {"Vulnerable": "Vulnerable in this tier", "Of which no fix": "No fix in this tier",
                  "Patched": "Patched in this tier", "No finding": "No finding in this tier",

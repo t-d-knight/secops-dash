@@ -1033,7 +1033,21 @@ def main() -> int:
         tried += 1
         if tile != listed:
             mism.append((focus, tile, listed))
-    check(tried == 7 and not mism, f"every tile's drill-down lists what it counts ({tried} tiles, mismatches {mism})")
+    check(tried == 8 and not mism, f"every tile's drill-down lists what it counts ({tried} tiles, mismatches {mism})")
+    donut = next(p for p in cw if p.get("title") == "Patch status")
+    cur.execute(dash_sql(donut["targets"][0]["rawSql"]))
+    cols = [c[0] for c in cur.description]
+    slices = dict(zip(cols, cur.fetchone()))
+    cur.execute(dash_sql(next(p for p in cw if p.get("title") == "Servers watched")["targets"][0]["rawSql"]))
+    total = cur.fetchone()[0]
+    links = {o["matcher"]["options"] for o in donut["fieldConfig"]["overrides"]
+             if any(pr["id"] == "links" for pr in o["properties"])}
+    per = {}
+    for n in slices:
+        cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % n.replace("'", "''"))))
+        per[n] = len(cur.fetchall())
+    check(sum(slices.values()) == total and per == slices and links == set(slices),
+          f"donut slices add up to every server, and each slice drills to its servers ({slices}, total {total})")
     tier = next(p for p in cw if p.get("title") == "Exposure x status")
     cur.execute(dash_sql(tier["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]
