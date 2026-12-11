@@ -57,9 +57,13 @@ the real organisation's details exist only in untracked files on the server that
    `-Geo`, `-Broad`, `-Strict`: the broadest source scope published to the server), from published_services only, opt-in with `falcon_tag_sync.exposure_tags`,
    for populating Falcon host groups. **2026-12-12:** plus `Exposure-WAN` (published from a WAN interface
    only and not seen by the external scan), and the owner approved a `Role-` prefix for server roles
-   (not built yet; opt-in and piloted like `Exposure-` when it is). It has its
+   (not built yet; opt-in and piloted like `Exposure-` when it is).
+   **Second writer, asked for by the owner on 2026-12-12:** `tools/falcon_group_sync.py` creates Falcon
+   DYNAMIC host groups whose rule matches those tags (and updates the rule / description of groups it
+   created, marked `[secops-dash]` in the description). It never deletes groups, touches groups it didn't
+   create, or assigns policies or hosts. Dry run by default, `max_changes` cap, writer client only. It has its
    own API client (Hosts: Write), is dry-run by default and is never called by the collectors. Don't
-   widen what it touches, or add another writer, without the owner's say-so.
+   widen what either writer touches, or add another writer, without the owner's say-so.
 5. **Don't rewrite shared history.** No force-push, no history rewrites, no deleting branches unless the
    user does it themselves.
 6. **Don't touch the live install unless asked.** Deploying, running collectors, editing the server's

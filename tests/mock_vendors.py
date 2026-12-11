@@ -151,6 +151,17 @@ FMG_POLICIES = {
     "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
                           _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
 }
+# Falcon host groups (GET combined, POST creates, PATCH updates): one ordinary group, one with a name the
+# group sync would use but didn't create, one it manages with a stale rule, one it manages that's no longer needed
+HOST_GROUPS = [
+    {"id": "g1", "name": "RVH Workstations", "group_type": "static", "description": ""},
+    {"id": "g2", "name": "Auto Exposure-Geo", "group_type": "dynamic", "description": "built by hand",
+     "assignment_rule": "tags:'FalconGroupingTags/Exposure-Geo'"},
+    {"id": "g3", "name": "Auto Exposure-Broad", "group_type": "dynamic", "assignment_rule": "tags:'old'",
+     "description": "[secops-dash] old text"},
+    {"id": "g4", "name": "Auto Role-Gone", "group_type": "dynamic", "assignment_rule": "tags:'x'",
+     "description": "[secops-dash] hosts tagged x"},
+]
 FMG_MODE = "ok"   # "fail": HTTP 401; "empty": no VIPs at all   # True: the watch's Spotlight query gets a 403 (e.g. a scope removed)
 # Discover's managed-host records for the internet-exposure filter
 MANAGED_EXPOSED = [{"id": "m1", "aid": "aid2", "entity_type": "managed", "internet_exposure": "Yes"}]
@@ -537,8 +548,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send({"resources": ["aid1", "aid2"], "meta": {"pagination": {"offset": "tok2"}}})
             return self._send({"resources": ["aid3", "aid4"], "meta": {"pagination": {"offset": ""}}})
         if p == "/falcon/devices/combined/host-groups/v1":
-            return self._send({"resources": [{"id": "g1", "name": "RVH Workstations"}],
-                               "meta": {"pagination": {"total": 1}}})
+            return self._send({"resources": HOST_GROUPS, "meta": {"pagination": {"total": len(HOST_GROUPS)}}})
         if p == "/falcon/discover/queries/hosts/v1" and "entity_type:'managed'" in q.get("filter", [""])[0]:
             return self._send({"resources": [d["id"] for d in MANAGED_EXPOSED],
                                "meta": {"pagination": {"total": len(MANAGED_EXPOSED)}}})
@@ -675,6 +685,13 @@ class H(BaseHTTPRequestHandler):
             assert body["action"] in ("add", "remove") and body["device_ids"] and body["tags"], body
             return self._send({"resources": [{"device_id": d, "code": 200, "updated": True}
                                              for d in body["device_ids"]], "errors": []})
+        if p == "/falcon/devices/entities/host-groups/v1":
+            out = []
+            for r in body["resources"]:
+                gr = next(x for x in HOST_GROUPS if x["id"] == r["id"])
+                gr.update({k: v for k, v in r.items() if k != "id"})
+                out.append(gr)
+            return self._send({"resources": out, "errors": []})
         return self._send({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -684,6 +701,14 @@ class H(BaseHTTPRequestHandler):
         CALLS.append(("POST", p, body))
         if p == "/falcon/oauth2/token":
             return self._send({"access_token": "tok", "expires_in": 1799})
+        if p == "/falcon/devices/entities/host-groups/v1":
+            out = []
+            for r in body["resources"]:
+                assert r["group_type"] == "dynamic" and r["name"] and r["assignment_rule"], r
+                gr = dict(r, id=f"g{len(HOST_GROUPS) + 1}")
+                HOST_GROUPS.append(gr)
+                out.append(gr)
+            return self._send({"resources": out, "errors": []})
         if p == "/fmg/jsonrpc":
             if FMG_MODE == "fail" or self.headers.get("Authorization") != "Bearer fk":
                 return self._send({"error": "unauthorized"}, 401)

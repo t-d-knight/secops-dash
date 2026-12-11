@@ -70,7 +70,8 @@ class FalconClient:
         return r.json()
 
     def patch(self, path: str, body: Any) -> Dict[str, Any]:
-        """Only tools/falcon_tag_sync.py uses this (with its own client). Collectors never write."""
+        """Only the writer tools (tools/falcon_tag_sync.py, tools/falcon_group_sync.py) use this, each with a
+        writer client. Collectors never write."""
         r = self.s.patch(f"{self.base}{path}", headers=self._h(), json=body)
         if r.status_code == 401:
             self._tok.invalidate()

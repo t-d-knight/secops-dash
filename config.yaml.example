@@ -392,6 +392,20 @@ falcon_tag_sync:
                                    # firewall config only, never inferred), for Falcon host groups
   max_published_age_hours: 36      # Exposure- tags need a complete published_services run this recent
   # plan_out: "reports/falcon-tag-plan.csv"
+# tools/falcon_group_sync.py: a Falcon DYNAMIC host group per managed tag value (rule: hosts carrying the tag),
+# plus combos, so tagged servers land in groups without building them by hand. Creates / updates only groups it
+# made (marked in the description); never deletes, never assigns policies. Dry run unless --apply.
+# Credentials: falcon_group_sync.client_id / client_secret in secrets.yaml (Host groups: Read + Write), else the
+# falcon_tag_sync writer client (add Host groups: Write to it).
+falcon_group_sync:
+  tag_prefixes: ["Exposure-", "Role-"]   # tag values under these get a group (add "Team-" / "Patch-" if wanted)
+  name_prefix: "Auto "                   # group name = prefix + tag value, e.g. "Auto Exposure-WAN"
+  max_changes: 50                        # ASSUMED safety cap: refuse a plan changing more groups than this
+  rule_template: "tags:'{tag}'"          # UNVERIFIED rule syntax: compare with --rules on a group built by hand
+  extra_filter: ""                       # appended to every rule, e.g. "product_type_desc:'Server'"
+  extra_tags: []                         # values to make groups for before any host carries them
+  combos: []                             # hosts carrying EVERY listed tag, e.g.
+  #  - {name: "IIS internet-facing", tags: [Role-IIS, Exposure-Unrestricted]}
 notify:
   enabled: false
   healthcheck_url: null   # e.g. "https://hc-ping.com/<uuid>"

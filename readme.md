@@ -165,6 +165,14 @@ Afterwards the commented line in `crontab.example` runs it daily, refusing and a
 
 With `falcon_tag_sync.exposure_tags: true` it also keeps one `FalconGroupingTags/Exposure-*` tag per server for the broadest source scope the firewall publishes it to: `Exposure-Unrestricted` (any source), `Exposure-Geo` (country objects), `Exposure-Broad` (cloud / SaaS provider ranges, large or unclassified sources) or `Exposure-Strict` (named hosts / small subnets), from `published_services` alone, for building Falcon host groups. A service published only from a WAN interface (or `any`) whose external address the external scan doesn't see is `Exposure-WAN` instead: reachable across the WAN, not counted as internet-facing. Any internet-facing service outranks it. It refuses to touch them unless the last `published_services` run was complete and recent, so a bad firewall pull can't strip the tags.
 
+#### Host groups for the tags (`tools/falcon_group_sync.py`)
+Makes a Falcon dynamic host group for each managed tag value (`falcon_group_sync.tag_prefixes`, default `Exposure-` and `Role-`), named `Auto <tag>`, whose assignment rule is "carries that tag", plus any `combos` (hosts carrying every listed tag, e.g. `Role-IIS` and `Exposure-Unrestricted`). Point prevention / response policies at those groups once; tagged servers then move in and out on their own. It only creates and updates groups it made (marked `[secops-dash]` in the description), never deletes one (a managed group that's no longer needed is listed in the plan) and never assigns policies.
+```
+venv/bin/python3 tools/falcon_group_sync.py --config config.yaml --rules   # existing tag rules: check the syntax first
+venv/bin/python3 tools/falcon_group_sync.py --config config.yaml           # plan -> reports/falcon-group-plan.csv
+venv/bin/python3 tools/falcon_group_sync.py --config config.yaml --apply
+```
+
 ### Published services (`published_services`)
 Reads what the edge publishes from its management plane, read-only. FortiManager: enabled ACCEPT policies from internet-facing interfaces whose destination is a VIP (or VIP group), one row per internal address and port, with the policy, VIP and allowed sources. Needs a **read-only** API admin whose trusted hosts are just this server. Check a source before enabling it: `venv/bin/python3 tools/published_probe.py --config config.yaml` (counts only). F5 BIG-IP and Cisco FMC adapters are placeholders: `collectors/published/` documents what each would read.
 

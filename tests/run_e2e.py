@@ -519,6 +519,53 @@ def main() -> int:
     r = subprocess.run([sys.executable, "tools/falcon_tag_sync.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
     check(r.returncode == 2, f"stale LogicMonitor data: refuses to plan (rc {r.returncode})")
+
+    print("== falcon group sync")
+    cur.execute("UPDATE assets SET tags = array_append(tags, 'FalconGroupingTags/Role-SQL') WHERE source_asset_id = 'aid2'")
+    conn.commit()
+    cfg_g = os.path.join(tmp, "config-groups.yaml")
+    open(cfg_g, "w").write(open(cfgp).read() + 'falcon_group_sync: {combos: [{name: "SQL internet", '
+                                                'tags: [Role-SQL, Exposure-Unrestricted]}]}\n')
+    def group_sync(*extra):
+        del mock_vendors.CALLS[:]
+        r = subprocess.run([sys.executable, "tools/falcon_group_sync.py", "--config", cfg_g, *extra], cwd=ROOT,
+                           capture_output=True, text=True)
+        writes = [(c[0], c[2]["resources"][0].get("name") or c[2]["resources"][0].get("id"))
+                  for c in mock_vendors.CALLS if c[0] in ("POST", "PATCH") and "host-groups" in c[1]]
+        return r, writes
+    r, writes = group_sync()
+    plan = [(row["action"], row["group"], row["assignment_rule"]) for row in
+            csv.DictReader(open(os.path.join(tmp, "reports", "falcon-group-plan.csv")))]
+    check(r.returncode == 0 and not writes and plan == [
+        ("create", "Auto Exposure-Strict", "tags:'FalconGroupingTags/Exposure-Strict'"),
+        ("create", "Auto Exposure-Unrestricted", "tags:'FalconGroupingTags/Exposure-Unrestricted'"),
+        ("create", "Auto Exposure-WAN", "tags:'FalconGroupingTags/Exposure-WAN'"),
+        ("create", "Auto Role-SQL", "tags:'FalconGroupingTags/Role-SQL'"),
+        ("create", "Auto SQL internet",
+         "tags:'FalconGroupingTags/Role-SQL'+tags:'FalconGroupingTags/Exposure-Unrestricted'"),
+        ("update", "Auto Exposure-Broad", "tags:'FalconGroupingTags/Exposure-Broad'"),
+        ("skip", "Auto Exposure-Geo", ""),
+        ("unneeded", "Auto Role-Gone", "")],
+          f"group plan: known Exposure- values + tags in use + combo; stale managed rule updated; a same-named group "
+          f"it didn't make left alone; unneeded managed group reported, not deleted; dry run sends nothing: {plan} "
+          f"{r.stdout[-300:]}{r.stderr[-300:]}")
+    r, writes = group_sync("--apply", "--max-changes", "3")
+    check(r.returncode == 3 and not writes, f"over --max-changes: refuses, sends nothing (rc {r.returncode})")
+    r, writes = group_sync("--apply")
+    check(r.returncode == 0 and writes == [("POST", "Auto Exposure-Strict"), ("POST", "Auto Exposure-Unrestricted"),
+                                           ("POST", "Auto Exposure-WAN"), ("POST", "Auto Role-SQL"),
+                                           ("POST", "Auto SQL internet"), ("PATCH", "g3")]
+          and next(gr for gr in mock_vendors.HOST_GROUPS if gr["id"] == "g2")["description"] == "built by hand"
+          and any(gr["id"] == "g4" for gr in mock_vendors.HOST_GROUPS),
+          f"--apply creates and updates only; hand-made and unneeded groups untouched: {writes} {r.stdout[-300:]}")
+    r, writes = group_sync("--apply")
+    check(r.returncode == 0 and not writes, f"second run: nothing to change ({writes})")
+    r, _ = group_sync("--rules")
+    check(r.returncode == 0 and "Auto Exposure-Geo: tags:'FalconGroupingTags/Exposure-Geo'" in r.stdout
+          and "Auto Role-SQL (managed): tags:'FalconGroupingTags/Role-SQL'" in r.stdout,
+          f"--rules lists tag rules, managed ones marked: {r.stdout[-400:]}")
+    cur.execute("UPDATE assets SET tags = array_remove(tags, 'FalconGroupingTags/Role-SQL') WHERE source_asset_id = 'aid2'")
+    conn.commit()
     srv.shutdown()
     srv.server_close()
 

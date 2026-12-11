@@ -65,6 +65,22 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: host groups for the tags (second vendor writer)
+- **Status:** pushed, not deployed. Run by hand; nothing scheduled.
+- **Why:** TK: building a host group and its rule for every tag by hand would take half a day; the groups should
+  follow the tags automatically. Recorded in AGENTS.md rule 4.
+- **Changed:** `tools/falcon_group_sync.py` (new): one dynamic group per tag value under `tag_prefixes`
+  (default Exposure-, Role-; tags in use from assets + the known Exposure- values + `extra_tags`), plus config
+  `combos` (AND of tags). Creates, or updates the rule / description of groups it made (`[secops-dash]` in
+  the description); same-named groups it didn't make are skipped; never deletes (unneeded ones listed); never
+  assigns policies. Dry run, CSV plan, `max_changes`, `--rules` lists existing tag rules. Writer client:
+  `falcon_group_sync` creds, else falcon_tag_sync's. Mock host-group create / update; e2e section.
+- **Verified:** e2e group-sync checks pass (plan, cap, apply, idempotent second run, hand-made and unneeded
+  groups untouched, --rules). Same 3 unrelated failures as before. Identifier check clean.
+- **Not verified / open:** the assignment-rule syntax for grouping tags (`tags:'FalconGroupingTags/X'`) and the
+  create / update body shape are from the docs, mock only. Check `--rules` against a group built by hand first,
+  then pilot. Policies still have to be pointed at the groups by hand.
+
 ### 2026-12-12, Claude for TK: a WAN rule alone isn't internet exposure ("WAN available")
 - **Status:** pushed, not deployed.
 - **Why:** TK: a rule that only admits from WAN interfaces probably isn't internet-facing; unless there's
