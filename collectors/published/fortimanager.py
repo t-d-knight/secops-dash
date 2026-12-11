@@ -100,9 +100,33 @@ def _packages(tree: List[Dict[str, Any]], prefix: str = "") -> Iterator[tuple]:
             yield path, p
 
 
+def _addr_kind(a: Dict[str, Any]) -> str:
+    """An address object's kind from the fields it carries. Live (2026-12-11) FortiManager returned `type` as
+    a NUMBER even with verbose set, so the fields decide; a type name is used only when it is one."""
+    t = str(a.get("type") if a.get("type") is not None else "").strip().lower()
+    if t in ("geography", "fqdn", "iprange", "ipmask", "wildcard", "wildcard-fqdn", "dynamic", "interface-subnet",
+             "mac", "route-tag", "url", "nsx", "aws", "sdn"):
+        return "ipmask" if t == "ipmask" else t
+    if a.get("country"):
+        return "geography"
+    if a.get("fqdn"):
+        return "fqdn"
+    if a.get("start-ip") or a.get("end-ip"):
+        return "iprange"
+    if a.get("subnet"):
+        return "ipmask"
+    if a.get("wildcard"):
+        return "wildcard"
+    return f"type {t}" if t else "?"
+
+
 def _mapped(vip: Dict[str, Any]) -> List[tuple]:
-    """VIP -> [(int_ip, int_port)]: realservers for load balancing, else mappedip / mappedport."""
-    if str(vip.get("type", "")).lower() in ("load-balance", "server-load-balance") and vip.get("realservers"):
+    """VIP -> [(int_ip, int_port)]: realservers for load balancing, else mappedip / mappedport.
+    A load-balance VIP is recognised by its type name or, as the type may come back as a number, by having
+    real servers and no mapped IP."""
+    lb = (str(vip.get("type", "")).lower() in ("load-balance", "server-load-balance")
+          or not [m for m in as_list(vip.get("mappedip")) if (m.get("range") if isinstance(m, dict) else m)])
+    if lb and vip.get("realservers"):
         return [(str(rs.get("ip")), str(rs.get("port") or "") or None) for rs in as_list(vip.get("realservers"))
                 if rs.get("ip") and str(rs.get("status", "active")).lower() != "disable"]
     port = str(vip.get("mappedport") or "").strip() or None if _on(vip.get("portforward")) else None
@@ -158,11 +182,11 @@ class SourceClassifier:
         if a is None:
             self.types_seen["(not found)"] += 1
             return [("broad", f"{name} (address not found)")]
-        t = str(a.get("type") or ("ipmask" if a.get("subnet") else "?")).lower()
+        t = _addr_kind(a)
         self.types_seen[t] += 1
         if t == "geography":
             return [("geo", f"geo {a.get('country') or name}")]
-        if t in ("ipmask", "subnet", "iprange"):
+        if t in ("ipmask", "iprange"):
             n = _size(a)
             if n is None:
                 return [("broad", f"{name} (range unreadable)")]
@@ -171,7 +195,8 @@ class SourceClassifier:
             return [("broad" if n > self.strict_max else "strict", f"{name} ({n} addresses)" if n > 1 else name)]
         if t == "fqdn":
             return [("strict", f"{name} ({a.get('fqdn') or 'fqdn'})")]
-        return [("broad", f"{name} (address type {t}, not classified)")]
+        return [("broad", f"{name} ({t}, not classified)" if t.startswith("type") or t == "?"
+                 else f"{name} (address type {t}, not classified)")]
 
     def classify(self, pol: Dict[str, Any]) -> Tuple[str, Optional[str]]:
         if _on(pol.get("internet-service-src", "disable")):

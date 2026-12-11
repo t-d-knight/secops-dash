@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-11, Claude for TK: FortiManager address types come back as numbers: classify by fields
+- **Status:** pushed, not deployed. The published_services collector is enabled on the live install.
+- **Why:** the live collector logged source address types as numbers (despite `verbose`), so geography, FQDN
+  and range objects all fell to "broad, not classified" and nothing came out geo-restricted; `ipmask` only
+  matched because type 0 fell through to the default.
+- **Changed:** FortiManager adapter: an address object's kind comes from its fields (`country` -> geography,
+  `fqdn`, `start-ip` -> iprange, `subnet` -> ipmask, `wildcard`); a type name is used only when it is one. A
+  load-balance VIP is also recognised by having real servers and no mapped IP. `cve_watch.py`: live host /
+  patch counts per watch in the run stats (the last watch's used to overwrite the first's).
+- **Verified:** e2e, all passed, 229 checks, with the mock now returning numeric types as the live one does.
+- **Not verified / open:** whether policy enums (status, action) and real-server status also come back as
+  numbers live; `_on` accepts 1 / "enable" / "accept", and a numeric real-server status counts as active.
+
 ### 2026-12-11, Claude for TK: build/KB check fixed (KB before build); CVE-2026-105519 as its own watch
 - **Status:** pushed, not deployed. The bad logic was live for one manual run (and any cron runs until TK
   reverted min_build): every IIS server "missing" CVE-2026-105519, 14 Pushover alerts, most likely false.

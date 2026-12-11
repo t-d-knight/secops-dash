@@ -617,6 +617,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     # the live calls don't return falls back to last night's copy, server by server.
     aids = sorted({(h["asset"] or {}).get("aid") or h.get("aid") for h in hosts.values()} - {None})
     live: Dict[str, Dict[str, Any]] = {}
+    live_patch_n = 0
     patches = load_patches(cur, aids)
     if aids:
         try:
@@ -627,11 +628,11 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         try:
             lp = live_patches(fc, aids)
             patches.update(lp)
-            stats["live_patch_hosts"] = len(lp)
+            live_patch_n = len(lp)
         except Exception as e:   # filter not accepted, scope: nightly installed-patch list
             stats["partial"] = True
             stats["live_patches_error"] = f"{type(e).__name__}: {e}"[:300]
-    stats["live_hosts"] = len(live)
+    live_hosts_n = len(live)
     fb_count = {c: collections.Counter() for c in fb_cves}
 
     cur.execute("SELECT host_key, alerted_at FROM cve_watch_hosts WHERE watch = %s AND NOT retired", (wname,))
@@ -710,6 +711,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                        else (None, None, None)), now) for c in cves])
 
     stats[wname] = {"hosts": len(rows), "lm_hosts": len(lm), "spotlight_records": len(recs),
+                    "live_hosts": live_hosts_n, "live_patch_hosts": live_patch_n,
                     "falcon_only": sum(1 for r in rows if r["source"] == "Falcon only"),
                     "workstations_skipped": len(ws),
                     "not_assessed_cves": [c for c in cves if c not in assessed],

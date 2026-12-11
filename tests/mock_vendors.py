@@ -103,7 +103,7 @@ FMG_VIPS = [
     {"name": "vip-unused", "extip": "198.51.100.43", "mappedip": [{"range": "10.1.5.43"}]},
     {"name": "vip-internal", "extip": "10.9.9.44", "mappedip": [{"range": "10.1.5.44"}]},
     {"name": "vip-range", "extip": "198.51.100.50-198.51.100.52", "mappedip": [{"range": "10.1.5.50-10.1.5.52"}]},
-    {"name": "vip-lb", "type": "load-balance", "extip": "198.51.100.60", "extport": "443",
+    {"name": "vip-lb", "type": 1, "extip": "198.51.100.60", "extport": "443",   # numeric type, as live
      "realservers": [{"ip": "10.1.5.70", "port": 8443, "status": "active"},
                      {"ip": "10.1.5.71", "port": 8443, "status": "disable"}]},
     {"name": "vip-dyn", "dynamic_mapping": [{"_scope": [{"name": "FGT-BR", "vdom": "root"}],
@@ -113,12 +113,14 @@ FMG_VIPS = [
 ]
 # source address objects: a partner /29 (strict), a country (geo), a /16-sized range (broad), a
 # blocklist, an SDN connector address (type the collector doesn't classify -> broad)
+# `type` as the live FortiManager returned it (2026-12-11): a NUMBER, verbose or not; the fields decide.
 FMG_ADDRS = [
-    {"name": "partner-net", "type": "ipmask", "subnet": ["203.0.113.0", "255.255.255.248"]},
-    {"name": "geo-au", "type": "geography", "country": "AU"},
-    {"name": "big-range", "type": "iprange", "start-ip": "100.64.0.0", "end-ip": "100.64.255.255"},
+    {"name": "partner-net", "type": 0, "subnet": ["203.0.113.0", "255.255.255.248"]},
+    {"name": "geo-au", "type": 4, "country": "AU"},
+    {"name": "big-range", "type": 1, "start-ip": "100.64.0.0", "end-ip": "100.64.255.255"},
     {"name": "blocklist", "type": "ipmask", "subnet": "192.0.2.0 255.255.255.0"},
     {"name": "sdn-thing", "type": "dynamic"},
+    {"name": "vendor-host", "type": 2, "fqdn": "updates.vendor.example"},
 ]
 FMG_ADDRGRP = [{"name": "grp-au", "member": ["geo-au", "partner-net"]}]
 FMG_VIPGRP = [{"name": "grp-range", "member": ["vip-range"]}]
