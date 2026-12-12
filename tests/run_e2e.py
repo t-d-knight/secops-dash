@@ -1297,7 +1297,7 @@ def main() -> int:
             yield from walk_cw(p.get("panels", []))
     cw = list(walk_cw(d["panels"]))
     drill = next(p for p in cw if p["type"] == "table" and p["title"].startswith("Servers behind a number"))
-    mism, tried = [], 0
+    mism, tried, vals = [], 0, {}
     for p in cw:
         links = (p.get("fieldConfig", {}).get("defaults", {}).get("links") or []) if p["type"] == "stat" else []
         if not links:
@@ -1306,12 +1306,15 @@ def main() -> int:
         assert f"viewPanel={drill['id']}" in links[0]["url"]
         cur.execute(dash_sql(p["targets"][0]["rawSql"]))
         tile = cur.fetchone()[0]
+        vals[p["title"]] = tile
         cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % focus.replace("'", "''"))))
         listed = len(cur.fetchall())
         tried += 1
         if tile != listed:
             mism.append((focus, tile, listed))
-    check(tried == 8 and not mism, f"every tile's drill-down lists what it counts ({tried} tiles, mismatches {mism})")
+    check(tried == 9 and not mism, f"every tile's drill-down lists what it counts ({tried} tiles, mismatches {mism})")
+    check(vals["Patched"] + vals["Vulnerable"] + vals["No finding / can't tell"] == vals["Servers watched"] > 0,
+          f"middle row: Patched + Vulnerable + No finding / can't tell = Servers watched ({vals})")
     donut = next(p for p in cw if p.get("title") == "Patch status")
     cur.execute(dash_sql(donut["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]
