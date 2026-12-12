@@ -932,7 +932,7 @@ def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str], cfg: Optio
     n_srv = cur.fetchone()[0]
     cur.execute(f"SELECT host_key FROM ({GAP_SERVERS}) s")
     falcon_keys = {r[0] for r in cur.fetchall()}
-    print(f"[{wname}] scope gap: active Falcon servers {n_srv}; LogicMonitor scope {len(in_scope)}, of which "
+    print(f"[{wname}] scope gap: active Falcon servers {n_srv}; watch scope {len(in_scope)}, of which "
           f"with an active Falcon server {len(in_scope & falcon_keys)}")
 
     def split(keys: Set[str]) -> str:
