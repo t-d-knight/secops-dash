@@ -573,7 +573,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'servers_patched_35d') / NULLIF(sum(value) FILTER (WHERE metric = 'servers_active'), 0), 1) AS \"Patched within 35 days\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'servers_patched_35d') / NULLIF(sum(value) FILTER (WHERE metric = 'servers_active'), 0), 1) AS \"Patched within 35 days\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Share of active servers whose last confirmed patch is within 35 days."
@@ -631,7 +631,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'hosts_with_kev') / NULLIF(sum(value) FILTER (WHERE metric = 'hosts_active'), 0), 1) AS \"Devices with KEV\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'hosts_with_kev') / NULLIF(sum(value) FILTER (WHERE metric = 'hosts_active'), 0), 1) AS \"Devices with KEV\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Share of active devices with at least one open CISA KEV finding."
@@ -704,7 +704,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'crit_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'crit_open'), 0), 1) AS \"Critical\", round(100.0 * sum(value) FILTER (WHERE metric = 'high_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'high_open'), 0), 1) AS \"High\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'crit_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'crit_open'), 0), 1) AS \"Critical\", round(100.0 * sum(value) FILTER (WHERE metric = 'high_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'high_open'), 0), 1) AS \"High\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Share of open critical and of open high findings past the remediation SLA."
@@ -762,7 +762,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'stale_accounts') / NULLIF(sum(value) FILTER (WHERE metric = 'enabled_accounts'), 0), 1) AS \"Stale\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'stale_accounts') / NULLIF(sum(value) FILTER (WHERE metric = 'enabled_accounts'), 0), 1) AS \"Stale\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Share of enabled accounts Falcon Identity flags stale."
@@ -802,7 +802,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(value) FILTER (WHERE metric = 'servers_unpatched_90d') AS \"Servers not patched 90+ days\", sum(value) FILTER (WHERE metric = 'identity_triage') AS \"Identity detections to triage\", sum(value) FILTER (WHERE metric = 'ext_confirmed_open') AS \"Confirmed external risks\", sum(value) FILTER (WHERE metric = 'missing_sensors') AS \"Machines missing a sensor\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(value) FILTER (WHERE metric = 'servers_unpatched_90d') AS \"Servers not patched 90+ days\", sum(value) FILTER (WHERE metric = 'identity_triage') AS \"Identity detections to triage\", sum(value) FILTER (WHERE metric = 'ext_confirmed_open') AS \"Confirmed external risks\", sum(value) FILTER (WHERE metric = 'missing_sensors') AS \"Machines missing a sensor\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Counts that should fall: servers not patched in 90+ days, identity detections awaiting triage, confirmed external risks, machines missing a sensor."

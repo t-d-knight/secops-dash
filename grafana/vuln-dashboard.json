@@ -507,7 +507,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS \"Remote Critical\", sum(remote_high) AS \"Remote High\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date ORDER BY time"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS \"Remote Critical\", sum(remote_high) AS \"Remote High\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
       "description": "The same count per day, from the nightly snapshot."
@@ -611,7 +611,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date ORDER BY time"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
       "description": "Open findings per day by severity, from the nightly snapshot. Step changes are usually coverage (more devices assessed), not risk."
@@ -667,7 +667,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS \"Net Change\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS \"Net Change\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Findings opened minus fixed in the selected range, by the day each happened (as the exec reports count them; expired records and findings on newly assessed hosts aren't 'opened'). Positive = backlog growing."
@@ -757,7 +757,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS \"Opened\", sum(opened_new_host) AS \"Newly assessed hosts\", -sum(fixed) AS \"Closed\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS \"Opened\", sum(opened_new_host) AS \"Newly assessed hosts\", -sum(fixed) AS \"Closed\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Findings first detected (up) and fixed (down) per day, from the nightly rollup. Opened = new findings on hosts already being assessed; newly assessed hosts = everything found on a host's first day of assessment (coverage, not new vulns)."
@@ -1410,7 +1410,7 @@
               "format": "time_series",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT snapshot_date::timestamp AS time, risk AS metric, round(100.0 * sum(sla_breaches) / NULLIF(sum(total_vulns),0), 1) AS value FROM daily_sla_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date, risk ORDER BY time"
+              "rawSql": "SELECT snapshot_date::timestamp AS time, risk AS metric, round(100.0 * sum(sla_breaches) / NULLIF(sum(total_vulns),0), 1) AS value FROM daily_sla_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date, risk ORDER BY time"
             }
           ],
           "description": "Breach rate per day for each risk band, from the nightly snapshot."
@@ -1678,7 +1678,7 @@
               "format": "time_series",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS \"Open KEV\", sum(kev_ransomware_total) AS \"Ransomware-Flagged\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date ORDER BY time"
+              "rawSql": "SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS \"Open KEV\", sum(kev_ransomware_total) AS \"Ransomware-Flagged\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
             }
           ],
           "description": "Open KEV and ransomware-linked findings per day."
@@ -1941,7 +1941,7 @@
               "format": "time_series",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT snapshot_date::timestamp AS time, avg(avg_epss) AS \"Avg EPSS\", max(max_epss) AS \"Max EPSS\" FROM daily_epss_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date ORDER BY time"
+              "rawSql": "SELECT snapshot_date::timestamp AS time, avg(avg_epss) AS \"Avg EPSS\", max(max_epss) AS \"Max EPSS\" FROM daily_epss_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
             }
           ],
           "description": "Average and highest EPSS across open findings per day."
@@ -2374,7 +2374,7 @@
               "format": "time_series",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT snapshot_date::timestamp AS time, severity AS metric, avg(avg_remediation_days) AS value FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY snapshot_date, severity ORDER BY time"
+              "rawSql": "SELECT snapshot_date::timestamp AS time, severity AS metric, avg(avg_remediation_days) AS value FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date, severity ORDER BY time"
             }
           ],
           "description": "Average days from first detected to fixed, for findings fixed each day."
@@ -2437,7 +2437,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT severity AS \"Severity\", round(100.0 * sum(sla_compliant_count) / NULLIF(sum(fixed_count),0), 1) AS \"SLA Compliance %\" FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY severity ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END"
+              "rawSql": "SELECT severity AS \"Severity\", round(100.0 * sum(sla_compliant_count) / NULLIF(sum(fixed_count),0), 1) AS \"SLA Compliance %\" FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY severity ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END"
             }
           ],
           "description": "Share of findings fixed in the range that were fixed within their SLA."

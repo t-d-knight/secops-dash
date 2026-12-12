@@ -170,7 +170,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%phishing%' AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%phishing%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Check Point phishing events (including suspected) in the range."
@@ -222,7 +222,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%malware%' AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%malware%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Check Point malware events (including suspected) in the range."
@@ -274,7 +274,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%suspicious%' AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%suspicious%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Events Check Point marked suspicious rather than confirmed, in the range."
@@ -326,7 +326,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%dlp%' AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%dlp%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Outbound data-loss-prevention matches in the range."
@@ -378,7 +378,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%anomaly%' AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%anomaly%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Check Point anomaly events (unusual sending behaviour) in the range."
@@ -438,7 +438,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND severity IN ('critical','high') AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND severity IN ('critical','high') AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Email events Check Point rated high or critical, in the range."
@@ -498,7 +498,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND state IN ('new','detected','pending') AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND state IN ('new','detected','pending') AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "Threat events (not bulk/graymail) still in a detected/pending state -- not quarantined or otherwise actioned."
@@ -542,7 +542,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, event_type AS metric, sum(events) AS value FROM daily_email_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, event_type AS metric, sum(events) AS value FROM daily_email_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "description": "Every HEC event type, including bulk mail classification (graymail/spam) -- see the Top sending domains panels below for threats and bulk mail split apart."
@@ -577,7 +577,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sender_domain AS \"Sender domain\", count(*) AS \"Events\", count(DISTINCT site_label) AS \"Sites hit\" FROM email_events WHERE site_label IN ($site) AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1 AND sender_domain IS NOT NULL AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+          "rawSql": "SELECT sender_domain AS \"Sender domain\", count(*) AS \"Events\", count(DISTINCT site_label) AS \"Sites hit\" FROM email_events WHERE site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND sender_domain IS NOT NULL AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
         }
       ],
       "description": "Sender domains behind the most threat events, and how many sites they hit."
@@ -612,7 +612,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sender_domain AS \"Sender domain\", count(*) AS \"Events\", count(DISTINCT site_label) AS \"Sites hit\" FROM email_events WHERE site_label IN ($site) AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1 AND sender_domain IS NOT NULL AND event_type IN ('graymail', 'spam', 'shadow_it', 'alert') GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+          "rawSql": "SELECT sender_domain AS \"Sender domain\", count(*) AS \"Events\", count(DISTINCT site_label) AS \"Sites hit\" FROM email_events WHERE site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND sender_domain IS NOT NULL AND event_type IN ('graymail', 'spam', 'shadow_it', 'alert') GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
         }
       ],
       "description": "Bulk mail classification and SaaS-usage visibility (graymail/spam/shadow IT) -- real volume, not inherently malicious. Kept visible so it isn't just dropped from the data."
@@ -726,7 +726,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT created_at AS \"Time\", event_type AS \"Type\", severity AS \"Severity\", state AS \"State\", site_label AS \"Site\", sender AS \"Sender\", recipient_domain AS \"Recipient domain\", action_taken AS \"Action\", link AS \"Link\" FROM email_events WHERE site_label IN ($site) AND severity IN ('critical','high') AND created_at >= '${__from:date}'::date AND created_at < '${__to:date}'::date + 1 ORDER BY created_at DESC LIMIT 200"
+          "rawSql": "SELECT created_at AS \"Time\", event_type AS \"Type\", severity AS \"Severity\", state AS \"State\", site_label AS \"Site\", sender AS \"Sender\", recipient_domain AS \"Recipient domain\", action_taken AS \"Action\", link AS \"Link\" FROM email_events WHERE site_label IN ($site) AND severity IN ('critical','high') AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' ORDER BY created_at DESC LIMIT 200"
         }
       ],
       "description": "High and critical email events in the range, newest first."
@@ -806,7 +806,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sum(messages) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT sum(messages) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Messages covered by DMARC aggregate reports in the range."
@@ -867,7 +867,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Share of reported messages that passed DMARC."
@@ -928,7 +928,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT round(100.0 * sum(spf_aligned) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT round(100.0 * sum(spf_aligned) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Share of reported messages whose SPF result aligned with the From domain."
@@ -989,7 +989,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT round(100.0 * sum(dkim_aligned) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT round(100.0 * sum(dkim_aligned) / NULLIF(sum(messages),0), 1) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Share of reported messages with an aligned DKIM signature."
@@ -1041,7 +1041,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sum(messages - dmarc_pass) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT sum(messages - dmarc_pass) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Spoofing attempts AND your own misconfigured senders -- the source table below separates them."
@@ -1093,7 +1093,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sum(rejected + quarantined) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date"
+          "rawSql": "SELECT sum(rejected + quarantined) FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
       ],
       "description": "Messages receivers rejected or quarantined because of our DMARC policy."
@@ -1137,7 +1137,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH top AS (SELECT header_from FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY sum(messages - dmarc_pass) DESC LIMIT 5) SELECT report_date::timestamp AS time, CASE WHEN header_from IN (SELECT header_from FROM top) THEN header_from ELSE 'Other' END AS metric, sum(messages - dmarc_pass) AS value FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "WITH top AS (SELECT header_from FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY sum(messages - dmarc_pass) DESC LIMIT 5) SELECT report_date::timestamp AS time, CASE WHEN header_from IN (SELECT header_from FROM top) THEN header_from ELSE 'Other' END AS metric, sum(messages - dmarc_pass) AS value FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "description": "Messages that failed DMARC per day, for the five From domains with the most failures in the range; every other domain is summed as Other."
@@ -1293,7 +1293,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT header_from AS \"Domain\", site_label AS \"Site\", sum(messages) AS \"Messages\", round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages),0), 1) AS \"DMARC %\", round(100.0 * sum(spf_aligned) / NULLIF(sum(messages),0), 1) AS \"SPF %\", round(100.0 * sum(dkim_aligned) / NULLIF(sum(messages),0), 1) AS \"DKIM %\", sum(rejected) AS \"Rejected\", sum(quarantined) AS \"Quarantined\", count(DISTINCT source_ip) AS \"Sources\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1, 2 ORDER BY 3 DESC"
+          "rawSql": "SELECT header_from AS \"Domain\", site_label AS \"Site\", sum(messages) AS \"Messages\", round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages),0), 1) AS \"DMARC %\", round(100.0 * sum(spf_aligned) / NULLIF(sum(messages),0), 1) AS \"SPF %\", round(100.0 * sum(dkim_aligned) / NULLIF(sum(messages),0), 1) AS \"DKIM %\", sum(rejected) AS \"Rejected\", sum(quarantined) AS \"Quarantined\", count(DISTINCT source_ip) AS \"Sources\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 3 DESC"
         }
       ],
       "description": "Per From domain: volume, pass rates and what receivers did with failures."
@@ -1328,7 +1328,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT source_ip AS \"Source IP\", coalesce(source_name, source_base_domain) AS \"Sender\", source_country AS \"Country\", string_agg(DISTINCT header_from, ', ') AS \"Claimed domains\", sum(messages - dmarc_pass) AS \"Failed msgs\", sum(messages) AS \"Total msgs\", bool_or(spf_aligned > 0 OR dkim_aligned > 0) AS \"Partly aligned\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date AND messages > dmarc_pass GROUP BY 1, 2, 3 ORDER BY 5 DESC LIMIT 50"
+          "rawSql": "SELECT source_ip AS \"Source IP\", coalesce(source_name, source_base_domain) AS \"Sender\", source_country AS \"Country\", string_agg(DISTINCT header_from, ', ') AS \"Claimed domains\", sum(messages - dmarc_pass) AS \"Failed msgs\", sum(messages) AS \"Total msgs\", bool_or(spf_aligned > 0 OR dkim_aligned > 0) AS \"Partly aligned\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date AND messages > dmarc_pass GROUP BY 1, 2, 3 ORDER BY 5 DESC LIMIT 50"
         }
       ],
       "description": "'Partly aligned' sources are usually legitimate senders missing SPF/DKIM setup, not spoofers."
@@ -1688,7 +1688,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state = 'FIXED' AND site_label IN ($site) AND last_fixed >= '${__from:date}'::date AND last_fixed < '${__to:date}'::date + 1"
+          "rawSql": "SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state = 'FIXED' AND site_label IN ($site) AND last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
       "description": "External risks Hadrian closed in the range (fixed, or no longer found)."
@@ -1867,7 +1867,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_source_metrics WHERE source = 'hadrian' AND site_label IN ($site) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_source_metrics WHERE source = 'hadrian' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Open external risks per day by severity, from the nightly snapshot."

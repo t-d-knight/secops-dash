@@ -254,7 +254,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH days AS (SELECT generate_series('${__from:date}'::date, '${__to:date}'::date, interval '1 day')::timestamptz AS d), c AS (SELECT DISTINCT collector FROM collector_runs WHERE started_at >= '${__from:date}'::date AND started_at < '${__to:date}'::date + 1), last AS (SELECT DISTINCT ON (collector, date_trunc('day', started_at)) collector, date_trunc('day', started_at) AS d, status, error FROM collector_runs WHERE started_at >= '${__from:date}'::date AND started_at < '${__to:date}'::date + 1 ORDER BY collector, date_trunc('day', started_at), started_at DESC) SELECT days.d AS time, c.collector AS metric, CASE WHEN l.status IS NULL THEN 4 WHEN l.status = 'ok' THEN 0 WHEN l.status = 'partial' THEN 1 WHEN l.error LIKE 'EdgeBlocked%' THEN 2 WHEN l.status = 'running' THEN 5 ELSE 3 END AS value FROM days CROSS JOIN c LEFT JOIN last l ON l.collector = c.collector AND l.d = days.d ORDER BY 1, 2"
+          "rawSql": "WITH days AS (SELECT generate_series('${__from:date}'::date, '${__to:date}'::date, interval '1 day')::timestamptz AS d), c AS (SELECT DISTINCT collector FROM collector_runs WHERE started_at >= date_trunc('day', '${__from:date}'::timestamptz) AND started_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'), last AS (SELECT DISTINCT ON (collector, date_trunc('day', started_at)) collector, date_trunc('day', started_at) AS d, status, error FROM collector_runs WHERE started_at >= date_trunc('day', '${__from:date}'::timestamptz) AND started_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' ORDER BY collector, date_trunc('day', started_at), started_at DESC) SELECT days.d AS time, c.collector AS metric, CASE WHEN l.status IS NULL THEN 4 WHEN l.status = 'ok' THEN 0 WHEN l.status = 'partial' THEN 1 WHEN l.error LIKE 'EdgeBlocked%' THEN 2 WHEN l.status = 'running' THEN 5 ELSE 3 END AS value FROM days CROSS JOIN c LEFT JOIN last l ON l.collector = c.collector AND l.d = days.d ORDER BY 1, 2"
         }
       ],
       "description": "One row per collector, one cell per day: how that collector's last run of the day ended. Blocked = the vendor refused us (e.g. a CDN block), not a bug here. Didn't run = no run that day (the 10:00 catch-up counts)."
@@ -503,7 +503,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT to_char(date_trunc('week', snapshot_date), 'DD Mon') AS \"Week of\", sum(opened) AS \"Opened\", sum(fixed) AS \"Fixed\" FROM daily_vuln_flow_metrics WHERE severity IN ('critical', 'high') AND site_label IN ($site) AND snapshot_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY date_trunc('week', snapshot_date) ORDER BY date_trunc('week', snapshot_date)"
+          "rawSql": "SELECT to_char(date_trunc('week', snapshot_date), 'DD Mon') AS \"Week of\", sum(opened) AS \"Opened\", sum(fixed) AS \"Fixed\" FROM daily_vuln_flow_metrics WHERE severity IN ('critical', 'high') AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY date_trunc('week', snapshot_date) ORDER BY date_trunc('week', snapshot_date)"
         }
       ],
       "description": "Endpoint and external findings first seen vs fixed, per week (weeks start Monday). Fixed above opened = the backlog shrank."
@@ -571,7 +571,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, site_label AS metric, sum(crit + high) AS value FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, site_label AS metric, sum(crit + high) AS value FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "description": "Open critical and high findings per site from the nightly snapshot. The markers are explained above the chart."

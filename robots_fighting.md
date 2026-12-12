@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-13, Claude for TK: charts lost everything after local midnight until 11:00
+- **Status:** pushed to `main`; dashboards need re-pushing (`grafana/push_dashboards.py`).
+- **Changed:** `IN_RANGE_TS` / `IN_RANGE_D` in `grafana/build_dashboards.py` (every dashboard's time
+  filter). Grafana's `${__to:date}` is a UTC ISO string; `::date` took the UTC date, so on a database
+  in a zone ahead of UTC the range ended at local midnight until the UTC date rolled over (11:00 AEDT).
+  Now cast to timestamptz first, so whole days are local days. Found by the owner: the CVE watch
+  progress chart "stopped" at midnight while runs carried on.
+- **Verified:** in Postgres with timezone Australia/Melbourne at 07:30 local: old cutoff 13 Dec 00:00
+  (today excluded), new cutoff 14 Dec 00:00. e2e: 252 pass, 3 fail, and the same 3 fail without the
+  change (stale sensor x2, action outcome case 5): pre-existing, morning-only, likely the same
+  UTC-vs-local date class of bug in that code. Not looked into.
+- **Not verified:** the live dashboards after re-push.
+
 ### 2026-12-12, Claude for TK: server roles collector; CVE watches scoped by role
 - **Status:** pushed to `main`; not deployed (collector off until `collectors.server_roles.enabled`).
 - **Changed:** new collector `server_roles` -> tables `server_roles` (one row per server and role, with

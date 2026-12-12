@@ -32,8 +32,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 SEV_COLORS = {"Critical": "red", "High": "orange", "Medium": "dark-yellow", "Low": "yellow",
               "critical": "red", "high": "orange", "medium": "dark-yellow", "low": "yellow", "info": "blue"}
-IN_RANGE_TS = "{col} >= '${{__from:date}}'::date AND {col} < '${{__to:date}}'::date + 1"
-IN_RANGE_D = "{col} BETWEEN '${{__from:date}}'::date AND '${{__to:date}}'::date"
+# Whole days of the picked range, in the database's time zone. Grafana's ${__from:date} / ${__to:date} are UTC
+# ISO strings ("...T13:00:00.000Z"): a plain ::date takes the UTC date, so on a database in a zone ahead of UTC
+# everything after local midnight dropped off every chart until the UTC date caught up (11:00 in summer,
+# found 2026-12-13 on the CVE watch progress chart). Casting to timestamptz first converts to local time.
+IN_RANGE_TS = ("{col} >= date_trunc('day', '${{__from:date}}'::timestamptz) "
+               "AND {col} < date_trunc('day', '${{__to:date}}'::timestamptz) + interval '1 day'")
+IN_RANGE_D = ("{col} BETWEEN ('${{__from:date}}'::timestamptz)::date "
+              "AND ('${{__to:date}}'::timestamptz)::date")
 
 
 def rng_ts(col):

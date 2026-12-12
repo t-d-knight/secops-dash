@@ -2514,7 +2514,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT header_from AS \"From domain\", sum(messages) AS \"Messages\", round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages), 0), 1) AS \"Pass %\", sum(quarantined) AS \"Quarantined\", sum(rejected) AS \"Rejected\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1 ORDER BY \"Pass %\" NULLS LAST, 2 DESC"
+              "rawSql": "SELECT header_from AS \"From domain\", sum(messages) AS \"Messages\", round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages), 0), 1) AS \"Pass %\", sum(quarantined) AS \"Quarantined\", sum(rejected) AS \"Rejected\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY \"Pass %\" NULLS LAST, 2 DESC"
             }
           ],
           "description": "Per From domain in the range: volume, pass rate and failures."
@@ -2549,7 +2549,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT header_from AS \"From domain\", COALESCE(source_name, source_base_domain, source_ip) AS \"Source\", source_country AS \"Country\", sum(messages - dmarc_pass) AS \"Failing messages\", bool_or(spf_aligned > 0) AS \"Any SPF aligned\", bool_or(dkim_aligned > 0) AS \"Any DKIM aligned\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN '${__from:date}'::date AND '${__to:date}'::date GROUP BY 1, 2, 3 HAVING sum(messages - dmarc_pass) > 0 ORDER BY 4 DESC LIMIT 50"
+              "rawSql": "SELECT header_from AS \"From domain\", COALESCE(source_name, source_base_domain, source_ip) AS \"Source\", source_country AS \"Country\", sum(messages - dmarc_pass) AS \"Failing messages\", bool_or(spf_aligned > 0) AS \"Any SPF aligned\", bool_or(dkim_aligned > 0) AS \"Any DKIM aligned\" FROM dmarc_daily WHERE site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2, 3 HAVING sum(messages - dmarc_pass) > 0 ORDER BY 4 DESC LIMIT 50"
             }
           ],
           "description": "Legitimate senders failing here need SPF/DKIM set up; unknown ones are spoofing."
