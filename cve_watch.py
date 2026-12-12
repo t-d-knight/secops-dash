@@ -881,6 +881,59 @@ def run(cfg) -> int:
     return 0 if status != "error" else 1
 
 
+GAP_SERVERS = """SELECT DISTINCT ON (lower(split_part(hostname, '.', 1)))
+                        source_asset_id AS aid, lower(split_part(hostname, '.', 1)) AS host_key
+                 FROM assets WHERE source = 'falcon' AND NOT retired AND hostname IS NOT NULL
+                   AND product_type IN ('server', 'domain_controller') AND last_seen > now() - interval '7 days'
+                 ORDER BY lower(split_part(hostname, '.', 1)), last_seen DESC NULLS LAST"""
+
+
+def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str]) -> None:
+    """Counts only: servers Falcon suggests run the service that LogicMonitor's category leaves out, and why
+    (not in LogicMonitor at all, or in it without the category). Evidence: this watch's 'Falcon only' rows
+    (Spotlight flags the CVE), Falcon's computed asset roles, Spotlight product families on the server."""
+    role_re = w.get("falcon_roles_regex") or r"(?i)(\bweb\b|iis)"
+    prod_re = w.get("spotlight_product_regex") or r"(?i)(\biis\b|internet information)"
+    cur.execute("SELECT DISTINCT host_key FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL")
+    in_lm = {r[0] for r in cur.fetchall()}
+    cur.execute(f"SELECT count(*) FROM ({GAP_SERVERS}) s")
+    n_srv = cur.fetchone()[0]
+    cur.execute(f"SELECT host_key FROM ({GAP_SERVERS}) s")
+    falcon_keys = {r[0] for r in cur.fetchall()}
+    print(f"[{wname}] scope gap: active Falcon servers {n_srv}; LogicMonitor scope {len(in_scope)}, of which "
+          f"with an active Falcon server {len(in_scope & falcon_keys)}")
+
+    def split(keys: Set[str]) -> str:
+        keys = keys - in_scope
+        return (f"{len(keys)} outside the scope: {len(keys - in_lm)} not in LogicMonitor, "
+                f"{len(keys & in_lm)} in LogicMonitor without the category")
+    cur.execute("SELECT host_key FROM cve_watch_hosts WHERE watch = %s AND source = 'Falcon only' AND NOT retired",
+                (wname,))
+    print(f"[{wname}]   Spotlight flags the CVE ('Falcon only' rows): " + split({r[0] for r in cur.fetchall()}))
+    cur.execute(f"""SELECT r, s.host_key FROM ({GAP_SERVERS}) s JOIN host_insights h ON h.aid = s.aid,
+                           unnest(h.asset_roles) r""")
+    roles = collections.defaultdict(set)
+    for r, hk in cur.fetchall():
+        roles[r].add(hk)
+    hit = {r: ks for r, ks in roles.items() if re.search(role_re, r or "")}
+    print(f"[{wname}]   Falcon asset roles matching {role_re} ("
+          + (", ".join(f"{r}={len(ks)}" for r, ks in sorted(hit.items())) or "none") + "): "
+          + split(set().union(*hit.values()) if hit else set()))
+    cur.execute(f"""SELECT v.product_family, s.host_key FROM vuln_findings v
+                    JOIN ({GAP_SERVERS}) s ON s.aid = v.source_asset_id
+                    WHERE v.source = 'falcon' AND v.product_family IS NOT NULL
+                    GROUP BY 1, 2""")
+    prods = collections.defaultdict(set)
+    for f, hk in cur.fetchall():
+        if re.search(prod_re, f or ""):
+            prods[f].add(hk)
+    print(f"[{wname}]   Spotlight product families matching {prod_re} ("
+          + (", ".join(f"{f}={len(ks)}" for f, ks in sorted(prods.items())) or "none") + "): "
+          + split(set().union(*prods.values()) if prods else set()))
+    every = set().union(*hit.values(), *prods.values()) if (hit or prods) else set()
+    print(f"[{wname}]   any Falcon evidence: {split(every)}; scope + these = {len(in_scope | every)}")
+
+
 def probe(cfg) -> int:
     """Read-only: what would a run see? Counts only (safe to paste back)."""
     wc = _cfg(cfg)
@@ -900,6 +953,7 @@ def probe(cfg) -> int:
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
         lm = load_lm(cur, cat_re)
         print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
+        scope_gap(cur, wname, w, set(lm))
         cur.execute("""SELECT a.source_asset_id FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
                        AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(lm),))
         sample = [r[0] for r in cur.fetchall()]

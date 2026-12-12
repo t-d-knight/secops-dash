@@ -903,6 +903,19 @@ def main() -> int:
     check(not q(cur, "SELECT 1 FROM cve_watch_hosts"), "--probe stored nothing")
     r, p = watch()
     h = hosts()
+    cur.execute("""INSERT INTO host_insights (aid, asset_roles) VALUES ('aid4', ARRAY['Web server'])
+                   ON CONFLICT (aid) DO UPDATE SET asset_roles = EXCLUDED.asset_roles""")
+    conn.commit()
+    rp, _ = watch("--probe")
+    gap = [ln for ln in rp.stdout.splitlines() if ln.startswith("[nemesiis]") and ("scope gap" in ln or "  " in ln)]
+    check(rp.returncode == 0 and any("Spotlight flags the CVE ('Falcon only' rows): " in ln and "outside the scope" in ln
+                                     for ln in gap)
+          and any("Falcon asset roles matching" in ln and "Web server=1" in ln and "1 outside the scope: 1 not in "
+                  "LogicMonitor" in ln for ln in gap)
+          and any("any Falcon evidence:" in ln for ln in gap) and "mystery" not in rp.stdout.lower(),
+          f"--probe scope gap: Falcon evidence outside the LogicMonitor scope, counts only: {gap}")
+    cur.execute("DELETE FROM host_insights WHERE aid = 'aid4'")
+    conn.commit()
     want = {
         "lkh-srv01": ("Patched", "Possibly public", "LogicMonitor", False),
         "rvh-app02": ("No sensor", "Internal", "LogicMonitor", False),
