@@ -65,6 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: role probe reads Falcon too (Falcon first for roles)
+- **Status:** pushed, not deployed.
+- **Why:** TK: Falcon runs on every server; LogicMonitor only reports what it's configured for. Roles (and CVE
+  watch scope) should come from Falcon first, with LogicMonitor filling gaps. The CVE watch probe showed
+  Falcon's computed "Web server" role is too loose for IIS, so better Falcon evidence is needed.
+- **Changed:** `tools/role_probe.py` Falcon section (`--no-falcon` to skip): Discover installed applications on
+  servers matching role hints, and one NG-SIEM search for role processes (w3wp, sqlservr, dns, certsrv, vmms,
+  Exchange, ...) started on servers in 7 days, each split by in / not in LogicMonitor. Counts only. Reuses the
+  falcon_usb client / repository and its search helper. Mocks for both.
+- **Verified:** e2e ALL PASSED.
+- **Not verified / open:** Discover applications filter (`host.product_type_desc`), facet and host field
+  (`host.aid`) and the NG-SIEM query are from the docs (the probe prints the field names it gets back). Process
+  starts only show for 7 days, so long-running services appear only after a restart in that window.
+
 ### 2026-12-12, Claude for TK: CVE watch: build / KB rule per server, not per CVE
 - **Status:** pushed, not deployed.
 - **Why:** TK's patch-status chart for a watch with a `fixed_by` rule jumped from ~60% patched to ~100% "No

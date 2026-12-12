@@ -151,6 +151,16 @@ FMG_POLICIES = {
     "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
                           _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
 }
+# tools/role_probe.py: Discover installed applications (host facet) and NG-SIEM role-process rows
+DISCOVER_APPS = [
+    {"id": "app1", "vendor": "Microsoft Corporation", "name": "Microsoft SQL Server 2019", "host": {"aid": "aid2"}},
+    {"id": "app2", "vendor": "Microsoft Corporation", "name": "IIS URL Rewrite Module 2", "host": {"aid": "aid2"}},
+    {"id": "app3", "vendor": "Microsoft Corporation", "name": "Microsoft Visual C++ 2015", "host": {"aid": "aid2"}},
+    {"id": "app4", "vendor": "Microsoft Corporation", "name": "Microsoft SQL Server 2019", "host": {"aid": "aid1"}},
+]
+PROC_EVENTS = [{"aid": "aid2", "FileName": "w3wp.exe", "_count": "12"},
+               {"aid": "aid2", "FileName": "sqlservr.exe", "_count": "1"},
+               {"aid": "aid1", "FileName": "w3wp.exe", "_count": "3"}]   # aid1 is a workstation: not counted
 # Falcon host groups (GET combined, POST creates, PATCH updates): one ordinary group, one with a name the
 # group sync would use but didn't create, one it manages with a stale rule, one it manages that's no longer needed
 HOST_GROUPS = [
@@ -594,9 +604,14 @@ class H(BaseHTTPRequestHandler):
                                        "errors": [{"code": 404, "message":
                                                    "Search context expired, 'after' key no longer valid"}]}, 404)
             return self._send({"resources": data[lim:], "meta": {"pagination": dict(pag, after="")}})
+        if p == "/falcon/discover/combined/applications/v1":
+            assert "product_type_desc" in q["filter"][0], q
+            return self._send({"resources": DISCOVER_APPS, "meta": {"pagination": {"after": ""}}})
         if p == "/falcon/alerts/queries/alerts/v2":
             return self._send({"resources": ["al1", "al2", "al3"], "meta": {"pagination": {"total": 3}}})
         if p.startswith("/falcon/humio/api/v1/repositories/search-all/queryjobs/"):
+            if USB_JOBS[p.rsplit("/", 1)[1]] == "proc":
+                return self._send({"done": True, "cancelled": False, "metaData": {}, "events": PROC_EVENTS})
             lo, hi = USB_JOBS[p.rsplit("/", 1)[1]]
             return self._send({"done": True, "cancelled": False, "metaData": {},
                                "events": [e for e in USB_EVENTS if lo <= int(e["@timestamp"]) < hi]})
@@ -760,8 +775,12 @@ class H(BaseHTTPRequestHandler):
                  "device": {"device_id": "aid1", "hostname": "RVH-WS01"}},
             ]})
         if p == "/falcon/humio/api/v1/repositories/search-all/queryjobs":
-            assert "IsOnRemovableDisk=1" in body["queryString"] and "//" not in body["queryString"], body
             jid = f"job{len(USB_JOBS) + 1}"
+            if "ProcessRollup2" in body["queryString"]:   # tools/role_probe.py: role processes
+                assert "groupBy([aid, FileName]" in body["queryString"] and '"w3wp.exe"' in body["queryString"], body
+                USB_JOBS[jid] = "proc"
+                return self._send({"id": jid})
+            assert "IsOnRemovableDisk=1" in body["queryString"] and "//" not in body["queryString"], body
             USB_JOBS[jid] = (body["start"], body["end"])
             return self._send({"id": jid})
         if p == "/falcon/identity-protection/combined/graphql/v1":

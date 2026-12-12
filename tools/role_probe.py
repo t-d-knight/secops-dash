@@ -14,15 +14,25 @@ Sources:
              (Falcon's computed roles); Spotlight product families per server.
   LM API     (skip with --no-api) GETs only: device groups with their size and
              appliesTo rule, and the property NAMES present on devices.
+  Falcon     (skip with --no-falcon) installed applications on servers (Discover,
+             names matching role hints), and role processes seen running on
+             servers in the last 7 days (one NG-SIEM search, the falcon_usb
+             collector's client and repository). Falcon is on every server, so
+             it's the primary role source; LogicMonitor fills its gaps.
 
 The output names your LogicMonitor groups and categories: fine to paste into a
 chat, but it is organisation detail, so it never goes into the repo.
 
   venv/bin/python3 tools/role_probe.py --config config.yaml
-  venv/bin/python3 tools/role_probe.py --config config.yaml --no-api
+  venv/bin/python3 tools/role_probe.py --config config.yaml --no-api --no-falcon
+
+UNVERIFIED against the live API (2026-12-12): the Discover applications filter
+and fields (the probe prints the field names it got), and the NG-SIEM process
+query. Each section reports a failure and carries on.
 """
 import argparse
 import collections
+import datetime as dt
 import os
 import re
 import sys
@@ -31,6 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
 from collectors import logicmonitor as lmc  # noqa: E402
+from collectors.falcon_client import FalconClient  # noqa: E402
+from collectors.falcon_usb import _search_day  # noqa: E402
 from db import pg_connect  # noqa: E402
 from http_client import raise_for_status  # noqa: E402
 
@@ -214,10 +226,94 @@ def api_section(cfg, top_names: int):
         print(f"device properties FAILED: {type(e).__name__}: {str(e)[:300]}")
 
 
+# Process -> role it suggests (Windows roles; add others in config role_probe.processes, e.g. a backup or VDI
+# product's service). Seen in 7 days of process starts: a long-running service only shows if it started in the
+# window (a reboot, a restart) -- the real collector will accumulate sightings across nights.
+ROLE_PROCESSES = {
+    "w3wp.exe": "IIS (app pool worker)", "inetinfo.exe": "IIS (FTP / legacy)", "sqlservr.exe": "SQL Server",
+    "msmdsrv.exe": "SQL Analysis Services", "reportingservicesservice.exe": "SQL Reporting Services",
+    "dns.exe": "DNS server", "certsrv.exe": "Certificate Authority", "vmms.exe": "Hyper-V host",
+    "vmwp.exe": "Hyper-V host (VM worker)", "msexchangetransport.exe": "Exchange",
+    "microsoft.exchange.servicehost.exe": "Exchange", "dfsrs.exe": "DFS Replication",
+    "tssdis.exe": "RD Connection Broker", "rdpclip.exe": "Remote Desktop sessions",
+    "wsusservice.exe": "WSUS", "smsexec.exe": "Configuration Manager site server",
+    "ccmexec.exe": "(Configuration Manager client: on most machines)", "spoolsv.exe": "(Print spooler: on most machines)",
+    "microsoft.identityserver.servicehost.exe": "AD FS", "dhcpserver.exe": "DHCP server",
+}
+APP_HINT = re.compile(r"(?i)(sql server|exchange|internet information|\biis\b|web deploy|url rewrite|hyper-v|"
+                      r"certificate|dhcp|\bdns\b|wsus|update services|configuration manager|remote desktop|"
+                      r"print|file server|backup|identity|federation|sharepoint|biztalk|reporting services|"
+                      r"analysis services|integration services|\.net core|asp\.net)")
+
+
+def _servers(cur):
+    cur.execute(f"SELECT aid, host_key FROM ({SERVERS_SQL}) s")
+    return dict(cur.fetchall())
+
+
+def falcon_section(cfg, cur, top: int):
+    servers = _servers(cur)
+    cur.execute(LM_SQL)
+    in_lm = {r[0] for r in cur.fetchall()}
+    ucfg = ((cfg.get("collectors") or {}).get("falcon_usb") or {})
+    fc = FalconClient(cfg, ucfg)
+
+    def split(keys):
+        return f"{len(keys)} servers ({len(keys - in_lm)} not in LogicMonitor)"
+
+    print(f"\n== Falcon: installed applications on servers (Discover; names matching role hints, top {top})")
+    try:
+        per = collections.defaultdict(set)
+        fields, n = set(), 0
+        for a in fc.iter_after("/discover/combined/applications/v1",
+                               {"filter": "host.product_type_desc:['Server','Domain Controller']",
+                                "facet": ["host_info"], "limit": 1000}):
+            n += 1
+            fields.update(a.keys())
+            host = a.get("host") or {}
+            aid = host.get("aid") or a.get("aid")
+            hk = servers.get(aid)
+            name = " ".join(x for x in (a.get("vendor"), a.get("name")) if x)
+            if hk and name and APP_HINT.search(name):
+                per[name].add(hk)
+            if n >= 500000:
+                print("  stopped at 500000 records")
+                break
+        print(f"records read: {n}; fields: {', '.join(sorted(fields))}")
+        for name, ks in sorted(per.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:top]:
+            print(f"  {name}: {split(ks)}")
+    except Exception as e:
+        print(f"installed applications FAILED: {type(e).__name__}: {str(e)[:300]}")
+
+    procs = dict(ROLE_PROCESSES)
+    procs.update({str(k).lower(): v for k, v in ((cfg.get("role_probe") or {}).get("processes") or {}).items()})
+    print("\n== Falcon: role processes started on servers in the last 7 days (NG-SIEM)")
+    try:
+        names = ", ".join(f'"{p}"' for p in sorted(procs))
+        query = ("#repo=base_sensor #event_simpleName=ProcessRollup2 event_platform=Win\n"
+                 f"| in(field=FileName, values=[{names}], ignoreCase=true)\n"
+                 "| FileName := lower(FileName)\n"
+                 "| groupBy([aid, FileName], function=count(), limit=max)")
+        now = dt.datetime.now(dt.timezone.utc)
+        events = _search_day(fc, ucfg.get("repository", "search-all"), query, now - dt.timedelta(days=7), now,
+                             int(ucfg.get("search_timeout_s", 600)))
+        seen = collections.defaultdict(set)
+        for e in events:
+            hk = servers.get(e.get("aid"))
+            if hk:
+                seen[str(e.get("FileName") or "").lower()].add(hk)
+        print(f"result rows: {len(events)}")
+        for p in sorted(procs, key=lambda p: (-len(seen.get(p, ())), p)):
+            print(f"  {p} -> {procs[p]}: {split(seen.get(p, set()))}")
+    except Exception as e:
+        print(f"process search FAILED: {type(e).__name__}: {str(e)[:300]}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     ap.add_argument("--config", default="config.yaml")
-    ap.add_argument("--no-api", action="store_true", help="database only; no LogicMonitor API calls")
+    ap.add_argument("--no-api", action="store_true", help="no LogicMonitor API calls")
+    ap.add_argument("--no-falcon", action="store_true", help="no Falcon API calls (Discover, NG-SIEM)")
     ap.add_argument("--top", type=int, default=60, help="rows per list where a list is capped")
     args = ap.parse_args()
     cfg = config_mod.load_config(args.config)
@@ -228,6 +324,8 @@ def main() -> int:
         pass
     cur = conn.cursor()
     db_section(cur, cfg, args.top)
+    if not args.no_falcon:
+        falcon_section(cfg, cur, args.top)
     conn.rollback()
     conn.close()
     if not args.no_api:

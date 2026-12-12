@@ -436,6 +436,12 @@ def main() -> int:
     r = subprocess.run([sys.executable, "tools/role_probe.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
     out = r.stdout
+    check("  Microsoft Corporation Microsoft SQL Server 2019: 1 servers (0 not in LogicMonitor)" in out
+          and "  Microsoft Corporation IIS URL Rewrite Module 2: 1 servers" in out and "Visual C++" not in out
+          and "  w3wp.exe -> IIS (app pool worker): 1 servers (0 not in LogicMonitor)" in out
+          and "  sqlservr.exe -> SQL Server: 1 servers" in out and "aid2" not in out,
+          f"role probe, Falcon: installed apps matching role hints and role processes, servers only, counts only "
+          f"({out[out.find('== Falcon'):][:900]}{r.stderr[-400:]})")
     check(r.returncode == 0 and "  MSSQL: 1 / 1" in out and "  Cisco: 1 / 0" in out
           and "  Server Endpoints: 1 / 1" in out and "Database server + MSSQL: 1" in out
           and "Servers/SQL: 1 (1) [hasCategory(\"MSSQL\")]" in out and "Servers/Empty" not in out
