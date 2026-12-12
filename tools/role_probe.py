@@ -44,17 +44,20 @@ from collectors import logicmonitor as lmc  # noqa: E402
 from collectors.falcon_client import FalconClient  # noqa: E402
 from collectors.falcon_usb import _search_day  # noqa: E402
 from db import pg_connect  # noqa: E402
+from server_roles import excluded_count, gap_exclusion_sql  # noqa: E402
 from http_client import raise_for_status  # noqa: E402
 
 # active managed Falcon servers, one per short hostname (the join every LM tool uses)
-SERVERS_SQL = """
+SERVERS_TEMPLATE = """
     SELECT DISTINCT ON (lower(split_part(hostname, '.', 1)))
            source_asset_id AS aid, lower(split_part(hostname, '.', 1)) AS host_key, product_type
     FROM assets
     WHERE source = 'falcon' AND NOT retired AND hostname IS NOT NULL
       AND product_type IN ('server', 'domain_controller') AND last_seen > now() - interval '7 days'
+      AND ({excl})
     ORDER BY lower(split_part(hostname, '.', 1)), last_seen DESC NULLS LAST
 """
+SERVERS_SQL = SERVERS_TEMPLATE.format(excl="TRUE")   # main() applies server_roles.gap_exclude_* before use
 LM_SQL = "SELECT DISTINCT host_key FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL"
 
 
@@ -78,6 +81,9 @@ def db_section(cur, cfg, top: int):
 
     print("== Population")
     print(f"lm_devices: {n_lm} current devices, last collected {when}")
+    n_ex = excluded_count(cur, cfg)
+    if n_ex:
+        print(f"left out of every count below (server_roles.gap_exclude_falcon_groups / _tags): {n_ex} servers")
     line("active Falcon servers (sensor seen in 7 days)", by_type)
     print(f"  of which in LogicMonitor: {in_lm}, not in LogicMonitor: {not_lm}")
     print(f"LogicMonitor host names: {lm_keys}, with no active Falcon server of that name: {lm_no_falcon} "
@@ -323,6 +329,8 @@ def main() -> int:
     except Exception:
         pass
     cur = conn.cursor()
+    global SERVERS_SQL
+    SERVERS_SQL = SERVERS_TEMPLATE.format(excl=gap_exclusion_sql(cur, cfg))
     db_section(cur, cfg, args.top)
     if not args.no_falcon:
         falcon_section(cfg, cur, args.top)

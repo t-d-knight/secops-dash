@@ -418,6 +418,13 @@ notify:
   identity_console_url: null   # optional link in the nightly identity digest, e.g. the child CID's
                                # Identity Protection detections page
 
+# Server role analysis (tools/role_probe.py, cve_watch.py --probe scope gap). Servers whose Falcon
+# host groups or tags match any regex here are left out of gap counts -- e.g. a large pool of
+# session hosts that are known and managed as a group. Their count is still printed.
+server_roles:
+  gap_exclude_falcon_groups: []    # regexes on assets.groups, e.g. ["(?i)vdi"]
+  gap_exclude_falcon_tags: []      # regexes on assets.tags, e.g. ["(?i)/HSD$"]
+
 # cve_watch.py (cron, every 30 min): for an urgent CVE, which servers running the
 # affected service are still vulnerable, and how exposed each is (Public / Possibly
 # public / Internal). Pushover alert when a server is newly Public + Vulnerable.

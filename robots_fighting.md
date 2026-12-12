@@ -65,6 +65,17 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: gap analyses can leave out a known server pool
+- **Status:** pushed to `main`; not deployed.
+- **Changed:** new `server_roles.py` with `gap_exclusion_sql` / `excluded_count`. Config
+  `server_roles.gap_exclude_falcon_groups` / `gap_exclude_falcon_tags` (regexes over assets.groups /
+  assets.tags). `tools/role_probe.py` and the `cve_watch.py --probe` scope gap leave matching servers
+  out of every count and print how many were left out. Owner's call: a large session-host pool is
+  managed as its own group and would swamp the gap counts. Empty by default (nothing excluded).
+- **Verified:** e2e (245 checks, all pass): a tag exclusion drops the server from the role probe
+  (category and role counts) and from the scope gap, and the "left out" count prints. Identifier check clean.
+- **Not verified / open:** the owner's real group / tag regex lives in their local config only; live run pending.
+
 ### 2026-12-12, Claude for TK: role probe reads Falcon too (Falcon first for roles)
 - **Status:** pushed, not deployed.
 - **Why:** TK: Falcon runs on every server; LogicMonitor only reports what it's configured for. Roles (and CVE

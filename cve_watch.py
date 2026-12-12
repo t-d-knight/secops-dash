@@ -110,6 +110,7 @@ import notify
 from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
 from collectors.published.base import SCOPE_LABEL, SCOPES, expand
+from server_roles import excluded_count, gap_exclusion_sql
 from db import pg_connect
 
 NAME = "cve_watch"
@@ -881,17 +882,22 @@ def run(cfg) -> int:
     return 0 if status != "error" else 1
 
 
-GAP_SERVERS = """SELECT DISTINCT ON (lower(split_part(hostname, '.', 1)))
+GAP_TEMPLATE = """SELECT DISTINCT ON (lower(split_part(hostname, '.', 1)))
                         source_asset_id AS aid, lower(split_part(hostname, '.', 1)) AS host_key
                  FROM assets WHERE source = 'falcon' AND NOT retired AND hostname IS NOT NULL
                    AND product_type IN ('server', 'domain_controller') AND last_seen > now() - interval '7 days'
+                   AND ({excl})
                  ORDER BY lower(split_part(hostname, '.', 1)), last_seen DESC NULLS LAST"""
 
 
-def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str]) -> None:
+def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str], cfg: Optional[Dict[str, Any]] = None) -> None:
     """Counts only: servers Falcon suggests run the service that LogicMonitor's category leaves out, and why
     (not in LogicMonitor at all, or in it without the category). Evidence: this watch's 'Falcon only' rows
     (Spotlight flags the CVE), Falcon's computed asset roles, Spotlight product families on the server."""
+    GAP_SERVERS = GAP_TEMPLATE.format(excl=gap_exclusion_sql(cur, cfg or {}))   # noqa: N806
+    n_ex = excluded_count(cur, cfg or {})
+    if n_ex:
+        print(f"[{wname}] scope gap leaves out {n_ex} servers (server_roles.gap_exclude_falcon_groups / _tags)")
     role_re = w.get("falcon_roles_regex") or r"(?i)(\bweb\b|iis)"
     prod_re = w.get("spotlight_product_regex") or r"(?i)(\biis\b|internet information)"
     cur.execute("SELECT DISTINCT host_key FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL")
@@ -909,7 +915,8 @@ def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str]) -> None:
                 f"{len(keys & in_lm)} in LogicMonitor without the category")
     cur.execute("SELECT host_key FROM cve_watch_hosts WHERE watch = %s AND source = 'Falcon only' AND NOT retired",
                 (wname,))
-    print(f"[{wname}]   Spotlight flags the CVE ('Falcon only' rows): " + split({r[0] for r in cur.fetchall()}))
+    print(f"[{wname}]   Spotlight flags the CVE ('Falcon only' rows): "
+          + split({r[0] for r in cur.fetchall()} & falcon_keys))
     cur.execute(f"""SELECT r, s.host_key FROM ({GAP_SERVERS}) s JOIN host_insights h ON h.aid = s.aid,
                            unnest(h.asset_roles) r""")
     roles = collections.defaultdict(set)
@@ -954,7 +961,7 @@ def probe(cfg) -> int:
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
         lm = load_lm(cur, cat_re)
         print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
-        scope_gap(cur, wname, w, set(lm))
+        scope_gap(cur, wname, w, set(lm), cfg)
         cur.execute("""SELECT a.source_asset_id FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
                        AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(lm),))
         sample = [r[0] for r in cur.fetchall()]

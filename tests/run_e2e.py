@@ -451,6 +451,18 @@ def main() -> int:
           and "sccm.updateGroup=3" in out and "\n  : " not in out and "wmi.pass" not in out and "snmp.community" not in out
           and "lkh-srv01" not in out.lower() and "10.9.0.4" not in out and "FAILED" not in out,
           f"role probe: names and counts only, no hostnames, IPs or credential names ({out}{r.stderr[-400:]})")
+    base_cfg = open(cfgp).read()
+    open(cfgp, "w").write(base_cfg + '\nserver_roles:\n  gap_exclude_falcon_tags: ["(?i)/lkh$"]\n')
+    try:
+        r = subprocess.run([sys.executable, "tools/role_probe.py", "--config", cfgp, "--no-falcon"], cwd=ROOT,
+                           capture_output=True, text=True)
+    finally:
+        open(cfgp, "w").write(base_cfg)
+    out = r.stdout
+    check(r.returncode == 0 and "server_roles.gap_exclude_falcon_groups / _tags): 1 servers" in out
+          and "  MSSQL: 1 / 0" in out and "Database server + MSSQL" not in out and "lkh-srv01" not in out.lower(),
+          f"role probe: servers matching server_roles.gap_exclude_falcon_tags left out, count printed "
+          f"({out[:1500]}{r.stderr[-400:]})")
     if added_insight:
         cur.execute("DELETE FROM host_insights WHERE aid = 'aid2'")
         conn.commit()
@@ -923,6 +935,16 @@ def main() -> int:
                   "LogicMonitor" in ln for ln in gap)
           and any("any Falcon evidence:" in ln for ln in gap) and "mystery" not in rp.stdout.lower(),
           f"--probe scope gap: Falcon evidence outside the LogicMonitor scope, counts only: {gap}")
+    base_cfg = open(cfgp).read()
+    open(cfgp, "w").write(base_cfg + '\nserver_roles:\n  gap_exclude_falcon_tags: ["(?i)/patch-t9$"]\n')
+    try:
+        rp, _ = watch("--probe")
+    finally:
+        open(cfgp, "w").write(base_cfg)
+    gap = [ln for ln in rp.stdout.splitlines() if ln.startswith("[nemesiis]") and ("scope gap" in ln or "  " in ln)]
+    check(rp.returncode == 0 and any("scope gap leaves out 1 servers" in ln for ln in gap)
+          and not any("Web server=1" in ln for ln in gap) and "mystery" not in rp.stdout.lower(),
+          f"--probe scope gap: servers matching server_roles.gap_exclude_falcon_tags left out, count printed: {gap}")
     cur.execute("DELETE FROM host_insights WHERE aid = 'aid4'")
     conn.commit()
     want = {
