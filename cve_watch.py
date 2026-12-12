@@ -862,6 +862,11 @@ def run(cfg) -> int:
         for wname, w in watches.items():
             alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started, stats,
                                     published))
+        # a watch taken out of the config (or disabled) leaves the dropdown instead of showing frozen numbers;
+        # its history in cve_watch_counts stays, and re-adding it brings its rows back
+        cur.execute("UPDATE cve_watch_hosts SET retired = TRUE, alerted_at = NULL "
+                    "WHERE NOT retired AND NOT (watch = ANY(%s))", (list(watches),))
+        stats["retired_watch_rows"] = cur.rowcount
         conn.commit()     # store first: a Pushover outage mustn't lose the run, nor re-alert next time
         for title, rows in alerts:
             if rows and not send_alert(cfg, title, rows, int(wc["alert_max_hosts"])):

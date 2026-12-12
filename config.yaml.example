@@ -467,6 +467,8 @@ cve_watch:
       title: "NemesIIS"
       # CVE-2026-142748: IIS / ASP.NET RCE (.NET Framework update).
       # CVE-2026-145705: config / machine-key leak (Windows cumulative update). Both are needed.
+      # A server is Patched only when every CVE in the watch is fixed. Fixes shipped separately (here .NET
+      # vs Windows) are clearer as one watch per CVE. A watch taken out of this list has its rows retired.
       cves: ["CVE-2026-142748", "CVE-2026-145705"]
       lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
     cve-2026-105519:

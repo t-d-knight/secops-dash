@@ -65,6 +65,16 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: CVE watch retires rows of removed watches
+- **Status:** pushed to `main`; not deployed.
+- **Changed:** each `cve_watch.py` run retires `cve_watch_hosts` rows for watches no longer configured
+  (or disabled), so they leave the dashboard's Watch dropdown instead of showing frozen numbers.
+  `cve_watch_counts` history is kept. Prompted by splitting a two-CVE watch into one watch per CVE:
+  a live check found a server with the Windows fix but not the separately shipped .NET fix, which the
+  combined watch hides inside "Vulnerable". Config example notes the one-watch-per-CVE option.
+- **Verified:** e2e (246 checks, all pass), including a row for an unconfigured watch being retired.
+- **Not verified / open:** live run after the owner's config split.
+
 ### 2026-12-12, Claude for TK: gap analyses can leave out a known server pool
 - **Status:** pushed to `main`; not deployed.
 - **Changed:** new `server_roles.py` with `gap_exclusion_sql` / `excluded_count`. Config

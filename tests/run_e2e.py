@@ -922,7 +922,14 @@ def main() -> int:
           and "CVE-2026-142748 open=" in r.stdout and not p,
           f"--probe: counts only, writes and sends nothing ({r.stdout[-600:]})")
     check(not q(cur, "SELECT 1 FROM cve_watch_hosts"), "--probe stored nothing")
+    cur.execute("""INSERT INTO cve_watch_hosts (watch, host_key, source, site_label, status, exposure, checked_at)
+                   VALUES ('old-split', 'x1', 'LogicMonitor', 'RVH', 'Vulnerable', 'Internal', now())""")
+    conn.commit()
     r, p = watch()
+    check(q(cur, "SELECT retired FROM cve_watch_hosts WHERE watch = 'old-split'") == [(True,)],
+          "a watch no longer in the config has its rows retired (leaves the dropdown)")
+    cur.execute("DELETE FROM cve_watch_hosts WHERE watch = 'old-split'")
+    conn.commit()
     h = hosts()
     cur.execute("""INSERT INTO host_insights (aid, asset_roles) VALUES ('aid4', ARRAY['Web server'])
                    ON CONFLICT (aid) DO UPDATE SET asset_roles = EXCLUDED.asset_roles""")
