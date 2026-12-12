@@ -153,7 +153,7 @@ def db_section(cur, cfg, top: int):
     cur.execute(f"""WITH s AS ({SERVERS_SQL})
                     SELECT coalesce(v.product_family, '(none)'), count(DISTINCT v.source_asset_id)
                     FROM vuln_findings v JOIN s ON s.aid = v.source_asset_id
-                    WHERE v.source = 'falcon' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT %s""", (top,))
+                    WHERE v.source = 'falcon_spotlight' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT %s""", (top,))
     for f, n in cur.fetchall():
         print(f"  {f}: {n}")
     return cats

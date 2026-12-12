@@ -919,15 +919,16 @@ def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str]) -> None:
     print(f"[{wname}]   Falcon asset roles matching {role_re} ("
           + (", ".join(f"{r}={len(ks)}" for r, ks in sorted(hit.items())) or "none") + "): "
           + split(set().union(*hit.values()) if hit else set()))
-    cur.execute(f"""SELECT v.product_family, s.host_key FROM vuln_findings v
+    cur.execute(f"""SELECT concat_ws(' / ', v.product_family, v.product_key), s.host_key FROM vuln_findings v
                     JOIN ({GAP_SERVERS}) s ON s.aid = v.source_asset_id
-                    WHERE v.source = 'falcon' AND v.product_family IS NOT NULL
+                    WHERE v.source = 'falcon_spotlight'
+                      AND coalesce(v.product_family, v.product_key) IS NOT NULL
                     GROUP BY 1, 2""")
     prods = collections.defaultdict(set)
     for f, hk in cur.fetchall():
         if re.search(prod_re, f or ""):
             prods[f].add(hk)
-    print(f"[{wname}]   Spotlight product families matching {prod_re} ("
+    print(f"[{wname}]   Spotlight products (family / key) matching {prod_re} ("
           + (", ".join(f"{f}={len(ks)}" for f, ks in sorted(prods.items())) or "none") + "): "
           + split(set().union(*prods.values()) if prods else set()))
     every = set().union(*hit.values(), *prods.values()) if (hit or prods) else set()

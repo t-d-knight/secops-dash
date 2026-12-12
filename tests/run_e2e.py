@@ -436,6 +436,9 @@ def main() -> int:
     r = subprocess.run([sys.executable, "tools/role_probe.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
     out = r.stdout
+    spot = out[out.find("== Spotlight product families"):].split("\n== ")[0].splitlines()
+    check(len([ln for ln in spot if ln.startswith("  ") and not ln.startswith("   ")]) >= 1,
+          f"role probe: Spotlight product families listed for servers (findings source falcon_spotlight): {spot}")
     check("  Microsoft Corporation Microsoft SQL Server 2019: 1 servers (0 not in LogicMonitor)" in out
           and "  Microsoft Corporation IIS URL Rewrite Module 2: 1 servers" in out and "Visual C++" not in out
           and "  w3wp.exe -> IIS (app pool worker): 1 servers (0 not in LogicMonitor)" in out
