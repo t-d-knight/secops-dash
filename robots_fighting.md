@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: server roles collector; CVE watches scoped by role
+- **Status:** pushed to `main`; not deployed (collector off until `collectors.server_roles.enabled`).
+- **Changed:** new collector `server_roles` -> tables `server_roles` (one row per server and role, with
+  evidence and sources) and `server_role_processes` (NG-SIEM role-process sightings, accumulated).
+  Evidence: process starts (NG-SIEM), installed applications (Discover), Falcon product type / groups /
+  tags, LogicMonitor categories as fallback. Defaults in `server_roles.py` (generic Microsoft roles);
+  config `server_roles.roles` changes or adds. A source failing makes the run partial and retires
+  nothing. `cve_watch.py`: a watch's `role:` scopes it by role (plus its category regex); rows carry
+  `scope_evidence`; the headline and progress counts now cover every in-scope server, not just
+  LogicMonitor's ("Falcon only" still excluded). Dashboard: "In scope by" column, wording.
+  Why: owner's live probe, IIS by LogicMonitor 246, w3wp.exe 284, Discover IIS 297, vs an external
+  register of 289; Falcon is the better source (owner).
+- **Verified:** e2e (255 checks, all pass): roles from each evidence type, servers only, IIS add-ons
+  don't count as IIS, LogicMonitor-only server keeps its role, Discover failure -> partial + nothing
+  retired, role-scoped watch includes Falcon's servers with their evidence and the headline counts
+  them, `--probe` shows the role split, removing the role reverts. Identifier check clean.
+- **Not verified / open:** live NG-SIEM / Discover run and timings; the application regexes were
+  written against the names in the owner's probe output. `Role-` tags in falcon_tag_sync not built yet.
+
 ### 2026-12-12, Claude for TK: CVE watch retires rows of removed watches
 - **Status:** pushed to `main`; not deployed.
 - **Changed:** each `cve_watch.py` run retires `cve_watch_hosts` rows for watches no longer configured

@@ -2439,7 +2439,7 @@ CW_HELP = {
                                "Not confirmed fixed. Servers watched = Patched + Vulnerable + this.",
     "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
                   "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
-    "Patch status": "Every server LogicMonitor says runs the service, by where it stands. Unpatched (red): "
+    "Patch status": "Every server in the watch's scope (running the service), by where it stands. Unpatched (red): "
                     "vulnerable, a fix exists, no restart pending. Restart pending (amber): vulnerable, Falcon reports "
                     "a restart pending -- usually installed, needs the reboot. No fix (purple): vulnerable and no "
                     "update exists for its OS. Patched (green): Falcon closed it, or the build / KB check says fixed. "
@@ -2447,16 +2447,18 @@ CW_HELP = {
                     "nothing says it's vulnerable, nothing confirms it's fixed. Can't tell (grey): no sensor, stale "
                     "sensor, or not assessed. Click a slice "
                     "to list those servers.",
-    "Servers watched": "All servers in the watch with the filters above (LogicMonitor's servers running the "
-                       "service).",
+    "Servers watched": "All servers in the watch with the filters above: servers running the service, by "
+                       "Falcon evidence (role process, installed application) and LogicMonitor's category for a "
+                       "watch scoped by role, or LogicMonitor's category alone otherwise.",
     "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
-    "Servers": "Every server LogicMonitor says runs the service, most urgent first: vulnerable, then vulnerable "
+    "Servers": "Every server in the watch's scope, most urgent first: vulnerable, then vulnerable "
                "with no fix, can't tell, no finding, patched last; public before possibly public before internal "
                "within each. Click any number in the tiles or in Exposure x status to list just those servers. "
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
-               "LogicMonitor (SCCM). Vulnerable: no fix = an open CVE has no update for this server's OS (config "
+               "LogicMonitor (SCCM). In scope by: which source showed the server runs the service (Falcon, "
+               "LogicMonitor, or both). Vulnerable: no fix = an open CVE has no update for this server's OS (config "
                "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front.",
     "Exposure x status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
                          "servers whose OS gets no update for an open CVE (out of support): patching can't close "
@@ -2466,8 +2468,9 @@ CW_HELP = {
                         "filter (WAF / reverse proxy rule) in front. Purple in the Status column.",
     "Restart pending (vulnerable)": "Vulnerable servers where Falcon reports a restart pending: usually the update "
                                     "is installed and the server just needs a reboot.",
-    "Falcon flags the CVE, LogicMonitor doesn't list the service": "Servers where Falcon has a finding for these "
-        "CVEs but LogicMonitor doesn't show the service (e.g. IIS). For a CVE in a shared component such as the .NET "
+    "Falcon flags the CVE, outside the watch's scope": "Servers where Falcon has a finding for these "
+        "CVEs but the watch's scope (its role from Falcon and LogicMonitor, or LogicMonitor's category) doesn't "
+        "show the service (e.g. IIS). For a CVE in a shared component such as the .NET "
         "Framework that's most Windows servers, and most aren't exploitable this way. Look at the Public and "
         "Possibly public ones first: they may run the service without LogicMonitor knowing. Public ones still alert.",
     "What Falcon sees per CVE": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
@@ -2477,7 +2480,7 @@ CW_HELP = {
                                 "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
     "Patch status over time (% of servers)": "The donut, over time: each 30-minute check's servers split into "
         "Unpatched (red), Restart pending (amber), No fix (purple), Patched (green), No finding (blue) and Can't "
-        "tell (grey), as a share of all LogicMonitor servers in the watch. Green growing = progress; blue is not "
+        "tell (grey), as a share of all servers in the watch's scope. Green growing = progress; blue is not "
         "confirmed fixed (a jump into blue usually means Falcon's assessment changed, not the servers). Checks "
         "before 11 Dec afternoon only recorded vulnerable / not, so their vulnerable share all shows as Unpatched.",
     "Vulnerable servers by exposure": "Vulnerable servers per exposure tier at each check (counts). Checks from "
@@ -2495,7 +2498,8 @@ def cw_team(col):
 
 CW_ANY = ("h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site) AND "
           + cw_team("coalesce(nullif(h.team, ''), '(no team)')"))
-CW_WHERE = CW_ANY + " AND h.source = 'LogicMonitor'"
+# in scope: LogicMonitor's category, or the watch's role (server_roles: Falcon + LogicMonitor); not "Falcon only"
+CW_WHERE = CW_ANY + " AND h.source <> 'Falcon only'"
 # Server lists: vulnerable (patchable) first, then vulnerable with no fix, can't tell, no finding, patched
 # last; within each, public -> possibly public -> internal.
 CW_RANK = ("CASE WHEN h.status = 'Vulnerable' AND NOT h.no_fix THEN 0 WHEN h.status = 'Vulnerable' THEN 1 "
@@ -2540,7 +2544,8 @@ CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, ''
                CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
                coalesce(h.patch_group, '') AS "Patch group", h.patch_deadline AS "Patch deadline",
-               h.sensor_last_seen AS "Sensor last seen", h.alerted_at AS "Alerted"
+               h.sensor_last_seen AS "Sensor last seen", coalesce(h.scope_evidence, 'LogicMonitor') AS "In scope by",
+               h.alerted_at AS "Alerted"
 """
 
 
@@ -2564,7 +2569,7 @@ def cve_watch():
     b = Builder()
     b.text("**CVE watch**: for an urgent CVE, which servers running the affected service still need the fix, and how "
            "exposed each one is. Refreshed every 30 minutes by `cve_watch.py`: patch status live from **Falcon "
-           "Spotlight**, servers in scope from **LogicMonitor**, exposure from the **Hadrian** external scan and "
+           "Spotlight**, servers in scope from **Falcon** (what runs on them) and **LogicMonitor**, exposure from the **Hadrian** external scan and "
            "Falcon. Falcon shows a server as patched only after the update is installed and usually rebooted. "
            f"{HOVER}", h=3)
 
@@ -2637,8 +2642,8 @@ def cve_watch():
         FROM cve_watch_cves c WHERE c.watch = ${watch:sqlstring} ORDER BY c.cve_id""", w=12, h=7,
         links=NVD_LINK)
 
-    b.row("Falcon flags the CVE, LogicMonitor doesn't list the service", collapsed=True)
-    b.table("Falcon flags the CVE, LogicMonitor doesn't list the service", f"""
+    b.row("Falcon flags the CVE, outside the watch's scope", collapsed=True)
+    b.table("Falcon flags the CVE, outside the watch's scope", f"""
         SELECT h.hostname AS "Server", h.site_label AS "Site", h.exposure AS "Exposure",
                array_to_string(h.external_names, ', ') AS "External names", CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.exposure_reason AS "Why exposed",

@@ -94,6 +94,7 @@ collectors:
   published_services:
     enabled: true
     sources: [{{name: fmg, type: fortimanager, base_url: "{M}/fmg", adoms: ["root"]}}]
+  server_roles: {{enabled: true}}
 falcon_tag_sync: {{max_changes: 5}}
 cve_watch:
   enabled: true
@@ -260,7 +261,7 @@ def main() -> int:
     rows = q(cur, "SELECT collector, status, error FROM collector_freshness ORDER BY 1")
     for r in rows:
         check(r[1] == "ok", f"collector {r[0]} status ok ({r[2] or ''})")
-    check(len(rows) == 13, f"13 collectors ran (got {len(rows)})")
+    check(len(rows) == 14, f"14 collectors ran (got {len(rows)})")
 
     print("== site resolution")
     sites = dict(q(cur, "SELECT source_asset_id, site_label || '/' || site_matched_by FROM assets"))
@@ -466,6 +467,37 @@ def main() -> int:
     if added_insight:
         cur.execute("DELETE FROM host_insights WHERE aid = 'aid2'")
         conn.commit()
+
+    print("== server roles")
+    roles = {(hk, rl): (aid, ev, src) for hk, rl, aid, ev, src in q(cur, """
+        SELECT host_key, role, aid, evidence, sources FROM server_roles WHERE NOT retired""")}
+    conn.commit()
+    check(roles.get(("lkh-srv01", "IIS"), (0, [], []))[1][:1] == ["process:w3wp.exe"]
+          and set(roles[("lkh-srv01", "SQL")][1]) >= {"process:sqlservr.exe",
+                                                       "app:Microsoft Corporation Microsoft SQL Server 2019", "lm:MSSQL"}
+          and roles[("lkh-srv01", "SQL")][2] == ["falcon", "lm"]
+          and roles.get(("mystery", "DC"), (0, []))[1] == ["product:domain_controller"]
+          and roles.get(("mystery", "IIS"), (0, [], []))[1:] == (["app:Microsoft Corporation Internet Information "
+                                                                  "Services"], ["falcon"])
+          and not any(hk == "rvh-ws01" for hk, _ in roles)
+          and not any(ev == "app:Microsoft Corporation IIS URL Rewrite Module 2" for _, e, _s in roles.values()
+                      for ev in e),
+          f"server_roles: Falcon process / installed app / product type plus LogicMonitor category, servers only, "
+          f"add-ons don't count as the role: {sorted(roles.items())}")
+    st = q(cur, "SELECT status, stats->'roles'->'IIS' FROM collector_runs WHERE collector = 'server_roles' "
+                "ORDER BY started_at DESC LIMIT 1")
+    conn.commit()
+    check(st == [("ok", {"servers": 2, "falcon": 2})], f"server_roles run ok with per-role counts: {st}")
+    conn.commit()
+    mock_vendors.DISCOVER_FAIL = True
+    rc = run("collect.py", "--only", "server_roles")
+    mock_vendors.DISCOVER_FAIL = False
+    st = q(cur, """SELECT status, stats->>'retired' FROM collector_runs WHERE collector = 'server_roles'
+                   ORDER BY started_at DESC LIMIT 1""")
+    kept = q(cur, "SELECT count(*) FROM server_roles WHERE host_key = 'mystery' AND role = 'IIS' AND NOT retired")
+    conn.commit()
+    check(st == [("partial", "0")] and kept == [(1,)],
+          f"Discover down: run partial, nothing retired (a role mustn't drop out of a watch for a bad night): {st} {kept}")
 
     print("== Check Point edge block")
     def hec_calls():
@@ -1162,6 +1194,41 @@ def main() -> int:
     check(r.returncode == 0 and st == [("partial", True)] and "no installed-patch list from Falcon" in det("lkh-srv01"),
           f"live installed-patches call refused: nightly list used, run partial ({st}, {det('lkh-srv01')})")
     mock_vendors.PATCHES_FAIL = False
+
+    # role scope: the watch takes every server with the IIS role (Falcon first, LogicMonitor filling gaps).
+    # Roles again first: this section gave the LogicMonitor devices their IIS category after the nightly run.
+    conn.commit()
+    check(run("collect.py", "--only", "server_roles") == 0, "server_roles re-run exited 0")
+    app02 = q(cur, "SELECT aid, sources FROM server_roles WHERE host_key = 'rvh-app02' AND role = 'IIS' AND NOT retired")
+    conn.commit()
+    check(app02 == [(None, ["lm"])], f"server_roles: a LogicMonitor-only server keeps its role from the category: {app02}")
+    base_cfg = open(cfgp).read()
+    assert base_cfg.count('lm_categories_regex: "(?i)iis"}') == 1
+    open(cfgp, "w").write(base_cfg.replace('lm_categories_regex: "(?i)iis"}',
+                                           'lm_categories_regex: "(?i)iis", role: IIS}'))
+    try:
+        r, _ = watch()
+        sc = dict(((hk, (src, ev)) for hk, src, ev in q(cur, """SELECT host_key, source, scope_evidence
+                   FROM cve_watch_hosts WHERE watch = 'nemesiis' AND NOT retired""")))
+        cn = q(cur, "SELECT sum(hosts) FROM cve_watch_counts WHERE watch = 'nemesiis' "
+                    "AND checked_at = (SELECT max(checked_at) FROM cve_watch_counts WHERE watch = 'nemesiis')")
+        rp, _ = watch("--probe")
+        conn.commit()
+    finally:
+        open(cfgp, "w").write(base_cfg)
+    check(r.returncode == 0 and sc.get("mystery") == ("Role", "Falcon")
+          and sc.get("lkh-srv01") == ("Role", "Falcon + LogicMonitor")
+          and sc.get("rvh-web01") == ("Role", "LogicMonitor") and "Falcon only" not in {v[0] for v in sc.values()}
+          and cn and cn[0][0] == len(sc),
+          f"role-scoped watch: Falcon's IIS servers join LogicMonitor's, each says where it came from, and the "
+          f"headline counts them all ({sc}, {cn}, {r.stderr[-500:]})")
+    check("[nemesiis] role 'IIS' (server_roles): " in rp.stdout and "Falcon=1" in rp.stdout,
+          f"--probe shows the role scope by source: {[l for l in rp.stdout.splitlines() if 'role' in l]}")
+    r, _ = watch()
+    check(r.returncode == 0 and q(cur, "SELECT source FROM cve_watch_hosts WHERE watch = 'nemesiis' "
+                                       "AND host_key = 'mystery'") == [("Falcon only",)],
+          "without the role, the watch goes back to LogicMonitor's category")
+    conn.commit()
 
     print("== published services (FortiManager)")
     pub = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, rule_id, int_port, src_any, src_detail, container,

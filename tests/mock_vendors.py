@@ -87,6 +87,7 @@ WATCH_VULNS = [
 # Spotlight installed patches (cve_watch asks for its servers by aid filter)
 INSTALLED_PATCHES = [{"aid": "aid2", "hostname": "LKH-SRV01", "reboot_required": "Yes",
                       "installed_patches": [{"id": "KB5000001", "status": "active"}]}]   # a list, not our KB
+DISCOVER_FAIL = False    # True: Discover applications answers 500 (collectors/server_roles.py partial run)
 PATCHES_FAIL = False     # True: 400, as if the endpoint didn't accept the aid filter
 CVE_WATCH_FAIL = False
 
@@ -157,6 +158,8 @@ DISCOVER_APPS = [
     {"id": "app2", "vendor": "Microsoft Corporation", "name": "IIS URL Rewrite Module 2", "host": {"aid": "aid2"}},
     {"id": "app3", "vendor": "Microsoft Corporation", "name": "Microsoft Visual C++ 2015", "host": {"aid": "aid2"}},
     {"id": "app4", "vendor": "Microsoft Corporation", "name": "Microsoft SQL Server 2019", "host": {"aid": "aid1"}},
+    # collectors/server_roles.py: IIS installed on a server LogicMonitor doesn't give the IIS category
+    {"id": "app5", "vendor": "Microsoft Corporation", "name": "Internet Information Services", "host": {"aid": "aid4"}},
 ]
 PROC_EVENTS = [{"aid": "aid2", "FileName": "w3wp.exe", "_count": "12"},
                {"aid": "aid2", "FileName": "sqlservr.exe", "_count": "1"},
@@ -606,6 +609,8 @@ class H(BaseHTTPRequestHandler):
             return self._send({"resources": data[lim:], "meta": {"pagination": dict(pag, after="")}})
         if p == "/falcon/discover/combined/applications/v1":
             assert "product_type_desc" in q["filter"][0], q
+            if DISCOVER_FAIL:
+                return self._send({"errors": [{"code": 500, "message": "internal error"}]}, 500)
             return self._send({"resources": DISCOVER_APPS, "meta": {"pagination": {"after": ""}}})
         if p == "/falcon/alerts/queries/alerts/v2":
             return self._send({"resources": ["al1", "al2", "al3"], "meta": {"pagination": {"total": 3}}})

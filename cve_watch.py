@@ -12,8 +12,12 @@ Runs every 30 minutes from cron, separately from the nightly pipeline:
     python3 cve_watch.py --config config.yaml --probe   # read-only: counts only, writes nothing
 
 Each run, per watch (config `cve_watch.watches`):
-  1. Servers in scope: LogicMonitor devices (lm_devices, nightly) whose
-     categories match the watch's `lm_categories_regex`, plus servers Falcon
+  1. Servers in scope: with `role: <name>` (e.g. IIS), every server the nightly
+     server_roles collector gives that role -- Falcon evidence first, LogicMonitor
+     categories filling gaps (server_roles.py) -- plus any lm_categories_regex
+     adds; the row's scope_evidence says which source put it there. Without a
+     role: LogicMonitor devices (lm_devices, nightly) whose
+     categories match the watch's `lm_categories_regex`. Plus servers Falcon
      flags for the CVEs that LogicMonitor doesn't list ("Falcon only": a gap in
      LM, or a server where Falcon flags the component without the service).
      Servers only: anything Falcon reports as a workstation is skipped
@@ -110,7 +114,7 @@ import notify
 from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
 from collectors.published.base import SCOPE_LABEL, SCOPES, expand
-from server_roles import excluded_count, gap_exclusion_sql
+from server_roles import excluded_count, gap_exclusion_sql, role_hosts, sources_label
 from db import pg_connect
 
 NAME = "cve_watch"
@@ -170,8 +174,8 @@ def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 #  Inputs
 # ---------------------------------------------------------------------------
-def load_lm(cur, cat_re: re.Pattern) -> Dict[str, Dict[str, Any]]:
-    """host_key -> merged LogicMonitor entries for hosts whose categories match.
+def load_lm(cur, cat_re: Optional[re.Pattern]) -> Dict[str, Dict[str, Any]]:
+    """host_key -> merged LogicMonitor entries for hosts whose categories match (cat_re None: every host).
     A server LM monitors twice (name and IP entry) merges: patch group from the entry
     that has one, teams combined -- the same duplicate rule as falcon_tag_sync."""
     cur.execute("""SELECT device_id, host_key, display_name, site_label, team, patch_group, patch_deadline,
@@ -182,7 +186,7 @@ def load_lm(cur, cat_re: re.Pattern) -> Dict[str, Dict[str, Any]]:
         by_key[r[1]].append(r)
     out = {}
     for hk, rows in by_key.items():
-        if not any(cat_re.search(c or "") for r in rows for c in (r[8] or [])):
+        if cat_re is not None and not any(cat_re.search(c or "") for r in rows for c in (r[8] or [])):
             continue
         grp = next((r for r in rows if r[5]), rows[0])
         teams = sorted({t.strip() for r in rows for t in (r[4] or "").split(",") if t.strip()})
@@ -624,6 +628,19 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     ecfg.update(w.get("exposure") or {})
 
     lm = load_lm(cur, cat_re)
+    # role scope (server_roles, Falcon first): every server holding the role, plus any the category regex adds
+    role = str(w.get("role") or "").strip()
+    scope: Dict[str, Optional[str]] = {}       # host_key -> scope evidence label
+    if role:
+        rh = role_hosts(cur, role)
+        if not rh:
+            raise RuntimeError(f"cve_watch.watches.{wname}: role {role!r} has no servers in server_roles "
+                               "(has the server_roles collector run? is the role name right?)")
+        scope = {hk: sources_label(v["sources"]) for hk, v in rh.items()}
+        for hk in lm:
+            scope.setdefault(hk, "LogicMonitor")
+        lm_all = load_lm(cur, None)
+        lm = {hk: lm_all[hk] for hk in scope if hk in lm_all}
     recs = pull_spotlight(fc, cves, int(wc_all["page_size"]))
     per_aid: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
     cve_open, cve_fixed = collections.defaultdict(set), collections.defaultdict(set)
@@ -649,8 +666,9 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
 
     # population: LM servers running the service, then servers only Falcon knows about
     hosts: Dict[str, Dict[str, Any]] = {}
-    for hk, l in lm.items():
-        hosts[hk] = {"lm": l, "asset": by_key.get(hk), "source": "LogicMonitor"}
+    in_src = "Role" if role else "LogicMonitor"      # in scope; "Falcon only" = Spotlight flags it, outside scope
+    for hk in (scope if role else lm):
+        hosts[hk] = {"lm": lm.get(hk), "asset": by_key.get(hk), "source": in_src, "scope": scope.get(hk)}
     only_types = {t.lower() for t in wc_all["falcon_only_product_types"]}
     for aid, rs in per_aid.items():
         hi = host_info[aid]
@@ -720,7 +738,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs"))
                   for c in fb_cves if c not in on_host}
             for c, (st_, _) in fb.items():
-                if h["source"] == "LogicMonitor":
+                if h["source"] != "Falcon only":
                     fb_count[c][st_] += 1
         status, detail, oc, fx, titles, since, patched = classify_status(
             a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now, fb)
@@ -739,6 +757,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             "watch": wname, "host_key": hk,
             "hostname": (a or {}).get("hostname") or (l or {}).get("display_name") or hi.get("hostname") or hk,
             "aid": aid, "lm_device_ids": (l or {}).get("device_ids"), "source": h["source"],
+            "scope_evidence": h.get("scope"),
             "site_label": site, "team": (l or {}).get("team"),
             "patch_group": (l or {}).get("patch_group"), "patch_deadline": (l or {}).get("patch_deadline"),
             "os": (a or {}).get("os_version") or (l or {}).get("os"),
@@ -764,7 +783,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     # progress chart: servers LogicMonitor says run the service. "Falcon only" can be every Windows server
     # when the CVE sits in a shared component (.NET Framework), which would bury the servers that matter.
     counts = collections.Counter((r["exposure"], r["status"], r["team"] or NO_TEAM, donut_slice(r))
-                                 for r in rows if r["source"] == "LogicMonitor")
+                                 for r in rows if r["source"] != "Falcon only")
     if counts:
         execute_values(cur, "INSERT INTO cve_watch_counts (watch, checked_at, exposure, status, team, slice, hosts) "
                             "VALUES %s", [(wname, now, e, s, t, sl, n) for (e, s, t, sl), n in counts.items()])
@@ -776,6 +795,8 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                        else (None, None, None)), now) for c in cves])
 
     stats[wname] = {"hosts": len(rows), "lm_hosts": len(lm), "spotlight_records": len(recs),
+                    **({"role": role, "role_hosts": len(scope),
+                        "by_scope_evidence": dict(collections.Counter(scope.values()))} if role else {}),
                     "live_hosts": live_hosts_n, "live_patch_hosts": live_patch_n,
                     "falcon_only": sum(1 for r in rows if r["source"] == "Falcon only"),
                     "workstations_skipped": len(ws),
@@ -966,9 +987,18 @@ def probe(cfg) -> int:
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
         lm = load_lm(cur, cat_re)
         print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
-        scope_gap(cur, wname, w, set(lm), cfg)
+        in_scope = set(lm)
+        role = str(w.get("role") or "").strip()
+        if role:
+            rh = role_hosts(cur, role)
+            in_scope |= set(rh)
+            by = collections.Counter(sources_label(v["sources"]) for v in rh.values())
+            print(f"[{wname}] role {role!r} (server_roles): {len(rh)} servers ("
+                  + (", ".join(f"{k}={n}" for k, n in sorted(by.items(), key=str)) or "NONE: run the collector")
+                  + f"); in scope with the category: {len(in_scope)}")
+        scope_gap(cur, wname, w, in_scope, cfg)
         cur.execute("""SELECT a.source_asset_id FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
-                       AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(lm),))
+                       AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(in_scope),))
         sample = [r[0] for r in cur.fetchall()]
         for label, fn in (("live host details", lambda: live_hosts(fc, sample)),
                           ("live installed patches (filter by aid)", lambda: live_patches(fc, sample))):
@@ -980,7 +1010,7 @@ def probe(cfg) -> int:
                               count(DISTINCT a.source_asset_id)
                        FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
                          AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) GROUP BY 1 ORDER BY 2 DESC""",
-                    (list(lm),))
+                    (list(in_scope),))
         print(f"[{wname}] their Windows builds (for fixed_by.min_build): "
               + (", ".join(f"{b}={n}" for b, n in cur.fetchall()) or "none matched"))
         cves = [str(c).upper() for c in as_list(w.get("cves"))]

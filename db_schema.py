@@ -1326,6 +1326,37 @@ DDL_STATEMENTS = [
     "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_missing INTEGER;",
     "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_fixed INTEGER;",
     "ALTER TABLE cve_watch_cves ADD COLUMN IF NOT EXISTS by_build_unknown INTEGER;",
+    # Where a watch's server came into scope: 'Falcon', 'LogicMonitor' or 'Falcon + LogicMonitor' for a
+    # role-scoped watch (server_roles), NULL for a watch scoped by LogicMonitor category alone
+    "ALTER TABLE cve_watch_hosts ADD COLUMN IF NOT EXISTS scope_evidence TEXT;",
+    # collectors/server_roles.py: role processes seen starting on each Falcon host (NG-SIEM), accumulated
+    # across runs so a long-running service still counts after its start falls out of the search window
+    """
+    CREATE TABLE IF NOT EXISTS server_role_processes (
+        aid         TEXT NOT NULL,
+        process     TEXT NOT NULL,          -- lower-case image name
+        first_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_seen   TIMESTAMPTZ NOT NULL,   -- end of the search window it was last found in
+        PRIMARY KEY (aid, process)
+    );
+    """,
+    # One row per server and role (server_roles.py DEFAULT_ROLES + config). evidence: what showed it, e.g.
+    # 'process:w3wp.exe', 'app:Microsoft Corporation Internet Information Services', 'lm:MicrosoftIIS'
+    """
+    CREATE TABLE IF NOT EXISTS server_roles (
+        host_key    TEXT NOT NULL,          -- short lower-case hostname, as lm_devices / assets
+        role        TEXT NOT NULL,
+        aid         TEXT,                   -- Falcon sensor; NULL for a LogicMonitor-only server
+        hostname    TEXT,
+        evidence    TEXT[] NOT NULL,
+        sources     TEXT[] NOT NULL,        -- 'falcon' and / or 'lm'
+        first_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_seen   TIMESTAMPTZ NOT NULL,
+        retired     BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (host_key, role)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_server_roles_role ON server_roles (role) WHERE NOT retired;",
 ]
 
 

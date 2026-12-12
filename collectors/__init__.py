@@ -18,6 +18,7 @@ from collectors import (
     hadrian,
     logicmonitor,
     published_services,
+    server_roles,
 )
 
 REGISTRY = {m.NAME: m for m in (
@@ -30,6 +31,7 @@ REGISTRY = {m.NAME: m for m in (
     hadrian,
     logicmonitor,
     published_services,      # after falcon_hosts / logicmonitor: matches addresses to their hosts
+    server_roles,            # after falcon_hosts / logicmonitor: reads their hosts and categories
     checkpoint_hec,
     checkpoint_hec_flow,
     entra,

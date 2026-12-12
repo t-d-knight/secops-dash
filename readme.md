@@ -16,6 +16,7 @@ What it is and what it enables: [knowledge-base/overview.md](knowledge-base/over
 | Check Point Harmony Email & Collaboration | `checkpoint_hec` | Phishing / malware / DLP events per recipient site |
 | Check Point HEC mail-flow counts | `checkpoint_hec_flow` | Inbound and internal mail per site per day, and what the Microsoft and Check Point layers did with it (inbox, junk, quarantine, restores) |
 | Firewall / load balancer management (FortiManager; F5 and Cisco FMC placeholders) | `published_services` | What the edge publishes to the internet (VIP / NAT -> internal address, rule, allowed sources), matched to servers: the strongest exposure evidence for the CVE watch, and Falcon `Exposure-` tags |
+| Falcon (NG-SIEM process starts, Discover installed applications) + LogicMonitor categories | `server_roles` | What each server does (IIS, SQL Server, Exchange, DC, ...): Falcon evidence first, LogicMonitor filling gaps. Scopes CVE watches by role (`role: IIS`) |
 | LogicMonitor | `logicmonitor` | Server inventory, owner team and SCCM patch group/schedule, for patch compliance and the Falcon server tags |
 | Microsoft Entra ID (Graph) | `entra` | Risky users, risk detections, MFA registration |
 | Azure Log Analytics / Sentinel | `azure_log_analytics` | Sign-in failures, legacy auth, MFA denials, CA blocks (KQL you control) |
