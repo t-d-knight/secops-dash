@@ -2437,7 +2437,9 @@ CW_HELP = {
                     "vulnerable, a fix exists, no restart pending. Restart pending (amber): vulnerable, Falcon reports "
                     "a restart pending -- usually installed, needs the reboot. No fix (purple): vulnerable and no "
                     "update exists for its OS. Patched (green): Falcon closed it, or the build / KB check says fixed. "
-                    "No finding: never flagged. Can't tell: no sensor, stale sensor, or not assessed. Click a slice "
+                    "No finding (blue): Falcon has no record of these CVEs on it and no build / KB rule applies: "
+                    "nothing says it's vulnerable, nothing confirms it's fixed. Can't tell (grey): no sensor, stale "
+                    "sensor, or not assessed. Click a slice "
                     "to list those servers.",
     "Servers watched": "All servers in the watch with the filters above (LogicMonitor's servers running the "
                        "service).",
@@ -2468,14 +2470,15 @@ CW_HELP = {
                                 "the build/KB columns count the servers above judged by Windows build (live from "
                                 "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
     "Patch status over time (% of servers)": "The donut, over time: each 30-minute check's servers split into "
-        "Unpatched (red), Restart pending (amber), No fix (purple), Patched (green), No finding and Can't tell, as a "
-        "share of all LogicMonitor servers in the watch. Green growing = progress. Checks before 11 Dec afternoon only "
-        "recorded vulnerable / not, so their vulnerable share all shows as Unpatched.",
+        "Unpatched (red), Restart pending (amber), No fix (purple), Patched (green), No finding (blue) and Can't "
+        "tell (grey), as a share of all LogicMonitor servers in the watch. Green growing = progress; blue is not "
+        "confirmed fixed (a jump into blue usually means Falcon's assessment changed, not the servers). Checks "
+        "before 11 Dec afternoon only recorded vulnerable / not, so their vulnerable share all shows as Unpatched.",
     "Vulnerable servers by exposure": "Vulnerable servers per exposure tier at each check (counts). Checks from "
                                       "before the Team filter existed show only with Team = All.",
 }
 CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
-                    "Patched": "green", "No finding": "green"}
+                    "Patched": "green", "No finding": "blue"}
 CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
 # Team filter: "All" sends '__all' (allValue), so All also covers rows with no team split
 # (progress counts from before it existed); a server several teams manage matches each.
@@ -2517,9 +2520,10 @@ CW_FOCUS = {
     "Patched": "h.status = 'Patched'",
     "No finding": "h.status = 'No finding'",
 }
-# donut slice -> colour: red / amber / green as the team reads them, purple = no update exists
+# donut slice -> colour: red / amber / green as the team reads them, purple = no update exists, blue = Falcon has
+# no record of the CVEs on it (no evidence either way: not green, which would read as fixed)
 CW_DONUT = [("Unpatched", "red"), ("Restart pending", "orange"), ("No fix", "purple"), ("Patched", "green"),
-            ("No finding", "light-green"), ("Can't tell", "gray")]
+            ("No finding", "blue"), ("Can't tell", "gray")]
 CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
                h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
                CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
