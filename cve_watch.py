@@ -31,15 +31,17 @@ Each run, per watch (config `cve_watch.watches`):
        Not assessed  Falcon has no findings for any of the CVEs yet
        Sensor stale  sensor not seen in stale_sensor_days (and nothing open)
        No sensor     no Falcon sensor matched the LogicMonitor hostname
-     Until Spotlight assesses a CVE (no findings for it anywhere), the watch's
-     optional `fixed_by` rule for it decides per server instead: Windows build
+     Until Spotlight has a record for a CVE on a server (open or closed), the
+     watch's optional `fixed_by` rule for it decides for that server: Windows build
      (Falcon's kernel_version 10.0.<build>.<revision>, read live each run) at or
      above `min_build[<build>]`, or one of `kbs` in Falcon's installed-patch
      list (nightly). KB installed but build still below = restart pending =
-     still vulnerable. Neither known = can't tell, never "fixed". Once Spotlight
-     has findings for the CVE, the rule is ignored. `no_fix_builds` (build ->
+     still vulnerable. Neither known = can't tell, never "fixed". Spotlight's own
+     record wins on the servers it has one for; the rest stay on the rule (Spotlight
+     assesses the estate over hours, and only records vulnerable hosts). Remove the
+     rule once Spotlight has covered the estate. `no_fix_builds` (build ->
      OS name) marks servers whose OS gets no update (out of support): such a
-     server is Vulnerable for that CVE while unassessed, and flagged "no fix"
+     server is Vulnerable for that CVE while it has no Spotlight record, and flagged "no fix"
      whenever the CVE is open on it, assessed or not.
   3. Exposure (each row keeps the reason and the external names it matched):
        Public           a firewall / load balancer publishes it (published_services,
@@ -552,7 +554,8 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
 def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves: List[str],
                     stale_days: float, now: dt.datetime, fb: Optional[Dict[str, tuple]] = None):
     """-> (status, detail, open_cves, fixed_cves, fix_titles, vulnerable_since, patched_at).
-    `fb`: CVE -> fixed_by_evidence() for CVEs Spotlight isn't assessing yet."""
+    `fb`: CVE -> fixed_by_evidence() for CVEs Spotlight has no record of on this server (not assessing the CVE
+    yet, or not this server yet)."""
     fb = fb or {}
     fb_missing = {c for c, (st, _) in fb.items() if st == "missing"}
     fb_fixed = {c for c, (st, _) in fb.items() if st == "fixed"}
@@ -578,7 +581,8 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
     fixed_c = (fixed_c | fb_fixed) - open_c
     unassessed = [c for c in cves if c not in assessed and c not in fb]
     notes = [f"Falcon has no findings yet for {', '.join(unassessed)}"] if unassessed and (assessed or fb) else []
-    notes += [f"{c} {'fixed' if st == 'fixed' else 'unclear'}: {how} (Falcon not assessing it yet)"
+    why = lambda c: "no Falcon finding on this server yet" if c in assessed else "Falcon not assessing it yet"  # noqa: E731
+    notes += [f"{c} {'fixed' if st == 'fixed' else 'unclear'}: {how} ({why(c)})"
               for c, (st, how) in sorted(fb.items()) if st != "missing"]
     seen = (asset or {}).get("last_seen")
 
@@ -586,7 +590,7 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
         d = "Missing the fix for " + ", ".join(sorted(falcon_open)) if falcon_open else ""
         if suppressed:
             d += " (suppressed in Falcon: still counted as vulnerable)"
-        d = "; ".join([x for x in [d] + [f"{c} not fixed: {fb[c][1]} (Falcon not assessing it yet)"
+        d = "; ".join([x for x in [d] + [f"{c} not fixed: {fb[c][1]} ({why(c)})"
                                          for c in sorted(fb_missing)] if x])
         st, detail = VULN, d
     elif not asset:
@@ -637,7 +641,10 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             cve_fixed[cid].add(aid)
     assessed = {c for c in cves if cve_open[c] or cve_fixed[c]}
     rules = {str(k).strip().upper(): v or {} for k, v in (w.get("fixed_by") or {}).items()}
-    fb_cves = [c for c in cves if c not in assessed and c in rules]
+    # build / KB rules apply per server until Spotlight has a record for that CVE on THAT server: Spotlight
+    # assesses the estate over hours, and switching every server over at its first record turned the not-yet-
+    # assessed ones into "No finding" (2026-12-12)
+    fb_cves = [c for c in cves if c in rules]
 
     # population: LM servers running the service, then servers only Falcon knows about
     hosts: Dict[str, Dict[str, Any]] = {}
@@ -707,7 +714,10 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         hi = host_info.get(aid) or {}
         fb = {}
         if a and fb_cves:
-            fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs")) for c in fb_cves}
+            on_host = {((r.get("cve") or {}).get("id") or r.get("vulnerability_id") or "").upper() for r in rs
+                       if (r.get("status") or "").lower() in ("open", "reopen", "closed")}
+            fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs"))
+                  for c in fb_cves if c not in on_host}
             for c, (st_, _) in fb.items():
                 if h["source"] == "LogicMonitor":
                     fb_count[c][st_] += 1

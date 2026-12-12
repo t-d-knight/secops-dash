@@ -65,6 +65,22 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-12, Claude for TK: CVE watch: build / KB rule per server, not per CVE
+- **Status:** pushed, not deployed.
+- **Why:** TK's patch-status chart for a watch with a `fixed_by` rule jumped from ~60% patched to ~100% "No
+  finding" overnight, then sank. Spotlight produced its first records for the CVE; the rule was dropped for
+  EVERY server as soon as any had a record, so servers Spotlight hadn't assessed yet became "No finding" (and
+  out-of-support builds lost "No fix"). The sink was Spotlight's open records arriving over the morning.
+- **Changed:** `cve_watch.run_watch`: the rule applies to each server Spotlight has no record of the CVE on
+  (open or closed); Spotlight's record wins where it has one. Details say "(no Falcon finding on this server
+  yet)" vs "(Falcon not assessing it yet)". Docstring and example config updated; remove the rule once
+  Spotlight covers the estate.
+- **Verified:** e2e ALL PASSED (the old "rule ignored once assessed" check rewritten for the new rule; the 3
+  failures seen earlier today didn't recur, so they look time-of-day dependent, not fixed).
+- **Not verified / open:** history already written between Spotlight's first records and the deploy keeps the
+  wrong split (cve_watch_counts). A server Spotlight assessed and judged not vulnerable, with no record, is still
+  judged by its KB / build until the rule is removed.
+
 ### 2026-12-12, Claude for TK: host groups for the tags (second vendor writer)
 - **Status:** pushed, not deployed. Run by hand; nothing scheduled.
 - **Why:** TK: building a host group and its rule for every tag by hand would take half a day; the groups should

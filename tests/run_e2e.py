@@ -1082,10 +1082,19 @@ def main() -> int:
     subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_fb], cwd=ROOT, capture_output=True, text=True)
     conn.commit()
     h = hosts()
-    fbc = q(cur, "SELECT by_build_missing FROM cve_watch_cves WHERE cve_id = 'CVE-2026-105519'")
-    check(h["lkh-srv01"][0] == "Patched" and fbc == [(None,)],
-          f"once Spotlight assesses the CVE, the build/KB rule is ignored; live last seen keeps the sensor current "
-          f"({h['lkh-srv01'][:1]}, {fbc})")
+    fbc = q(cur, "SELECT by_build_missing, by_build_fixed, by_build_unknown FROM cve_watch_cves "
+                 "WHERE cve_id = 'CVE-2026-105519'")
+    conn.commit()
+    check(h["lkh-srv01"][0] == "Vulnerable"
+          and "CVE-2026-105519 not fixed: listed KB not in Falcon's installed-patch list (build 10.0.17763.5000) "
+              "(no Falcon finding on this server yet)" in det("lkh-srv01")
+          and "CVE-2026-105519 fixed: KB5143580 installed (active in Falcon) (no Falcon finding on this server yet)"
+              in det("rvh-intra02")
+          and "Falcon closed CVE-2026-105519" in det("rvh-web03") and "no Falcon finding on this" not in det("rvh-web03")
+          and fbc and fbc[0][0] is not None,
+          f"Spotlight's first records for the CVE don't switch every server over: servers it has no record for stay "
+          f"on the build/KB rule; its own record wins where it has one ({h['lkh-srv01'][:1]}, "
+          f"{det('lkh-srv01')} | {det('rvh-intra02')} | {det('rvh-web03')} | {fbc})")
     nf = q(cur, "SELECT no_fix FROM cve_watch_hosts WHERE host_key = 'mystery'")
     conn.commit()
     check(nf == [(True,)] and "no fix released for Server 2008 R2" in det("mystery"),

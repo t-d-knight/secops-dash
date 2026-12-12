@@ -467,7 +467,8 @@ cve_watch:
       # IIS path-equivalence access bypass (out-of-band Windows update, 10 Dec 2026). Same servers, own watch.
       cves: ["CVE-2026-105519"]
       lm_categories_regex: "(?i)iis"
-      # Until Spotlight assesses a CVE, judge it by installed KB / Windows build (ignored once it does).
+      # Judge a CVE by installed KB / Windows build on every server Spotlight has no record of it for (open or
+      # closed); Spotlight's record wins where there is one. Remove once Spotlight has covered the estate.
       # Evidence order (cve_watch.fixed_by_evidence): a listed KB active = fixed, pending = restart pending;
       # build at or above min_build = fixed; Falcon's installed-patch list present without the KB = missing
       # (absent_kb_is_missing); else can't tell. A build BELOW min_build proves nothing on its own: Falcon's
