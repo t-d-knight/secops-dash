@@ -114,6 +114,10 @@ FMG_VIPS = [
     {"name": "vip-web01", "extip": "203.0.113.5", "mappedip": [{"range": "10.1.5.20"}], "portforward": "enable",
      "extport": "443", "mappedport": "443"},
     {"name": "vip-sdn", "extip": "198.51.100.91", "mappedip": [{"range": "10.1.5.91"}]},
+    # NAT rule health: a second VIP on vip-web05's external address to another server (conflict), and a VIP
+    # only a deny policy uses (unused)
+    {"name": "vip-dup", "extip": "198.51.100.41", "mappedip": [{"range": "10.1.5.46"}]},
+    {"name": "vip-denied", "extip": "198.51.100.45", "mappedip": [{"range": "10.1.5.45"}]},
 ]
 # source address objects: a partner /29 (strict), a country (geo), a /16-sized range (broad), a
 # blocklist, an SDN connector address (type the collector doesn't classify -> broad)
@@ -133,9 +137,9 @@ FMG_PKGS = [{"name": "default", "type": "pkg", "scope member": [{"name": "FGT-HQ
              "subobj": [{"name": "branch-pkg", "type": "pkg", "scope member": [{"name": "FGT-BR", "vdom": "root"}]}]}]
 
 
-def _pol(pid, name, intf, src, dst, status="enable", action="accept"):
+def _pol(pid, name, intf, src, dst, status="enable", action="accept", service=("HTTPS",)):
     return {"policyid": pid, "name": name, "status": status, "action": action, "srcintf": intf, "srcaddr": src,
-            "dstaddr": dst, "srcaddr-negate": "disable", "internet-service-src": "disable"}
+            "dstaddr": dst, "srcaddr-negate": "disable", "internet-service-src": "disable", "service": list(service)}
 
 
 FMG_POLICIES = {
@@ -147,8 +151,11 @@ FMG_POLICIES = {
                 dict(_pol(15, "LB", ["any"], [], ["vip-lb"]), **{"internet-service-src": "enable",
                                                                  "internet-service-src-name": ["Amazon-AWS"]}),
                 _pol(16, "Deny", ["wan1"], ["all"], ["vip-web04"], action="deny"),
-                dict(_pol(17, "Negate", ["wan1"], ["blocklist"], ["vip-negate"]), **{"srcaddr-negate": "enable"}),
-                _pol(18, "Portal", ["wan1"], ["all"], ["vip-web01"])],
+                dict(_pol(17, "Negate", ["wan1"], ["blocklist"], ["vip-negate"], service=["ALL"]),
+                     **{"srcaddr-negate": "enable"}),
+                _pol(18, "Portal", ["wan1"], ["all"], ["vip-web01"]),
+                _pol(19, "Dup", [{"name": "port1-internet"}], ["partner-net"], ["vip-dup"]),
+                _pol(22, "Blocked", ["wan1"], ["all"], ["vip-denied"], action="deny")],
     "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
                           _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
 }

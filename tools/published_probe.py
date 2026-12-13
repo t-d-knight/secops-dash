@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
-from collectors.published import ADAPTERS, REACHES, SCOPES, expand  # noqa: E402
+from collectors.published import ADAPTERS, REACHES, SCOPES, UNUSED_REASONS, Published, expand  # noqa: E402
 from collectors.published_services import host_ip_map  # noqa: E402
 from db import pg_connect  # noqa: E402
 from http_client import make_session  # noqa: E402
@@ -43,13 +43,15 @@ def main() -> int:
             rc = 1
             continue
         try:
-            found = list(adapter.fetch(src, make_session(timeout=int(src.get("timeout", 120)),
+            got = list(adapter.fetch(src, make_session(timeout=int(src.get("timeout", 120)),
                                                          verify=src.get("verify_tls", True)),
                                        lambda m: print(f"[{name}] {m}")))
         except Exception as e:
             print(f"[{name}] FAILED {type(e).__name__}: {str(e)[:400]}")
             rc = 1
             continue
+        found = [p for p in got if isinstance(p, Published)]
+        unused = collections.Counter(u.reason for u in got if not isinstance(u, Published))
         ips = {p.int_ip for p in found}
         by = collections.Counter(p.scope for p in found)
         print(f"[{name}] published services: {len(found)} ("
@@ -81,6 +83,13 @@ def main() -> int:
         print(f"[{name}] internal addresses: {len(ips)}, matched to a known server: "
               f"{sum(1 for i in ips if i in ip_map)}, with a Falcon sensor: "
               f"{sum(1 for i in ips if (ip_map.get(i) or (None, None))[1])}")
+        print(f"[{name}] NAT objects no enabled ACCEPT rule uses: {sum(unused.values())} ("
+              + ", ".join(f"{r} {unused.get(r, 0)}" for r in UNUSED_REASONS) + ")")
+        svc = collections.Counter(s.upper() for p in found for s in p.services)
+        whole = sum(1 for p in found if not p.ext_port and not p.int_port and "ALL" in {s.upper() for s in p.services})
+        print(f"[{name}] services read on {sum(1 for p in found if p.services)} of {len(found)} records; whole host "
+              f"published (no port forward, service ALL): {whole}; commonest services: "
+              + (", ".join(f"{s} {n}" for s, n in svc.most_common(8)) or "none"))
         notes = collections.Counter(p.note for p in found if p.note)
         for n, k in notes.items():
             print(f"[{name}] note x{k}: {n}")

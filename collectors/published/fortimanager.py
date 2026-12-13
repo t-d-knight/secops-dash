@@ -27,6 +27,14 @@ Reach (owner, 2026-12-12: a WAN rule alone isn't evidence of internet exposure):
   still lists wan.* / any keeps working. A policy with both kinds of srcintf is
   internet.
 
+Unused VIPs: every VIP no enabled ACCEPT policy uses (on any interface, internal ones included, directly or
+through a VIP group) is yielded as an UnusedNat, with why: no policy at all, disabled policies only, or deny
+policies only. Proxy and global (header / footer) policies aren't read, so a VIP only they use shows as unused:
+check before deleting. Not reported in central NAT mode.
+
+Services: each record carries its policy's service names (ALL, HTTPS, custom objects) unresolved, so a static
+NAT without port forwarding can be told apart from one the policy limits to a few ports.
+
 Central NAT mode (`central_nat: true`): policies don't reference VIPs, so every
 enabled VIP is taken as published from any source, reach wan (no interface to
 judge by), with a note saying the policy wasn't checked. IPv6 VIPs (vip6), proxy policies and global (header /
@@ -56,7 +64,7 @@ import re
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from collectors.base import as_list
-from collectors.published.base import SCOPES, Published, expand
+from collectors.published.base import SCOPES, Published, UnusedNat, expand
 
 NAME = "fortimanager"
 IMPLEMENTED = True
@@ -269,21 +277,25 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                             scope="unrestricted", reach="wan")
             continue
 
+        used: Dict[str, set] = collections.defaultdict(set)   # VIP -> {"live", "disabled", "deny"}
         for path, pkg in _packages(_rpc(session, base, f"/pm/pkg/adom/{adom}")):
             scope = [f"{s.get('name')}/{s.get('vdom')}" if s.get("vdom") else str(s.get("name"))
                      for s in as_list(pkg.get("scope member")) if isinstance(s, dict)]
             container = f"{adom}/{path}"
             for pol in _rpc(session, base, f"/pm/config/adom/{adom}/pkg/{path}/firewall/policy"):
-                if not _on(pol.get("status", "enable")) or not _on(pol.get("action")):
+                dst = _names(pol.get("dstaddr"))
+                hit = [n for d in dst for n in (groups.get(d) or [d]) if n in vips]
+                live = _on(pol.get("status", "enable")) and _on(pol.get("action"))
+                for vname in hit:   # any interface counts as use, internal ones included
+                    used[vname].add("live" if live else "disabled" if not _on(pol.get("status", "enable"))
+                                    else "deny")
+                if not live or not hit:
                     continue
                 reach = policy_reach(_names(pol.get("srcintf")), inet, wan)
                 if reach is None:
                     continue
-                dst = _names(pol.get("dstaddr"))
-                hit = [n for d in dst for n in (groups.get(d) or [d]) if n in vips]
-                if not hit:
-                    continue
                 scope_, detail = sources.classify(pol)
+                services = _names(pol.get("service"))
                 for vname in hit:
                     for m in _vip_mappings(vips[vname]):
                         for rng, port in _mapped(m):
@@ -295,6 +307,19 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                     str(m.get("protocol") or "") or None, scope_ != "strict", detail,
                                     m["_scope_names"] or scope,
                                     "range too wide to expand; not matched to hosts" if ips == [rng] and "-" in rng
-                                    else None, scope=scope_, reach=reach)
+                                    else None, scope=scope_, reach=reach, services=services)
+        for vname, vip in vips.items():
+            states = used.get(vname, set())
+            if "live" in states:
+                continue
+            maps = _vip_mappings(vip)
+            yield UnusedNat(NAME, adom, vname, ", ".join(sorted({str(m.get("extip") or "") for m in maps} - {""}))
+                            or None,
+                            str(vip.get("extport") or "") or None if _on(vip.get("portforward")) else None,
+                            ", ".join(f"{rng}:{port}" if port else rng for m in maps for rng, port in _mapped(m))
+                            or None,
+                            "disabled rule only" if "disabled" in states else "deny rule only" if states
+                            else "no rule",
+                            sorted({d for m in maps for d in m["_scope_names"]}))
         log(f"{adom}: source address types met: "
             + (", ".join(f"{t}={n}" for t, n in sources.types_seen.most_common()) or "none"))

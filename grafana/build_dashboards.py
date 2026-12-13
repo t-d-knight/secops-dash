@@ -808,6 +808,8 @@ PUB_SCOPE = "CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END"
 PUB_SCOPE_LABEL = (f"CASE {PUB_SCOPE} WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' "
                    "WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END")
 PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], {PUB_SCOPE})"
+NAT_VERDICT_COLORS = {"Target retired": "red", "Conflicting NAT": "orange", "Target stale": "orange",
+                      "All ports": "dark-yellow", "Target unknown": "dark-yellow", "OK": "green"}
 PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text",
                     "WAN only": "blue"}
 
@@ -831,6 +833,21 @@ EMAIL_EXTERNAL_HELP = {
                                   "first. Check each: decommission the VIP, or get the box a sensor.",
     "Published servers": "Servers the firewall publishes, broadest scope first. A server with several services "
                          "appears once per service.",
+    "Rules OK": "Published services whose target is alive and whose rule raised no issue.",
+    "Target retired": "Published services whose internal address only retired Falcon / LogicMonitor records ever "
+                      "held: the VIP outlived its server, or the address now belongs to something nothing knows. "
+                      "Remove the VIP, or find what answers there.",
+    "Target stale": "Known server, but Falcon hasn't seen it in 7 days and LogicMonitor doesn't have it up.",
+    "Target unknown": "Nothing has ever held the internal address: an appliance, Linux without a sensor, or a "
+                      "mistyped mapping.",
+    "Conflicting NAT": "Another VIP maps the same external address and port, on the same firewalls, to a different "
+                       "internal address: only one of them can win.",
+    "All ports": "Static NAT without port forwarding, and the policy's service is ALL: the whole internal host "
+                 "is published, not one service.",
+    "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
+                   "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
+    "Published services needing attention": "Every published service with an issue, worst first. Issues lists "
+                                            "all of them; Verdict is the first.",
     "Phishing (range)": "Check Point phishing events (including suspected) in the range.",
     "Malware (range)": "Check Point malware events (including suspected) in the range.",
     "Suspicious (range)": "Events Check Point marked suspicious rather than confirmed, in the range.",
@@ -1017,6 +1034,43 @@ def email_external():
         FROM {PUB_BASE} WHERE {PUB_WHERE} AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL)
         ORDER BY {PUB_RANK}, 1, p.rule_id LIMIT 1000""", h=10,
             overrides=[map_cell("Scope", PUB_SCOPE_COLORS), map_cell("Falcon", {"No": "orange"})])
+    b.row("NAT rule health", note="Is each published service still pointing at something alive, and is the rule "
+          "sound. **Target**: Live (Falcon in 7 days or LogicMonitor up), Live, unmanaged (only Falcon's unmanaged "
+          "inventory sees it), Stale (known, nothing current), Retired (only retired records held the address), "
+          "Unknown (nothing ever has). Unused VIPs: no enabled ACCEPT policy uses them; proxy and global policies "
+          "aren't read, so check before deleting.")
+    chk_where = "NOT c.retired AND c.site_label IN ($site)"
+    chk_cnt = f"SELECT count(*) FROM published_checks c WHERE {chk_where}"
+    for label, cond, th, w in (("Rules OK", "c.verdict = 'OK'", [{"color": "green", "value": None}], 4),
+                               ("Target retired", "'Target retired' = ANY(c.issues)", RED_AT_1, 3),
+                               ("Target stale", "'Target stale' = ANY(c.issues)", ORANGE_AT_1, 3),
+                               ("Target unknown", "'Target unknown' = ANY(c.issues)", ORANGE_AT_1, 3),
+                               ("Conflicting NAT", "'Conflicting NAT' = ANY(c.issues)", ORANGE_AT_1, 4),
+                               ("All ports", "'All ports' = ANY(c.issues)", ORANGE_AT_1, 3)):
+        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=th, w=w)
+    b.stat("Unused VIPs", "SELECT count(*) FROM published_unused WHERE NOT retired AND site_label IN ($site)",
+           thresholds=ORANGE_AT_1, w=4)
+    b.table("Published services needing attention", f"""
+        SELECT c.verdict AS "Verdict", array_to_string(c.issues, ', ') AS "Issues", c.target_state AS "Target",
+               c.target_name AS "Server", c.target_seen AS "Last seen",
+               c.int_ip || coalesce(':' || c.int_port, '') AS "Internal",
+               coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS "External",
+               array_to_string(c.services, ', ') AS "Services",
+               c.rule_id || coalesce(' ' || c.rule_name, '') AS "Rule", c.object_name AS "Object",
+               c.container AS "Where", array_to_string(c.device_scope, ', ') AS "Devices",
+               {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
+        FROM published_checks c WHERE {chk_where} AND c.verdict <> 'OK'
+        ORDER BY array_position(ARRAY['Target retired', 'Conflicting NAT', 'Target stale', 'All ports',
+                                      'Target unknown'], c.verdict), {PUB_RANK.replace('p.', 'c.')}, c.int_ip
+        LIMIT 1000""", h=10, overrides=[map_cell("Verdict", NAT_VERDICT_COLORS), map_cell("Scope", PUB_SCOPE_COLORS)])
+    b.table("Unused VIPs", """
+        SELECT u.reason AS "Why unused", u.object_name AS "Object",
+               coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, '') AS "External", u.int_addr AS "Internal",
+               u.container AS "Where", array_to_string(u.device_scope, ', ') AS "Devices", u.site_label AS "Site",
+               u.first_seen AS "First seen"
+        FROM published_unused u WHERE NOT u.retired AND u.site_label IN ($site)
+        ORDER BY array_position(ARRAY['disabled rule only', 'deny rule only', 'no rule'], u.reason), u.object_name
+        LIMIT 1000""", h=8)
     return dashboard("secops-email-external", "Email & External Exposure",
                      "Check Point HEC email threats, DMARC alignment from parsedmarc, Hadrian external attack surface, "
                      "and what the firewall publishes.", b, help=EMAIL_EXTERNAL_HELP)

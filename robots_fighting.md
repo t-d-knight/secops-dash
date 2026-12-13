@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: NAT rule health (stage 1: live targets, rule checks, unused VIPs)
+- **Status:** pushed to `main`; needs `./deploy.sh` (schema: `services` column, `published_unused`, view
+  `published_checks`), a `published_services` run, and `grafana/push_dashboards.py`.
+- **Changed:** FortiManager adapter also yields `UnusedNat` (VIPs no enabled ACCEPT policy uses, any
+  interface) and each record's policy service names. Collector stores unused VIPs in `published_unused`
+  (retired only on a complete pull, as before). View `published_checks`: target Live / Live, unmanaged /
+  Stale / Retired / Unknown, issues Conflicting NAT and All ports. New "NAT rule health" row on Email &
+  External. Probe prints unused and service counts. Exposure, tags and cve_watch unchanged.
+- **Assumed:** LogicMonitor device is up if hostStatus is "normal" or it sent data in 2 days; Falcon
+  host live if seen in 7 days (as the worklist's active hosts).
+- **Verified:** e2e: new NAT health checks pass (each target state, conflict, all ports, three unused
+  reasons, internal-only VIP not unused); probe output counts only; 3 failures are the same pre-existing
+  morning-only ones.
+- **Not verified:** live FortiManager returns `service` on policies in the shape assumed (list of names
+  or {name}); proxy / global policies not read, so a VIP only they use shows as unused.
+- **Next:** stage 2, Falcon listen events per internal port; stage 3, FortiManager policy hit counts via
+  device proxy; stage 4, FortiAnalyzer session outcomes per rule.
+
 ### 2026-12-13, Claude for TK: charts lost everything after local midnight until 11:00
 - **Status:** pushed to `main`; dashboards need re-pushing (`grafana/push_dashboards.py`).
 - **Changed:** `IN_RANGE_TS` / `IN_RANGE_D` in `grafana/build_dashboards.py` (every dashboard's time

@@ -1241,8 +1241,8 @@ def main() -> int:
                     "10.1.5.20": "wan/internet"},
           f"reach: wan1 / any = WAN; an internet-named interface = internet; a WAN rule whose external address the "
           f"external scan sees counts as internet: {reach}")
-    check(sorted(pub) == ["10.1.5.20", "10.1.5.40", "10.1.5.41", "10.1.5.50", "10.1.5.51", "10.1.5.52", "10.1.5.70", "10.1.5.80",
-                          "10.1.5.90", "10.1.5.91"],
+    check(sorted(pub) == ["10.1.5.20", "10.1.5.40", "10.1.5.41", "10.1.5.46", "10.1.5.50", "10.1.5.51", "10.1.5.52",
+                          "10.1.5.70", "10.1.5.80", "10.1.5.90", "10.1.5.91"],
           f"only enabled ACCEPT policies from internet interfaces to a VIP; ranges expanded, disabled real server "
           f"left out: {sorted(pub)}")
     check(pub["10.1.5.40"][:4] == ("10", "443", True, None) and pub["10.1.5.40"][7] == "unrestricted",
@@ -1321,33 +1321,67 @@ def main() -> int:
         return r.returncode, st, n
     mock_vendors.FMG_MODE = "fail"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and n == 10, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
+    check(rc == 1 and st[0] == "error" and n == 11, f"FortiManager unreachable: run fails, rows kept ({rc}, {st[0]}, {n})")
     mock_vendors.FMG_MODE = "empty"
     rc, st, n = published_run()
-    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 10,
+    check(rc == 1 and st[0] == "error" and "returned nothing" in st[1] and n == 11,
           f"empty pull after a full one (the only source): rows kept, run fails ({st[0]}, {n})")
     mock_vendors.FMG_MODE = "ok"
     cfg_f5 = os.path.join(tmp, "config-f5.yaml")
     open(cfg_f5, "w").write(open(cfgp).read().replace(
         'sources: [{{name: fmg'.replace("{{", "{"), 'sources: [{name: edge, type: f5_bigip}, {name: fmg'))
     rc, st, n = published_run(cfg_f5)
-    check(st[0] == "partial" and "not built yet" in st[1] and n == 10,
+    check(st[0] == "partial" and "not built yet" in st[1] and n == 11,
           f"a placeholder source reports 'not built yet', the others still run ({st[0]}, {n})")
     gone = mock_vendors.FMG_POLICIES["default"].pop(0)
     rc, st, n = published_run()
-    check(st[0] == "ok" and n == 9, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
+    check(st[0] == "ok" and n == 10, f"a policy removed on the firewall: its service retired ({st[0]}, {n})")
     mock_vendors.FMG_POLICIES["default"].insert(0, gone)
     published_run()
     r = subprocess.run([sys.executable, "tools/published_probe.py", "--config", cfgp], cwd=ROOT,
                        capture_output=True, text=True)
-    check(r.returncode == 0 and "published services: 10 (unrestricted 3, geo 3, broad 3, strict 1)" in r.stdout
+    check(r.returncode == 0 and "published services: 11 (unrestricted 3, geo 3, broad 3, strict 2)" in r.stdout
           and "by broadest scope (what the Exposure- tags would say): unrestricted 2, geo 0, broad 0, strict 1" in r.stdout
           and "source address types met:" in r.stdout
-          and "by reach (interface the rule admits from): internet 1, wan 9" in r.stdout
+          and "by reach (interface the rule admits from): internet 2, wan 9" in r.stdout
           and "WAN records: 9; external address seen by the external scan (-> internet-facing): 1; not seen "
               "(-> WAN available): 8, of which with a globally routable external address: 0" in r.stdout
-          and "matched to a known server: 3, with a Falcon sensor: 3" in r.stdout and "10.1.5" not in r.stdout,
-          f"probe: counts only, no addresses ({r.stdout[-400:]})")
+          and "matched to a known server: 3, with a Falcon sensor: 3" in r.stdout and "10.1.5" not in r.stdout
+          and "NAT objects no enabled ACCEPT rule uses: 3 (no rule 1, disabled rule only 1, deny rule only 1)"
+              in r.stdout
+          and "services read on 11 of 11 records; whole host published (no port forward, service ALL): 1" in r.stdout,
+          f"probe: counts only, no addresses ({r.stdout[-600:]})")
+
+    print("== NAT rule health (published_checks, published_unused)")
+    unused = dict(q(cur, "SELECT object_name, reason || ' @ ' || site_label FROM published_unused WHERE NOT retired"))
+    conn.commit()
+    check(unused == {"vip-unused": "no rule @ Riverside Health", "vip-off": "disabled rule only @ Riverside Health",
+                     "vip-denied": "deny rule only @ Riverside Health"},
+          f"unused VIPs: no policy / disabled only / deny only; one an internal policy uses isn't unused: {unused}")
+    # a retired server still behind the negate VIP, a stale one behind the SDN VIP, an unmanaged device behind
+    # one address of the range VIP
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags,
+                                       site_label, retired)
+                   VALUES ('falcon', 'aid90', 'RVH-GONE01', 'server', now() - interval '60 days', '{10.1.5.90}',
+                           '{}', 'Riverside Health', TRUE),
+                          ('falcon', 'aid91', 'RVH-SLEEPY01', 'server', now() - interval '20 days', '{10.1.5.91}',
+                           '{}', 'Riverside Health', FALSE),
+                          ('falcon_unmanaged', 'u50', NULL, NULL, now(), '{10.1.5.50}', '{}', 'Riverside Health',
+                           FALSE)""")
+    conn.commit()
+    chk = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, target_state, verdict, array_to_string(issues, ',')
+                                           FROM published_checks WHERE NOT retired""")}
+    conn.commit()
+    want = {"10.1.5.40": ("Live", "OK", ""), "10.1.5.41": ("Live", "Conflicting NAT", "Conflicting NAT"),
+            "10.1.5.46": ("Unknown", "Target unknown", "Target unknown,Conflicting NAT"),
+            "10.1.5.90": ("Retired", "Target retired", "Target retired,All ports"),
+            "10.1.5.91": ("Stale", "Target stale", "Target stale"),
+            "10.1.5.50": ("Live, unmanaged", "OK", ""), "10.1.5.51": ("Unknown", "Target unknown", "Target unknown")}
+    got = {ip: chk.get(ip) for ip in want}
+    check(got == want, f"target live / unmanaged / stale / retired / unknown; same external address to two servers "
+                       f"conflicts; no port forward with service ALL publishes the whole host: {got}")
+    cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50')")
+    conn.commit()
 
     # a second watch beside the first: its own CVEs, rows and per-CVE table; the oldest watch is listed first
     cfg_two = os.path.join(tmp, "config-two-watches.yaml")

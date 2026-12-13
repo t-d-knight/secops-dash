@@ -22,11 +22,32 @@ class Published:
     note: Optional[str] = None
     scope: Optional[str] = None     # unrestricted | geo | broad | strict (see SCOPES); None -> from src_any
     reach: str = "internet"         # internet | wan (see REACHES): which side of the edge the rule admits from
+    services: List[str] = field(default_factory=list)   # the rule's service objects as named ("ALL", "HTTPS");
+                                                        # [] = not read. Ports when the NAT doesn't fix them.
 
     def __post_init__(self):
         if self.scope is None:
             self.scope = "unrestricted" if self.src_any else "strict"
         self.src_any = self.scope != "strict"
+
+
+@dataclass
+class UnusedNat:
+    """A NAT object (VIP, virtual server) no enabled ACCEPT rule uses, on any interface: config to clean up, or a
+    rule someone disabled and forgot. Not exposure, so it never reaches the tags or cve_watch."""
+    source: str
+    container: str                  # e.g. ADOM
+    object_name: str
+    ext_ip: Optional[str]
+    ext_port: Optional[str]
+    int_addr: Optional[str]         # mapped address(es) / real servers as configured, comma-joined
+    reason: str                     # see UNUSED_REASONS
+    device_scope: List[str] = field(default_factory=list)
+
+
+# Why a NAT object counts as unused. Adapters only read some rule types (see each adapter's docstring), so an
+# object used only by one they don't read shows here too: check before deleting.
+UNUSED_REASONS = ("no rule", "disabled rule only", "deny rule only")
 
 
 # Who can reach a published service, broadest first. Everything but strict is reachable from the

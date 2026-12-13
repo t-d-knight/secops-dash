@@ -34,10 +34,17 @@ the inter-site WAN). A wan record is "WAN available" unless the external scan
 sees its external address (view published_exposure); only then does it count
 as internet-facing.
 
+It may also yield `UnusedNat` records (base.py): NAT objects no enabled ACCEPT
+rule uses, with `reason` from base.UNUSED_REASONS. They're stored apart, in
+`published_unused`, and never count as exposure.
+
+`services` lists the rule's service objects by name, unresolved ([] = not read).
+
 Adding a vendor: copy one of the placeholders, fill in fetch(), set IMPLEMENTED,
 add a mock and a test in tests/. Nothing else changes.
 """
 from collectors.published import cisco_fmc, f5_bigip, fortimanager
-from collectors.published.base import MAX_RANGE, REACHES, SCOPE_LABEL, SCOPES, Published, expand  # noqa: F401
+from collectors.published.base import (MAX_RANGE, REACHES, SCOPE_LABEL, SCOPES, UNUSED_REASONS,  # noqa: F401
+                                       Published, UnusedNat, expand)
 
 ADAPTERS = {m.NAME: m for m in (fortimanager, f5_bigip, cisco_fmc)}

@@ -15,6 +15,10 @@ holding that IP on a NIC, else a LogicMonitor device listing it. The match is
 stored for reading convenience; cve_watch.py and tools/falcon_tag_sync.py
 match again at their own run time against the current hosts.
 
+NAT objects no enabled ACCEPT rule uses go to published_unused (cleanup, never exposure), retired the same way.
+View published_checks (db_schema.py) adds, at read time, whether each row's target is still alive and whether
+the rule is sound (conflicting NAT, whole host published).
+
 Safety for the tag writer downstream: rows are retired only for a source that
 returned a complete, non-empty pull. A source that fails, or comes back empty
 when it had rows before, keeps its previous rows and makes the run 'partial'
@@ -26,14 +30,24 @@ Config (collectors.published_services):
     - {name: fmg, type: fortimanager, base_url: ..., ...}   # see the adapter's docstring
   secrets.yaml: collectors.published_services.sources: [{name: fmg, api_key: ...}]
 """
+import ipaddress
+import re
 from typing import Any, Dict, List, Tuple
 
 from collectors.base import RunContext, TextArray, upsert_rows
-from collectors.published import ADAPTERS, REACHES, SCOPES
+from collectors.published import ADAPTERS, REACHES, SCOPES, UNUSED_REASONS, Published, UnusedNat
 from http_client import make_session
 from site_resolver import SiteContext
 
 NAME = "published_services"
+
+
+def _is_ip(v: str) -> bool:
+    try:
+        ipaddress.ip_address(v)
+        return True
+    except ValueError:
+        return False
 
 
 def host_ip_map(cur) -> Dict[str, Tuple[str, str, str, str]]:
@@ -70,13 +84,15 @@ def run(ctx: RunContext) -> Dict[str, Any]:
             continue
         session = make_session(timeout=int(src.get("timeout", 120)), verify=src.get("verify_tls", True))
         try:
-            found = list(adapter.fetch(src, session, lambda m, n=name: ctx.log(f"{n}: {m}")))
+            got = list(adapter.fetch(src, session, lambda m, n=name: ctx.log(f"{n}: {m}")))
         except Exception as e:   # one source down must not take the others (or their rows) with it
             st["error"] = f"{type(e).__name__}: {e}"[:400]
             failed.append(name)
             ctx.log(f"{name}: FAILED {st['error']}")
             continue
 
+        found = [p for p in got if isinstance(p, Published)]
+        unused = [u for u in got if isinstance(u, UnusedNat)]
         rows = []
         for p in found:
             key = "|".join([p.container, p.rule_id, p.object_name or "", ",".join(sorted(p.device_scope)),
@@ -91,7 +107,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
                 "rule_id": p.rule_id, "rule_name": p.rule_name, "object_name": p.object_name,
                 "ext_ip": p.ext_ip, "ext_port": p.ext_port, "int_ip": p.int_ip, "int_port": p.int_port,
                 "protocol": p.protocol, "src_any": p.src_any, "src_scope": p.scope, "src_detail": p.src_detail, "reach": p.reach,
-                "device_scope": TextArray(p.device_scope), "note": p.note, "host_key": hk, "aid": aid,
+                "device_scope": TextArray(p.device_scope), "services": TextArray(p.services), "note": p.note, "host_key": hk, "aid": aid,
                 "site_label": label, "site_tag": tag, "site_matched_by": by,
                 "collected_at": ctx.run_started, "retired": False,
             })
@@ -104,7 +120,22 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         upsert_rows(ctx.conn, "published_services", rows, ["source_name", "service_key"])
         cur.execute("UPDATE published_services SET retired = TRUE WHERE source_name = %s AND collected_at < %s "
                     "AND NOT retired", (name, ctx.run_started))
-        st.update({"services": len(rows), "retired": cur.rowcount,
+        retired = cur.rowcount
+        urows = []
+        for u in unused:
+            first = re.split(r"[-/:,\s]", (u.int_addr or "").strip())[0]   # the first mapped address decides the site
+            m = ctx.resolver.resolve(SiteContext(ips=[first] if _is_ip(first) else []))
+            urows.append({"source": u.source, "source_name": name,
+                          "unused_key": "|".join([u.container, u.object_name, ",".join(sorted(u.device_scope))]),
+                          "container": u.container, "object_name": u.object_name, "ext_ip": u.ext_ip,
+                          "ext_port": u.ext_port, "int_addr": u.int_addr, "reason": u.reason,
+                          "device_scope": TextArray(u.device_scope), "site_label": m.label, "site_tag": m.key,
+                          "collected_at": ctx.run_started, "retired": False})
+        upsert_rows(ctx.conn, "published_unused", urows, ["source_name", "unused_key"])
+        cur.execute("UPDATE published_unused SET retired = TRUE WHERE source_name = %s AND collected_at < %s "
+                    "AND NOT retired", (name, ctx.run_started))
+        st.update({"services": len(rows), "retired": retired,
+                   "unused_nat": {r_: sum(1 for u in urows if u["reason"] == r_) for r_ in UNUSED_REASONS},
                    "by_scope": {sc: sum(1 for r in rows if r["src_scope"] == sc) for sc in SCOPES},
                    "by_reach": {re_: sum(1 for r in rows if r["reach"] == re_) for re_ in REACHES},
                    "matched_to_host": sum(1 for r in rows if r["host_key"]),
