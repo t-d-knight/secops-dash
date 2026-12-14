@@ -179,6 +179,31 @@ DISCOVER_APPS = [
     # collectors/server_roles.py: IIS installed on a server LogicMonitor doesn't give the IIS category
     {"id": "app5", "vendor": "Microsoft Corporation", "name": "Internet Information Services", "host": {"aid": "aid4"}},
 ]
+# collectors/front_ends.py: NetScaler NITRO (/adc/nitro/v1/config/..., headers X-NITRO-USER u / X-NITRO-PASS p).
+#   web-lb   10.1.5.50:443  UP, group web-sg: 10.1.5.40:443 UP (RVH-WEB04), 10.1.7.11:443 DOWN
+#   app-lb   10.1.5.51:8080 UP (the firewall forwards 443: port not on the front end)
+#   api-lb   10.1.5.70:8443 UP, group api-sg: 10.1.7.30:8443 DOWN (no live backend)
+#   cs-front 10.1.5.80:443  DOWN, -> inner-lb (no address) service 10.1.7.20:8443 UP
+#   spare-lb 10.1.8.1:443   UP, nothing bound, no firewall rule
+NITRO = {
+    "lbvserver": [
+        {"name": "web-lb", "ipv46": "10.1.5.50", "port": 443, "servicetype": "SSL", "curstate": "UP"},
+        {"name": "app-lb", "ipv46": "10.1.5.51", "port": 8080, "servicetype": "HTTP", "curstate": "UP"},
+        {"name": "api-lb", "ipv46": "10.1.5.70", "port": 8443, "servicetype": "SSL", "curstate": "UP"},
+        {"name": "inner-lb", "ipv46": "0.0.0.0", "port": 0, "servicetype": "HTTP", "curstate": "UP"},
+        {"name": "spare-lb", "ipv46": "10.1.8.1", "port": 443, "servicetype": "SSL", "curstate": "UP"}],
+    "csvserver": [{"name": "cs-front", "ipv46": "10.1.5.80", "port": 443, "servicetype": "SSL",
+                   "curstate": "DOWN"}],
+    "lbvserver_servicegroup_binding": [{"name": "web-lb", "servicegroupname": "web-sg"},
+                                       {"name": "api-lb", "servicegroupname": "api-sg"}],
+    "lbvserver_service_binding": [{"name": "inner-lb", "servicename": "svc-inner", "ipv46": "10.1.7.20",
+                                   "port": 8443, "curstate": "UP"}],
+    "servicegroup_servicegroupmember_binding": [
+        {"servicegroupname": "web-sg", "ip": "10.1.5.40", "port": 443, "svrstate": "UP"},
+        {"servicegroupname": "web-sg", "ip": "10.1.7.11", "port": 443, "svrstate": "DOWN"},
+        {"servicegroupname": "api-sg", "ip": "10.1.7.30", "port": 8443, "svrstate": "DOWN"}],
+    "csvserver_cspolicy_binding": [{"name": "cs-front", "policyname": "pol1", "targetlbvserver": "inner-lb"}],
+}
 # collectors/listening_ports.py: grouped NetworkListen / NetworkAccept rows (fields as the query groups them)
 LISTEN_EVENTS = [
     {"aid": "aid13", "#event_simpleName": "NetworkListenIP4", "LocalPort": "443", "Protocol": "6", "events": "1"},
@@ -566,6 +591,15 @@ class H(BaseHTTPRequestHandler):
         CALLS.append(("GET", p, q))
         if p.startswith("/hc/"):   # dead-man's-switch pings carry no auth
             return self._send_text("OK")
+        if p.startswith("/adc/nitro/v1/config/"):
+            if self.headers.get("X-NITRO-USER") != "u" or self.headers.get("X-NITRO-PASS") != "p":
+                return self._send({"errorcode": 354, "message": "Invalid username or password"}, 401)
+            res = p.rsplit("/", 1)[1]
+            if res.endswith("_binding"):
+                assert q.get("bulkbindings") == ["yes"], q
+            if res not in NITRO:
+                return self._send({"errorcode": 258, "message": "No such resource"}, 404)
+            return self._send({"errorcode": 0, "message": "Done", "severity": "NONE", res: NITRO[res]})
         if p.startswith("/lm/santaba/rest/"):
             if not lm_signature_ok(self.headers.get("Authorization") or "", "GET", p[len("/lm/santaba/rest"):]):
                 return self._send({"errorMessage": "Authentication failed", "errorCode": 1401}, 401)

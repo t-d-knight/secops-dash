@@ -383,6 +383,15 @@ collectors:
     lookback_days: 14             # process search on the first run / --full; then since the last good run
     process_keep_days: 90         # ASSUMED: a role process seen once in this long still counts
     search_timeout_s: 600
+  # Load balancers / reverse proxies the firewall publishes to, read so NAT rule health can follow a rule through
+  # to the servers behind them (collectors/front_ends.py; read-only). Every virtual server address read here
+  # counts as a front end. NetScaler: NITRO API, a read-only system user (command policy read-only), trusted from
+  # this server only; one source per appliance or HA pair.
+  front_ends:
+    enabled: false
+    sources:
+      - {name: adc-external, type: netscaler, base_url: "https://adc.example.org", verify_tls: true}
+    # username / password -> secrets.yaml: collectors.front_ends.sources: [{name: adc-external, username: ..., password: ...}]
   # Ports the servers the firewall publishes to actually listen on / accept connections on (NG-SIEM
   # NetworkListen* / NetworkAccept* events), for NAT rule health (view published_checks). Runs after
   # published_services; searches only those servers. A listener shows when its service starts, so history

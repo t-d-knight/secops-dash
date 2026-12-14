@@ -1241,6 +1241,31 @@ DDL_STATEMENTS = [
         PRIMARY KEY (name, cidr)
     );
     """,
+    # What each front end forwards to (collectors/front_ends.py, e.g. NetScaler): one row per virtual server and
+    # backend ip:port; a vserver with nothing bound has one row with backend_ip NULL. Every vip is a front end
+    # for published_checks, alongside published_front_ends.
+    """
+    CREATE TABLE IF NOT EXISTS front_end_services (
+        source         TEXT NOT NULL,            -- adapter: netscaler
+        source_name    TEXT NOT NULL,
+        row_key        TEXT NOT NULL,
+        vserver        TEXT,
+        vserver_type   TEXT,                     -- lb | cs
+        vip            TEXT,
+        vport          TEXT,                     -- NULL = any port
+        protocol       TEXT,                     -- servicetype: HTTP, SSL, TCP, ...
+        vserver_state  TEXT,                     -- UP | DOWN | OUT OF SERVICE
+        backend_ip     TEXT,
+        backend_port   TEXT,
+        backend_state  TEXT,
+        via            TEXT,                     -- service / service group (and lb vserver for cs)
+        first_seen     TIMESTAMPTZ NOT NULL DEFAULT now(),
+        collected_at   TIMESTAMPTZ NOT NULL,
+        retired        BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (source_name, row_key)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_front_end_services_vip ON front_end_services (vip) WHERE NOT retired;",
     # Ports Falcon saw servers listen on or accept connections on (collectors/listening_ports.py, NG-SIEM
     # NetworkListen* / NetworkAccept* events), accumulated: a listener shows when its service starts, so
     # history builds over restarts (monthly patching).
@@ -1318,7 +1343,10 @@ DDL_STATEMENTS = [
     # and port, on the same devices, to a different internal address); All ports (no port forward, and the
     # rule's service is ALL: the whole host is published); Port not seen (stage 2: a live Falcon target never seen
     # listening on or accepting any of the rule's ports in 35 days, raised only once listen history is 30 days
-    # old -- ASSUMED, a listener shows when its service starts). verdict = the first issue, else OK.
+    # old -- ASSUMED, a listener shows when its service starts); for a rule into a front end the collector reads
+    # (front_end_services): Port not on front end (no virtual server on the address serves the rule's port),
+    # Front end down (none that does is UP), No live backend (it's UP but no backend is). verdict = the first
+    # issue, else OK.
     # port_state: Listening (every port seen) | Partly seen | Not seen | No sensor (no live Falcon target) |
     #             All ports (not checked) | Unknown ports | Front end
     r"""
@@ -1326,6 +1354,7 @@ DDL_STATEMENTS = [
     SELECT x.*, coalesce(x.issues[1], 'OK') AS verdict
     FROM (
         SELECT p.*, t.target_state, pt.port_state, pt.ports_seen, pt.ports_checked,
+               fb.vservers AS fe_vservers, fb.backends AS fe_backends, fb.backends_up AS fe_backends_up,
                coalesce(fe.name, fa.hostname, lm.display_name, fu.hostname, fr.hostname, lr.display_name) AS target_name,
                CASE WHEN t.target_state = 'Retired' THEN greatest(fr.last_seen, lr.last_data_at)
                     ELSE greatest(fa.last_seen, lm.last_data_at, fu.last_seen) END AS target_seen,
@@ -1333,15 +1362,39 @@ DDL_STATEMENTS = [
                    CASE t.target_state WHEN 'Retired' THEN 'Target retired' WHEN 'Stale' THEN 'Target stale'
                                        WHEN 'Unknown' THEN 'Target unknown' END,
                    CASE WHEN c.conflict THEN 'Conflicting NAT' END,
+                   CASE WHEN fb.vip_known AND fb.vservers = 0 THEN 'Port not on front end'
+                        WHEN fb.vservers > 0 AND NOT fb.any_up THEN 'Front end down'
+                        WHEN fb.vservers > 0 AND fb.backends_up = 0 THEN 'No live backend' END,
                    CASE WHEN pt.port_state = 'Not seen' AND lh.days >= 30 THEN 'Port not seen' END,
                    CASE WHEN p.ext_port IS NULL AND p.int_port IS NULL
                              AND EXISTS (SELECT 1 FROM unnest(p.services) sv WHERE upper(sv) = 'ALL')
                         THEN 'All ports' END
                ], NULL) AS issues
         FROM published_exposure p
-        LEFT JOIN LATERAL (SELECT f.name FROM published_front_ends f
-                           WHERE p.int_ip ~ '^\d{1,3}(\.\d{1,3}){3}$' AND p.int_ip::inet <<= f.cidr
-                           ORDER BY masklen(f.cidr) DESC LIMIT 1) fe ON TRUE
+        LEFT JOIN LATERAL (SELECT x.name FROM (
+                               SELECT f.name, masklen(f.cidr) AS m FROM published_front_ends f
+                               WHERE p.int_ip ~ '^\d{1,3}(\.\d{1,3}){3}$' AND p.int_ip::inet <<= f.cidr
+                               UNION ALL
+                               SELECT s.source_name, 129 FROM front_end_services s
+                               WHERE NOT s.retired AND s.vip = p.int_ip) x
+                           ORDER BY x.m DESC LIMIT 1) fe ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT EXISTS (SELECT 1 FROM front_end_services s0 WHERE NOT s0.retired AND s0.vip = p.int_ip)
+                       AS vip_known,
+                   count(DISTINCT (s.vserver_type, s.vserver)) AS vservers,
+                   coalesce(bool_or(upper(coalesce(s.vserver_state, '')) = 'UP'), FALSE) AS any_up,
+                   count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS backends,
+                   count(DISTINCT (s.backend_ip, s.backend_port))
+                       FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') AS backends_up
+            FROM front_end_services s
+            WHERE NOT s.retired AND s.vip = p.int_ip
+              AND (s.vport IS NULL OR cardinality(p.ports) = 0 OR 'all' = ANY(p.ports)
+                   OR EXISTS (SELECT 1 FROM unnest(p.ports) sp
+                              WHERE sp ~ '^(tcp|udp|sctp)/\d+(-\d+)?$' AND s.vport ~ '^\d+$'
+                                AND s.vport::int BETWEEN split_part(split_part(sp, '/', 2), '-', 1)::int
+                                    AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
+                                                 split_part(split_part(sp, '/', 2), '-', 1))::int))
+        ) fb ON TRUE
         LEFT JOIN LATERAL (SELECT a.hostname, a.last_seen, a.source_asset_id AS aid FROM assets a
                            WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
                            ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE

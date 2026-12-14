@@ -7,8 +7,8 @@ published_checks, db_schema.py).
 Each run searches since the last good run (first run / --full: lookback_days) for
   NetworkListenIP4 / IP6   a process started listening (LocalPort, Protocol)
   NetworkAcceptIP4 / IP6   an inbound connection was accepted on LocalPort
-on the managed Falcon hosts holding an internal address published_services points at (nothing else is
-searched), leaving out listeners bound to loopback only. Rows accumulate: a port keeps its first_seen and
+on the managed Falcon hosts holding an internal address published_services points at, or a front end's
+backend address (front_end_services) (nothing else is searched), leaving out listeners bound to loopback only. Rows accumulate: a port keeps its first_seen and
 gets last_seen = this run. A listener is only logged when its service starts, so a service running since
 before the search window shows only once it restarts or takes a connection; published_checks waits for 30
 days of history before calling a port "not seen".
@@ -38,10 +38,13 @@ EVENTS = {"NetworkListenIP4": "listen", "NetworkListenIP6": "listen",
 
 
 def targets(cur) -> List[str]:
-    """aids of managed Falcon hosts (seen in 30 days) holding an internal address something is published to."""
+    """aids of managed Falcon hosts (seen in 30 days) holding an internal address something is published to,
+    directly or as a backend of a front end (front_end_services)."""
     cur.execute("""SELECT DISTINCT a.source_asset_id FROM assets a
-                   JOIN published_services p ON NOT p.retired AND p.int_ip = ANY(a.ips)
                    WHERE a.source = 'falcon' AND NOT a.retired AND a.last_seen > now() - interval '30 days'
+                     AND (EXISTS (SELECT 1 FROM published_services p WHERE NOT p.retired AND p.int_ip = ANY(a.ips))
+                          OR EXISTS (SELECT 1 FROM front_end_services f
+                                     WHERE NOT f.retired AND f.backend_ip = ANY(a.ips)))
                    ORDER BY 1""")
     return [r[0] for r in cur.fetchall()]
 

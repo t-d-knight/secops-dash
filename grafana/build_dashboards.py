@@ -809,8 +809,10 @@ PUB_SCOPE_LABEL = (f"CASE {PUB_SCOPE} WHEN 'unrestricted' THEN 'Unrestricted' WH
                    "WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END")
 PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], {PUB_SCOPE})"
 NAT_VERDICT_COLORS = {"Target retired": "red", "Conflicting NAT": "orange", "Target stale": "orange",
-                      "Port not seen": "orange", "All ports": "dark-yellow", "Target unknown": "dark-yellow",
+                      "Port not seen": "orange", "Port not on front end": "red", "Front end down": "red",
+                      "No live backend": "red", "All ports": "dark-yellow", "Target unknown": "dark-yellow",
                       "OK": "green"}
+FE_STATE_COLORS = {"UP": "green", "DOWN": "red", "OUT OF SERVICE": "orange"}
 PORT_STATE_COLORS = {"Listening": "green", "Partly seen": "dark-yellow", "Not seen": "orange", "No sensor": "text",
                      "All ports": "dark-yellow", "Unknown ports": "text", "Front end": "blue"}
 PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text",
@@ -1011,6 +1013,12 @@ NAT_HELP = {
                  "is published, not one service.",
     "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
                    "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
+    "Port not on front end": "Rules forwarding to a load balancer address on a port none of its virtual servers "
+                             "serve: the rule and the load balancer disagree.",
+    "Front end down": "Rules into a load balancer virtual server that isn't UP.",
+    "No live backend": "Rules into a load balancer virtual server that's UP with no backend UP: users get errors.",
+    "Behind the front ends": "Every virtual server on the load balancers the collector reads, with what it forwards "
+                             "to; the ones a firewall rule publishes first, then problems first.",
     "Ports listening": "Published services whose server Falcon saw listening on, or accepting, every port the "
                        "rule forwards, in the last 35 days.",
     "Port not seen": "A live Falcon server never seen listening on or accepting any of the rule's ports in 35 days: "
@@ -1102,7 +1110,8 @@ def published_nat():
                c.container AS "Where", array_to_string(c.device_scope, ', ') AS "Devices",
                {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
         FROM published_checks c WHERE {chk_where} AND c.verdict <> 'OK'
-        ORDER BY array_position(ARRAY['Target retired', 'Conflicting NAT', 'Target stale', 'Port not seen',
+        ORDER BY array_position(ARRAY['Target retired', 'Port not on front end', 'Front end down',
+                                      'No live backend', 'Conflicting NAT', 'Target stale', 'Port not seen',
                                       'All ports', 'Target unknown'], c.verdict), {PUB_RANK.replace('p.', 'c.')},
                  c.int_ip
         LIMIT 1000""", h=10, overrides=[map_cell("Verdict", NAT_VERDICT_COLORS), map_cell("Scope", PUB_SCOPE_COLORS),
@@ -1139,6 +1148,40 @@ def published_nat():
         WHERE {PUB_WHERE}
         GROUP BY 1, 2, 3, {PUB_RANK} ORDER BY 2, {PUB_RANK}, 4 DESC LIMIT 500""", h=10,
             overrides=[map_cell("Scope", PUB_SCOPE_COLORS)])
+    b.row("Front ends (load balancers)", note="Rules into a load balancer the collector reads (front_ends: "
+          "NetScaler), followed through to the servers behind it. Virtual server and backend state as the "
+          "appliance reports it; **Falcon saw** = the backend server listening on or accepting that port.")
+    for label, cond in (("Port not on front end", "'Port not on front end' = ANY(c.issues)"),
+                        ("Front end down", "'Front end down' = ANY(c.issues)"),
+                        ("No live backend", "'No live backend' = ANY(c.issues)")):
+        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=RED_AT_1, w=8)
+    b.table("Behind the front ends", """
+        SELECT coalesce(r.rules, '(no published rule)') AS "Published by", s.source_name AS "Front end",
+               s.vserver_type || ' ' || s.vserver AS "Virtual server",
+               s.vip || coalesce(':' || s.vport, '') AS "Address", s.protocol AS "Type",
+               s.vserver_state AS "State", coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)')
+                   AS "Backend", s.backend_state AS "Backend state",
+               coalesce(fa.hostname, lm.display_name) AS "Server",
+               CASE WHEN fa.aid IS NULL THEN 'No sensor'
+                    WHEN EXISTS (SELECT 1 FROM server_listen_ports lp WHERE lp.aid = fa.aid
+                                 AND lp.port::text = s.backend_port AND lp.last_seen > now() - interval '35 days')
+                    THEN 'Yes' ELSE 'Not seen' END AS "Falcon saw",
+               s.via AS "Via"
+        FROM front_end_services s
+        LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, '')
+                                             || ' (' || coalesce(p.ext_ip, '') || ')', ', ') AS rules
+                           FROM published_services p WHERE NOT p.retired AND p.int_ip = s.vip) r ON TRUE
+        LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a
+                           WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips)
+                           ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
+        LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l
+                           WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE
+        WHERE NOT s.retired
+        ORDER BY r.rules IS NULL, CASE WHEN upper(coalesce(s.vserver_state, '')) <> 'UP' THEN 0
+                                       WHEN upper(coalesce(s.backend_state, '')) <> 'UP' THEN 1 ELSE 2 END,
+                 s.source_name, s.vserver, s.backend_ip
+        LIMIT 2000""", h=10, overrides=[map_cell("State", FE_STATE_COLORS), map_cell("Backend state", FE_STATE_COLORS),
+                                        map_cell("Falcon saw", {"Yes": "green", "Not seen": "orange"})])
     return dashboard("secops-published-nat", "Published Services & NAT",
                      "What the firewalls publish to the internet and the WAN, what each NAT rule points at, whether "
                      "that target is alive, conflicting or whole-host NAT, and VIPs no policy uses.", b,

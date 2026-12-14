@@ -65,6 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: NAT rule health follows rules into NetScaler load balancers
+- **Status:** pushed to `main`; needs `./deploy.sh`, a read-only NITRO user per appliance, config
+  `collectors.front_ends`, then `collect.py --only front_ends`. Owner approved naming NetScaler.
+- **Changed:** new collector `front_ends` (adapter `netscaler`, NITRO GET only: lb / cs vservers, service
+  group and service bindings, cs policy targets) -> `front_end_services`. `published_checks`: every
+  vserver address is a front end; new issues Port not on front end, Front end down, No live backend.
+  `listening_ports` also searches the backends. Dashboard row "Front ends (load balancers)".
+  Exposure tiers and Exposure- tags unchanged (servers behind an external ADC aren't yet counted as
+  internet-facing: owner's call).
+- **Verified:** e2e all passed: bindings through groups, services and cs policies, each new issue, a
+  refused login keeps the rows.
+- **Not verified:** live NITRO field names and state values, port 0 / * / 65535 as any port, gateway
+  (vpnvserver) and GSLB vservers not read.
+
 ### 2026-12-14, Claude for TK: a short hostname two domains share no longer merges two servers
 - **Status:** pushed to `main`; needs `./deploy.sh`, then a `server_roles` run (cve_watch picks it up on
   its next run).

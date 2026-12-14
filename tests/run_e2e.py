@@ -97,6 +97,9 @@ collectors:
     front_ends: [{{name: adc-test, cidrs: ["10.1.5.52", "not-an-ip"]}}]
   server_roles: {{enabled: true}}
   listening_ports: {{enabled: true}}
+  front_ends:
+    enabled: true
+    sources: [{{name: adc, type: netscaler, base_url: "{M}/adc"}}]
 falcon_tag_sync: {{max_changes: 5}}
 cve_watch:
   enabled: true
@@ -119,6 +122,7 @@ collectors:
   entra: {tenants: [{name: main, client_id: ac, client_secret: as}]}
   dmarc: {password: p}
   published_services: {sources: [{name: fmg, api_key: fk}]}
+  front_ends: {sources: [{name: adc, username: u, password: p}]}
 notify: {pushover: {app_token: at, user_key: uk}}
 falcon_tag_sync: {client_id: tcid, client_secret: tsec}
 """
@@ -263,7 +267,7 @@ def main() -> int:
     rows = q(cur, "SELECT collector, status, error FROM collector_freshness ORDER BY 1")
     for r in rows:
         check(r[1] == "ok", f"collector {r[0]} status ok ({r[2] or ''})")
-    check(len(rows) == 15, f"15 collectors ran (got {len(rows)})")
+    check(len(rows) == 16, f"16 collectors ran (got {len(rows)})")
 
     print("== site resolution")
     sites = dict(q(cur, "SELECT source_asset_id, site_label || '/' || site_matched_by FROM assets"))
@@ -1439,10 +1443,11 @@ def main() -> int:
             "10.1.5.46": ("Unknown", "Target unknown", "Target unknown,Conflicting NAT"),
             "10.1.5.90": ("Retired", "Target retired", "Target retired,All ports"),
             "10.1.5.91": ("Stale", "Target stale", "Target stale"),
-            "10.1.5.50": ("Live, unmanaged", "OK", ""), "10.1.5.51": ("Unknown", "Target unknown", "Target unknown"),
+            "10.1.5.50": ("Front end", "OK", ""),
+            "10.1.5.51": ("Front end", "Port not on front end", "Port not on front end"),
             "10.1.5.52": ("Front end", "OK", "")}
     got = {ip: chk.get(ip) for ip in want}
-    check(got == want, f"target live / unmanaged / stale / retired / unknown; same external address to two servers "
+    check(got == want, f"target live / stale / retired / unknown / front end; same external address to two servers "
                        f"conflicts; no port forward with service ALL publishes the whole host: {got}")
     ports = dict(q(cur, "SELECT int_ip, array_to_string(ports, ' ') FROM published_services WHERE NOT retired "
                         "AND int_ip IN ('10.1.5.40', '10.1.5.41', '10.1.5.70', '10.1.5.90', '10.1.5.91')"))
@@ -1477,6 +1482,40 @@ def main() -> int:
     v = q(cur, "SELECT verdict, issues FROM published_checks WHERE NOT retired AND int_ip = '10.1.5.20'")
     conn.commit()
     check(v == [("Port not seen", ["Port not seen"])], f"30 days of listen history: Port not seen becomes an issue: {v}")
+    print("== front ends (NetScaler NITRO -> front_end_services -> published_checks)")
+    fe = q(cur, """SELECT vserver_type || ' ' || vserver, vip || coalesce(':' || vport, ''), vserver_state,
+                          coalesce(backend_ip || ':' || backend_port, '-'), coalesce(backend_state, '-')
+                   FROM front_end_services WHERE NOT retired ORDER BY 1, 4""")
+    fst = q(cur, "SELECT status, stats->'adc' FROM collector_runs WHERE collector = 'front_ends' "
+                 "ORDER BY started_at DESC LIMIT 1")[0]
+    chk = dict(q(cur, """SELECT int_ip, verdict || ' ' || coalesce(fe_backends_up, 0) || '/' || coalesce(fe_backends, 0)
+                         FROM published_checks WHERE NOT retired AND int_ip IN ('10.1.5.50', '10.1.5.51', '10.1.5.70',
+                                                                                 '10.1.5.80')"""))
+    conn.commit()
+    check(fe == [("cs cs-front", "10.1.5.80:443", "DOWN", "10.1.7.20:8443", "UP"),
+                 ("lb api-lb", "10.1.5.70:8443", "UP", "10.1.7.30:8443", "DOWN"),
+                 ("lb app-lb", "10.1.5.51:8080", "UP", "-", "-"),
+                 ("lb spare-lb", "10.1.8.1:443", "UP", "-", "-"),
+                 ("lb web-lb", "10.1.5.50:443", "UP", "10.1.5.40:443", "UP"),
+                 ("lb web-lb", "10.1.5.50:443", "UP", "10.1.7.11:443", "DOWN")]
+          and fst[0] == "ok" and fst[1]["vservers"] == 5 and fst[1]["backends_not_up"] == 2,
+          f"NetScaler: lb vservers through service groups and bound services, cs through its policy's target lb, "
+          f"an addressless lb only via cs, nothing bound kept as one row: {fe} {fst}")
+    check(chk == {"10.1.5.50": "OK 1/2", "10.1.5.51": "Port not on front end 0/0",
+                  "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 1/1"},
+          f"rules into the load balancer: served and a backend up; port the vserver doesn't serve; no backend up; "
+          f"vserver down: {chk}")
+    sec_path = os.path.join(tmp, "secrets.yaml")
+    sec = open(sec_path).read()
+    open(sec_path, "w").write(sec.replace("{name: adc, username: u, password: p}", "{name: adc, username: u, password: x}"))
+    try:
+        rc = run("collect.py", "--only", "front_ends")
+    finally:
+        open(sec_path, "w").write(sec)
+    n = q(cur, "SELECT count(*) FROM front_end_services WHERE NOT retired")[0][0]
+    fst = q(cur, "SELECT status FROM collector_runs WHERE collector = 'front_ends' ORDER BY started_at DESC LIMIT 1")
+    conn.commit()
+    check(rc == 1 and fst == [("error",)] and n == 6, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
     cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50')")
     conn.commit()
 
