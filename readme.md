@@ -177,7 +177,7 @@ venv/bin/python3 tools/falcon_group_sync.py --config config.yaml --apply
 ### Published services (`published_services`)
 Reads what the edge publishes from its management plane, read-only. FortiManager: enabled ACCEPT policies from internet-facing interfaces whose destination is a VIP (or VIP group), one row per internal address and port, with the policy, VIP and allowed sources. Needs a **read-only** API admin whose trusted hosts are just this server. Check a source before enabling it: `venv/bin/python3 tools/published_probe.py --config config.yaml` (counts only). F5 BIG-IP and Cisco FMC adapters are placeholders: `collectors/published/` documents what each would read.
 
-NAT rule health (Email & External dashboard): view `published_checks` says, at read time, whether each published service's internal address still belongs to something alive (Falcon in 7 days or LogicMonitor up; otherwise stale, retired or unknown) and flags conflicting NAT (two VIPs on one external address and port to different servers) and whole-host publishing (no port forward, policy service ALL). VIPs no enabled ACCEPT policy uses (none, disabled only, deny only) go to `published_unused` as cleanup candidates. Proxy and global policies aren't read, so check one of those before deleting.
+NAT rule health (Published Services & NAT dashboard): view `published_checks` says, at read time, whether each published service's internal address still belongs to something alive (Falcon in 7 days or LogicMonitor up; otherwise stale, retired or unknown) and flags conflicting NAT (two VIPs on one external address and port to different servers) and whole-host publishing (no port forward, policy service ALL). VIPs no enabled ACCEPT policy uses (none, disabled only, deny only) go to `published_unused` as cleanup candidates. Proxy and global policies aren't read, so check one of those before deleting.
 
 ## 5. Running
 
@@ -269,6 +269,7 @@ sudo dnf install -y grafana && sudo systemctl enable --now grafana-server
 | `grafana/vuln-dashboard.json` | **Vulnerability Management**: SLA, KEV, EPSS, worst devices, top fixes, MTTR (endpoint + external) |
 | `grafana/secops-endpoint-identity.json` | **Endpoint & Identity**: sensor coverage, alerts, removable media (USB writes/scans), Identity Protection remediation list, Entra risk/MFA, sign-in activity |
 | `grafana/secops-email-external.json` | **Email & External Exposure**: HEC threats, DMARC alignment and failing senders, Hadrian assets and risks |
+| `grafana/secops-published-nat.json` | **Published Services & NAT** (for the network team): what the firewalls publish, by scope and service; NAT rule health (target alive, conflicting / whole-host NAT); unused VIPs |
 | `grafana/secops-servers.json` | **Servers**: days since last confirmed patch, reboot pending, uptime, patch level by build, per-server risk, top missing fixes, applications/database products, disk and load, domain controllers |
 | `grafana/secops-patch-compliance.json` | **Server patch compliance**: servers against their SCCM patch schedule (from LogicMonitor), per team: on track, overdue past deadline, missed cycles, patch groups, schedule gaps, top missing fixes on servers not on track |
 | `grafana/secops-impact.json` | **Programme impact**: Day 0 vs now scorecard, trends, Patch Tuesday remediation cohorts, action log |

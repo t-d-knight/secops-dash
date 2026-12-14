@@ -65,6 +65,15 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: Published Services & NAT gets its own dashboard
+- **Status:** pushed to `main`; `./deploy.sh` pushes the new dashboard (uid `secops-published-nat`).
+- **Changed:** the "Published by the firewall" and "NAT rule health" rows moved from Email & External to
+  a new dashboard for the network team, plus a "Published by service" table (service x reach x scope).
+  Main org only: not added to the remediation or guest profiles.
+- **Verified:** e2e all passed (258), 277 dashboard queries run. Run after 11:00 AEDT: the three
+  morning-only failures didn't appear, consistent with the UTC-date suspicion (still not looked into).
+- **Not verified:** the live dashboard.
+
 ### 2026-12-14, Claude for TK: NAT rule health (stage 1: live targets, rule checks, unused VIPs)
 - **Status:** pushed to `main`; needs `./deploy.sh` (schema: `services` column, `published_unused`, view
   `published_checks`), a `published_services` run, and `grafana/push_dashboards.py`.

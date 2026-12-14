@@ -814,40 +814,6 @@ PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": 
                     "WAN only": "blue"}
 
 EMAIL_EXTERNAL_HELP = {
-    "Published services": "Rules x internal addresses the firewall publishes to the internet (one row per internal "
-                          "address and port a rule reaches).",
-    "Internal addresses": "Distinct internal addresses something is published to.",
-    "Unrestricted": "Published services any internet source can reach (all / any, or a negated blocklist).",
-    "Geo-restricted": "Published to a country / region (geography objects): anyone there, attackers included.",
-    "Broad": "Published to cloud / SaaS provider ranges (internet services), ranges wider than "
-             "strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe).",
-    "Strict": "Published only to named hosts, FQDNs or small subnets (partners, vendors).",
-    "WAN only": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external "
-                "address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted "
-                "under its source scope instead.",
-    "No known server": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, "
-                       "retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring.",
-    "No Falcon sensor": "Published internal addresses with no managed Falcon host on them (includes ones only "
-                        "LogicMonitor knows).",
-    "Published, no known server": "Every published service whose internal address no server claims, broadest scope "
-                                  "first. Check each: decommission the VIP, or get the box a sensor.",
-    "Published servers": "Servers the firewall publishes, broadest scope first. A server with several services "
-                         "appears once per service.",
-    "Rules OK": "Published services whose target is alive and whose rule raised no issue.",
-    "Target retired": "Published services whose internal address only retired Falcon / LogicMonitor records ever "
-                      "held: the VIP outlived its server, or the address now belongs to something nothing knows. "
-                      "Remove the VIP, or find what answers there.",
-    "Target stale": "Known server, but Falcon hasn't seen it in 7 days and LogicMonitor doesn't have it up.",
-    "Target unknown": "Nothing has ever held the internal address: an appliance, Linux without a sensor, or a "
-                      "mistyped mapping.",
-    "Conflicting NAT": "Another VIP maps the same external address and port, on the same firewalls, to a different "
-                       "internal address: only one of them can win.",
-    "All ports": "Static NAT without port forwarding, and the policy's service is ALL: the whole internal host "
-                 "is published, not one service.",
-    "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
-                   "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
-    "Published services needing attention": "Every published service with an issue, worst first. Issues lists "
-                                            "all of them; Verdict is the first.",
     "Phishing (range)": "Check Point phishing events (including suspected) in the range.",
     "Malware (range)": "Check Point malware events (including suspected) in the range.",
     "Suspicious (range)": "Events Check Point marked suspicious rather than confirmed, in the range.",
@@ -1001,6 +967,59 @@ def email_external():
                   AND f.source_asset_id = external_assets.asset_id) AS "Open risks"
         FROM external_assets WHERE NOT retired AND site_label IN ($site)
         ORDER BY "Open risks" DESC, name LIMIT 500""", h=9, overrides=[bg("Open risks")])
+    return dashboard("secops-email-external", "Email & External Exposure",
+                     "Check Point HEC email threats, DMARC alignment from parsedmarc and the Hadrian external "
+                     "attack surface. What the firewall publishes: Published Services & NAT.", b, help=EMAIL_EXTERNAL_HELP)
+
+
+# =====================================================================
+#  3b. Published Services & NAT (for the network team)
+# =====================================================================
+NAT_HELP = {
+    "Published services": "Rules x internal addresses the firewall publishes to the internet (one row per internal "
+                          "address and port a rule reaches).",
+    "Internal addresses": "Distinct internal addresses something is published to.",
+    "Unrestricted": "Published services any internet source can reach (all / any, or a negated blocklist).",
+    "Geo-restricted": "Published to a country / region (geography objects): anyone there, attackers included.",
+    "Broad": "Published to cloud / SaaS provider ranges (internet services), ranges wider than "
+             "strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe).",
+    "Strict": "Published only to named hosts, FQDNs or small subnets (partners, vendors).",
+    "WAN only": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external "
+                "address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted "
+                "under its source scope instead.",
+    "No known server": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, "
+                       "retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring.",
+    "No Falcon sensor": "Published internal addresses with no managed Falcon host on them (includes ones only "
+                        "LogicMonitor knows).",
+    "Published, no known server": "Every published service whose internal address no server claims, broadest scope "
+                                  "first. Check each: decommission the VIP, or get the box a sensor.",
+    "Published servers": "Servers the firewall publishes, broadest scope first. A server with several services "
+                         "appears once per service.",
+    "Rules OK": "Published services whose target is alive and whose rule raised no issue.",
+    "Target retired": "Published services whose internal address only retired Falcon / LogicMonitor records ever "
+                      "held: the VIP outlived its server, or the address now belongs to something nothing knows. "
+                      "Remove the VIP, or find what answers there.",
+    "Target stale": "Known server, but Falcon hasn't seen it in 7 days and LogicMonitor doesn't have it up.",
+    "Target unknown": "Nothing has ever held the internal address: an appliance, Linux without a sensor, or a "
+                      "mistyped mapping.",
+    "Conflicting NAT": "Another VIP maps the same external address and port, on the same firewalls, to a different "
+                       "internal address: only one of them can win.",
+    "All ports": "Static NAT without port forwarding, and the policy's service is ALL: the whole internal host "
+                 "is published, not one service.",
+    "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
+                   "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
+    "Published services needing attention": "Every published service with an issue, worst first. Issues lists "
+                                            "all of them; Verdict is the first.",
+    "Published by service": "Published services per policy service object, by reach and source scope. RDP, SMB, "
+                            "database ports or ALL reachable from the internet with a wide scope deserve a look first.",
+}
+
+
+def published_nat():
+    b = Builder()
+    b.text("What the FortiGates publish (FortiManager policy packages and VIPs, read nightly), what each rule "
+           "points at, and whether that's still alive and sound. Internal addresses are matched to servers through "
+           "Falcon and LogicMonitor. " + HOVER, h=2)
     b.row("Published by the firewall", note="What the edge's own config publishes (FortiManager: enabled ACCEPT "
           "policies from internet or WAN interfaces to a VIP), matched to servers by internal address. "
           "Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS "
@@ -1071,9 +1090,18 @@ def email_external():
         FROM published_unused u WHERE NOT u.retired AND u.site_label IN ($site)
         ORDER BY array_position(ARRAY['disabled rule only', 'deny rule only', 'no rule'], u.reason), u.object_name
         LIMIT 1000""", h=8)
-    return dashboard("secops-email-external", "Email & External Exposure",
-                     "Check Point HEC email threats, DMARC alignment from parsedmarc, Hadrian external attack surface, "
-                     "and what the firewall publishes.", b, help=EMAIL_EXTERNAL_HELP)
+    b.table("Published by service", f"""
+        SELECT sv AS "Service", CASE p.exposure_reach WHEN 'wan' THEN 'WAN only' ELSE 'Internet' END AS "Reach",
+               {PUB_SCOPE_LABEL} AS "Scope", count(*) AS "Services", count(DISTINCT p.int_ip) AS "Internal addresses"
+        FROM {PUB_BASE} CROSS JOIN LATERAL unnest(CASE WHEN cardinality(p.services) > 0 THEN p.services
+                                                       ELSE ARRAY['(not read)'] END) sv
+        WHERE {PUB_WHERE}
+        GROUP BY 1, 2, 3, {PUB_RANK} ORDER BY 2, {PUB_RANK}, 4 DESC LIMIT 500""", h=10,
+            overrides=[map_cell("Scope", PUB_SCOPE_COLORS)])
+    return dashboard("secops-published-nat", "Published Services & NAT",
+                     "What the firewalls publish to the internet and the WAN, what each NAT rule points at, whether "
+                     "that target is alive, conflicting or whole-host NAT, and VIPs no policy uses.", b,
+                     help=NAT_HELP, tags=("network",))
 
 
 # =====================================================================
@@ -2781,6 +2809,7 @@ def main():
                       ("secops-cve-watch.json", cve_watch),
                       ("secops-endpoint-identity.json", endpoint_identity),
                       ("secops-email-external.json", email_external),
+                      ("secops-published-nat.json", published_nat),
                       ("secops-worklist.json", worklist),
                       ("vuln-dashboard.json", vuln),
                       ("secops-servers.json", servers),
