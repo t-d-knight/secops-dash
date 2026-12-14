@@ -24,6 +24,8 @@ class Published:
     reach: str = "internet"         # internet | wan (see REACHES): which side of the edge the rule admits from
     services: List[str] = field(default_factory=list)   # the rule's service objects as named ("ALL", "HTTPS");
                                                         # [] = not read. Ports when the NAT doesn't fix them.
+    ports: List[str] = field(default_factory=list)      # what the internal host should answer on:
+                                                        # "tcp/443", "udp/5000-5010", or "all"; [] = unknown
 
     def __post_init__(self):
         if self.scope is None:

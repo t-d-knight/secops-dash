@@ -32,8 +32,11 @@ through a VIP group) is yielded as an UnusedNat, with why: no policy at all, dis
 policies only. Proxy and global (header / footer) policies aren't read, so a VIP only they use shows as unused:
 check before deleting. Not reported in central NAT mode.
 
-Services: each record carries its policy's service names (ALL, HTTPS, custom objects) unresolved, so a static
-NAT without port forwarding can be told apart from one the policy limits to a few ports.
+Services and ports: each record carries its policy's service names (ALL, HTTPS, custom objects) and `ports`,
+what the internal host should answer on: the VIP's mapped port when it port-forwards, else the policy's
+services resolved through the ADOM's service objects and groups ("tcp/443", "udp/53", "all"; ICMP gives
+nothing). Unverified against a live FortiManager: the portrange shape (string or list) and how ALL's
+protocol comes back.
 
 Central NAT mode (`central_nat: true`): policies don't reference VIPs, so every
 enabled VIP is taken as published from any source, reach wan (no interface to
@@ -122,6 +125,57 @@ def _packages(tree: List[Dict[str, Any]], prefix: str = "") -> Iterator[tuple]:
             yield from _packages(p.get("subobj") or [], path + "/")
         else:
             yield path, p
+
+
+def _ranges(v: Any) -> List[str]:
+    """A service's tcp/udp/sctp-portrange ("443", "80 8080", "1000-2000:1024-65535", or a list of those) ->
+    destination ranges ("443", "1000-2000"); the part after ':' is the source port."""
+    out = []
+    for x in as_list(v):
+        for part in str(x).split():
+            dst = part.split(":", 1)[0].strip()
+            if re.fullmatch(r"\d+(-\d+)?", dst):
+                lo, _, hi = dst.partition("-")
+                out.append(lo if not hi or hi == lo else f"{lo}-{hi}")
+    return out
+
+
+class ServiceResolver:
+    """Service / service group names -> port specs ("tcp/443", "udp/53", "all"). FortiOS keeps its predefined
+    services (HTTPS, RDP, ALL) as custom service objects too. A service with no port ranges and protocol IP
+    (protocol-number 0, i.e. ALL) is every port; ICMP and other port-less protocols give nothing."""
+
+    def __init__(self, custom: List[Dict[str, Any]], groups: Dict[str, List[str]]):
+        self.custom = {c.get("name"): c for c in custom if c.get("name")}
+        self.groups = groups
+        self.unresolved: collections.Counter = collections.Counter()
+
+    def _one(self, name: str, depth: int = 0) -> List[str]:
+        if name in self.groups and depth < 10:
+            return [x for m in self.groups[name] for x in self._one(m, depth + 1)]
+        c = self.custom.get(name)
+        if c is None:
+            if name.upper() == "ALL":
+                return ["all"]
+            self.unresolved[name] += 1
+            return []
+        specs = [f"{proto}/{r}" for proto in ("tcp", "udp", "sctp") for r in _ranges(c.get(f"{proto}-portrange"))]
+        if specs:
+            return specs
+        proto = str(c.get("protocol") if c.get("protocol") is not None else "").strip().upper()
+        if proto in ("IP", "1") and str(c.get("protocol-number") or 0) == "0":
+            return ["all"]          # ASSUMED: protocol IP / number 0 = ALL, as the predefined ALL service
+        if name.upper() == "ALL":
+            return ["all"]
+        return []                   # ICMP, a single IP protocol, or a shape not read: no port to check
+
+    def ports(self, names: List[str]) -> List[str]:
+        out: List[str] = []
+        for n in names:
+            for spec in self._one(n):
+                if spec not in out:
+                    out.append(spec)
+        return ["all"] if "all" in out else out
 
 
 def _addr_kind(a: Dict[str, Any]) -> str:
@@ -259,6 +313,10 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
         log(f"{adom}: {len(vips)} VIPs, {len(groups)} VIP groups")
         if not vips:
             continue
+        services = ServiceResolver(
+            _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/service/custom"),
+            {g.get("name"): _names(g.get("member"))
+             for g in _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/service/group")})
         sources = SourceClassifier(
             {a.get("name"): a for a in _rpc(session, base, f"/pm/config/adom/{adom}/obj/firewall/address")},
             {g.get("name"): _names(g.get("member"))
@@ -295,11 +353,14 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                 if reach is None:
                     continue
                 scope_, detail = sources.classify(pol)
-                services = _names(pol.get("service"))
+                svc_names = _names(pol.get("service"))
+                svc_ports = services.ports(svc_names)
                 for vname in hit:
                     for m in _vip_mappings(vips[vname]):
+                        proto = str(m.get("protocol") or "tcp").lower()
                         for rng, port in _mapped(m):
                             ips = expand(rng)
+                            ports = [f"{proto}/{port}"] if port and re.fullmatch(r"\d+(-\d+)?", port) else svc_ports
                             for ip in ips:
                                 yield Published(
                                     NAME, container, str(pol.get("policyid")), pol.get("name") or None, vname,
@@ -307,7 +368,7 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                                     str(m.get("protocol") or "") or None, scope_ != "strict", detail,
                                     m["_scope_names"] or scope,
                                     "range too wide to expand; not matched to hosts" if ips == [rng] and "-" in rng
-                                    else None, scope=scope_, reach=reach, services=services)
+                                    else None, scope=scope_, reach=reach, services=svc_names, ports=ports)
         for vname, vip in vips.items():
             states = used.get(vname, set())
             if "live" in states:
@@ -321,5 +382,8 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                             "disabled rule only" if "disabled" in states else "deny rule only" if states
                             else "no rule",
                             sorted({d for m in maps for d in m["_scope_names"]}))
+        if services.unresolved:
+            log(f"{adom}: service names not found as objects: {sum(services.unresolved.values())} uses of "
+                f"{len(services.unresolved)} names (their ports aren't checked)")
         log(f"{adom}: source address types met: "
             + (", ".join(f"{t}={n}" for t, n in sources.types_seen.most_common()) or "none"))

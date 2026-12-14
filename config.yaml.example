@@ -369,6 +369,10 @@ collectors:
         strict_max_addresses: 256     # ASSUMED: a source range wider than this is "broad", not "strict"
         verify_tls: true              # or the path of the CA bundle that signed FortiManager's cert
         # api_key -> secrets.yaml (same source name): a READ-ONLY API admin, trusted hosts = this server
+    # Load balancers / reverse proxies the firewall forwards to: a rule pointing into one shows as target
+    # "Front end" (not "unknown"), and its ports aren't checked (the servers behind it are the front end's).
+    # front_ends:
+    #   - {name: "adc-external", cidrs: ["10.0.0.10", "10.0.1.0/28"]}
   # What each server does (IIS, SQL, Exchange, DC, ...): Falcon evidence first -- role processes seen starting
   # (NG-SIEM), installed applications (Discover), product type -- LogicMonitor categories filling gaps.
   # -> server_roles, read by cve_watch (a watch's `role:`). Definitions: server_roles.py, changes below
@@ -378,6 +382,15 @@ collectors:
     repository: "search-all"      # NG-SIEM repository, as falcon_usb
     lookback_days: 14             # process search on the first run / --full; then since the last good run
     process_keep_days: 90         # ASSUMED: a role process seen once in this long still counts
+    search_timeout_s: 600
+  # Ports the servers the firewall publishes to actually listen on / accept connections on (NG-SIEM
+  # NetworkListen* / NetworkAccept* events), for NAT rule health (view published_checks). Runs after
+  # published_services; searches only those servers. A listener shows when its service starts, so history
+  # builds over restarts: "Port not seen" is raised only once there are 30 days of it.
+  listening_ports:
+    enabled: false
+    repository: "search-all"
+    lookback_days: 7              # first run / --full (raw events are searchable about 7 days back)
     search_timeout_s: 600
 
 # Alerts (notify.py): Pushover when something needs a look -- a collector

@@ -1230,6 +1230,32 @@ DDL_STATEMENTS = [
     "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS reach TEXT;",
     # the rule's service objects by name, unresolved ("ALL", "HTTPS"); '{}' = not read (collected before 2026-12-14)
     "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS services TEXT[] NOT NULL DEFAULT '{}';",
+    # what the internal host should answer on: "tcp/443", "udp/5000-5010", "all"; '{}' = unknown (base.Published)
+    "ALTER TABLE published_services ADD COLUMN IF NOT EXISTS ports TEXT[] NOT NULL DEFAULT '{}';",
+    # Front ends (load balancers, reverse proxies) from config collectors.published_services.front_ends: a
+    # rule pointing at one is checked no further here; the servers behind it are the front end's business.
+    """
+    CREATE TABLE IF NOT EXISTS published_front_ends (
+        name   TEXT NOT NULL,
+        cidr   CIDR NOT NULL,
+        PRIMARY KEY (name, cidr)
+    );
+    """,
+    # Ports Falcon saw servers listen on or accept connections on (collectors/listening_ports.py, NG-SIEM
+    # NetworkListen* / NetworkAccept* events), accumulated: a listener shows when its service starts, so
+    # history builds over restarts (monthly patching).
+    """
+    CREATE TABLE IF NOT EXISTS server_listen_ports (
+        aid          TEXT NOT NULL,
+        protocol     TEXT NOT NULL,              -- tcp | udp
+        port         INTEGER NOT NULL,
+        kind         TEXT NOT NULL,              -- listen | accept
+        events       BIGINT,                     -- in the last run's window
+        first_seen   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_seen    TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (aid, protocol, port, kind)
+    );
+    """,
     # NAT objects no enabled ACCEPT rule uses (collectors/published/base.py UnusedNat): cleanup, not exposure
     """
     CREATE TABLE IF NOT EXISTS published_unused (
@@ -1279,6 +1305,7 @@ DDL_STATEMENTS = [
     """,
     # NAT rule health, at read time (stage 1, 2026-12-14): is what each published service points at still alive,
     # and is the rule itself sound. target_state:
+    #   Front end        the address is in a configured front end (load balancer / reverse proxy): not followed
     #   Live             a managed Falcon host seen in 7 days, or a LogicMonitor device that's up (status normal
     #                    or data in 2 days; ASSUMED from hostStatus / lastDataTime)
     #   Live, unmanaged  only Falcon's unmanaged-device inventory has seen it, in 7 days
@@ -1289,25 +1316,33 @@ DDL_STATEMENTS = [
     #   Not checked      a range too wide to expand
     # issues: Target retired / stale / unknown; Conflicting NAT (another object maps the same external address
     # and port, on the same devices, to a different internal address); All ports (no port forward, and the
-    # rule's service is ALL: the whole host is published). verdict = the first issue, else OK.
+    # rule's service is ALL: the whole host is published); Port not seen (stage 2: a live Falcon target never seen
+    # listening on or accepting any of the rule's ports in 35 days, raised only once listen history is 30 days
+    # old -- ASSUMED, a listener shows when its service starts). verdict = the first issue, else OK.
+    # port_state: Listening (every port seen) | Partly seen | Not seen | No sensor (no live Falcon target) |
+    #             All ports (not checked) | Unknown ports | Front end
     r"""
     CREATE VIEW published_checks AS
     SELECT x.*, coalesce(x.issues[1], 'OK') AS verdict
     FROM (
-        SELECT p.*, t.target_state,
-               coalesce(fa.hostname, lm.display_name, fu.hostname, fr.hostname, lr.display_name) AS target_name,
+        SELECT p.*, t.target_state, pt.port_state, pt.ports_seen, pt.ports_checked,
+               coalesce(fe.name, fa.hostname, lm.display_name, fu.hostname, fr.hostname, lr.display_name) AS target_name,
                CASE WHEN t.target_state = 'Retired' THEN greatest(fr.last_seen, lr.last_data_at)
                     ELSE greatest(fa.last_seen, lm.last_data_at, fu.last_seen) END AS target_seen,
                array_remove(ARRAY[
                    CASE t.target_state WHEN 'Retired' THEN 'Target retired' WHEN 'Stale' THEN 'Target stale'
                                        WHEN 'Unknown' THEN 'Target unknown' END,
                    CASE WHEN c.conflict THEN 'Conflicting NAT' END,
+                   CASE WHEN pt.port_state = 'Not seen' AND lh.days >= 30 THEN 'Port not seen' END,
                    CASE WHEN p.ext_port IS NULL AND p.int_port IS NULL
                              AND EXISTS (SELECT 1 FROM unnest(p.services) sv WHERE upper(sv) = 'ALL')
                         THEN 'All ports' END
                ], NULL) AS issues
         FROM published_exposure p
-        LEFT JOIN LATERAL (SELECT a.hostname, a.last_seen FROM assets a
+        LEFT JOIN LATERAL (SELECT f.name FROM published_front_ends f
+                           WHERE p.int_ip ~ '^\d{1,3}(\.\d{1,3}){3}$' AND p.int_ip::inet <<= f.cidr
+                           ORDER BY masklen(f.cidr) DESC LIMIT 1) fe ON TRUE
+        LEFT JOIN LATERAL (SELECT a.hostname, a.last_seen, a.source_asset_id AS aid FROM assets a
                            WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
                            ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
         LEFT JOIN LATERAL (SELECT l.display_name, l.last_data_at,
@@ -1325,6 +1360,7 @@ DDL_STATEMENTS = [
                            WHERE l.retired AND p.int_ip = ANY(l.ips)
                            ORDER BY l.last_data_at DESC NULLS LAST LIMIT 1) lr ON TRUE
         CROSS JOIN LATERAL (SELECT CASE
+            WHEN fe.name IS NOT NULL THEN 'Front end'
             WHEN p.int_ip !~ '^\d{1,3}(\.\d{1,3}){3}$' THEN 'Not checked'
             WHEN fa.last_seen > now() - interval '7 days' OR lm.live THEN 'Live'
             WHEN fu.last_seen > now() - interval '7 days' THEN 'Live, unmanaged'
@@ -1332,6 +1368,29 @@ DDL_STATEMENTS = [
                  OR fu.last_seen IS NOT NULL THEN 'Stale'
             WHEN fr.last_seen IS NOT NULL OR fr.hostname IS NOT NULL OR lr.display_name IS NOT NULL THEN 'Retired'
             ELSE 'Unknown' END AS target_state) t
+        CROSS JOIN LATERAL (SELECT coalesce(extract(epoch FROM now() - min(first_seen)) / 86400, 0) AS days
+                            FROM server_listen_ports) lh
+        LEFT JOIN LATERAL (
+            SELECT count(*) AS ports_checked,
+                   count(*) FILTER (WHERE EXISTS (
+                       SELECT 1 FROM server_listen_ports lp
+                       WHERE lp.aid = fa.aid AND lp.protocol = split_part(sp, '/', 1)
+                         AND lp.port BETWEEN r.lo AND r.hi AND lp.last_seen > now() - interval '35 days'))
+                       AS ports_seen
+            FROM unnest(p.ports) sp
+            CROSS JOIN LATERAL (SELECT split_part(split_part(sp, '/', 2), '-', 1)::int AS lo,
+                                       coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
+                                                split_part(split_part(sp, '/', 2), '-', 1))::int AS hi) r
+            WHERE sp ~ '^(tcp|udp|sctp)/\d+(-\d+)?$'
+        ) pc ON TRUE
+        CROSS JOIN LATERAL (SELECT CASE
+            WHEN fe.name IS NOT NULL THEN 'Front end'
+            WHEN fa.aid IS NULL OR coalesce(fa.last_seen < now() - interval '7 days', TRUE) THEN 'No sensor'
+            WHEN 'all' = ANY(p.ports) THEN 'All ports'
+            WHEN coalesce(pc.ports_checked, 0) = 0 THEN 'Unknown ports'
+            WHEN pc.ports_seen = pc.ports_checked THEN 'Listening'
+            WHEN pc.ports_seen > 0 THEN 'Partly seen'
+            ELSE 'Not seen' END AS port_state, pc.ports_seen, pc.ports_checked) pt
         CROSS JOIN LATERAL (SELECT EXISTS (
             SELECT 1 FROM published_services o
             WHERE NOT o.retired AND coalesce(p.ext_ip, '') <> '' AND o.ext_ip = p.ext_ip

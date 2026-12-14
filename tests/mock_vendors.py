@@ -131,6 +131,16 @@ FMG_ADDRS = [
     {"name": "vendor-host", "type": 2, "fqdn": "updates.vendor.example"},
 ]
 FMG_ADDRGRP = [{"name": "grp-au", "member": ["geo-au", "partner-net"]}]
+# service objects: portrange as a string and as a list, dst:src ranges, a group, ALL (protocol IP / 0), ICMP
+FMG_SERVICES = [
+    {"name": "HTTPS", "protocol": 5, "tcp-portrange": "443"},
+    {"name": "HTTP", "protocol": 5, "tcp-portrange": ["80"]},
+    {"name": "RDP", "protocol": 5, "tcp-portrange": "3389"},
+    {"name": "ALL", "protocol": "IP", "protocol-number": 0},
+    {"name": "ALL_ICMP", "protocol": "ICMP"},
+    {"name": "app-8000", "protocol": 5, "tcp-portrange": "8000-8010:1024-65535", "udp-portrange": "5000"},
+]
+FMG_SERVICE_GROUPS = [{"name": "web", "member": ["HTTP", "HTTPS"]}]
 FMG_VIPGRP = [{"name": "grp-range", "member": ["vip-range"]}]
 FMG_PKGS = [{"name": "default", "type": "pkg", "scope member": [{"name": "FGT-HQ", "vdom": "root"}]},
             {"name": "Branch", "type": "folder",
@@ -144,7 +154,8 @@ def _pol(pid, name, intf, src, dst, status="enable", action="accept", service=("
 
 FMG_POLICIES = {
     "default": [_pol(10, "Web in", ["wan1"], ["all"], ["vip-web04"]),
-                _pol(11, "Partner", [{"name": "port1-internet"}], ["partner-net"], ["vip-web05"]),
+                _pol(11, "Partner", [{"name": "port1-internet"}], ["partner-net"], ["vip-web05"],
+                     service=["web", "ALL_ICMP"]),
                 _pol(12, "Off", ["wan1"], ["all"], ["vip-off"], status="disable"),
                 _pol(13, "Inside", ["internal"], ["all"], ["vip-internal"]),
                 _pol(14, "Range", ["wan1"], ["grp-au"], ["grp-range"]),
@@ -157,7 +168,7 @@ FMG_POLICIES = {
                 _pol(19, "Dup", [{"name": "port1-internet"}], ["partner-net"], ["vip-dup"]),
                 _pol(22, "Blocked", ["wan1"], ["all"], ["vip-denied"], action="deny")],
     "Branch/branch-pkg": [_pol(20, "Dyn", ["wan1"], ["big-range"], ["vip-dyn"]),
-                          _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"])],
+                          _pol(21, "SDN", ["wan1"], ["sdn-thing"], ["vip-sdn"], service=["app-8000", "nope"])],
 }
 # tools/role_probe.py: Discover installed applications (host facet) and NG-SIEM role-process rows
 DISCOVER_APPS = [
@@ -167,6 +178,15 @@ DISCOVER_APPS = [
     {"id": "app4", "vendor": "Microsoft Corporation", "name": "Microsoft SQL Server 2019", "host": {"aid": "aid1"}},
     # collectors/server_roles.py: IIS installed on a server LogicMonitor doesn't give the IIS category
     {"id": "app5", "vendor": "Microsoft Corporation", "name": "Internet Information Services", "host": {"aid": "aid4"}},
+]
+# collectors/listening_ports.py: grouped NetworkListen / NetworkAccept rows (fields as the query groups them)
+LISTEN_EVENTS = [
+    {"aid": "aid13", "#event_simpleName": "NetworkListenIP4", "LocalPort": "443", "Protocol": "6", "events": "1"},
+    {"aid": "aid14", "#event_simpleName": "NetworkAcceptIP4", "LocalPort": "443", "Protocol": "6", "events": "40"},
+    {"aid": "aid14", "#event_simpleName": "NetworkAcceptIP6", "LocalPort": "443", "Protocol": "6", "events": "2"},
+    {"aid": "aid14", "#event_simpleName": "NetworkListenIP4", "LocalPort": "135", "Protocol": "6", "events": "1"},
+    {"aid": "aid1", "#event_simpleName": "NetworkListenIP4", "LocalPort": "80", "Protocol": "6", "events": "1"},
+    {"aid": "aid13", "#event_simpleName": "NetworkListenIP4", "LocalPort": "", "Protocol": "1", "events": "1"},
 ]
 PROC_EVENTS = [{"aid": "aid2", "FileName": "w3wp.exe", "_count": "12"},
                {"aid": "aid2", "FileName": "sqlservr.exe", "_count": "1"},
@@ -624,6 +644,8 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/falcon/humio/api/v1/repositories/search-all/queryjobs/"):
             if USB_JOBS[p.rsplit("/", 1)[1]] == "proc":
                 return self._send({"done": True, "cancelled": False, "metaData": {}, "events": PROC_EVENTS})
+            if USB_JOBS[p.rsplit("/", 1)[1]] == "listen":
+                return self._send({"done": True, "cancelled": False, "metaData": {}, "events": LISTEN_EVENTS})
             lo, hi = USB_JOBS[p.rsplit("/", 1)[1]]
             return self._send({"done": True, "cancelled": False, "metaData": {},
                                "events": [e for e in USB_EVENTS if lo <= int(e["@timestamp"]) < hi]})
@@ -752,6 +774,10 @@ class H(BaseHTTPRequestHandler):
                 return ok(FMG_ADDRS)
             if url == "/pm/config/adom/root/obj/firewall/addrgrp":
                 return ok(FMG_ADDRGRP)
+            if url == "/pm/config/adom/root/obj/firewall/service/custom":
+                return ok(FMG_SERVICES)
+            if url == "/pm/config/adom/root/obj/firewall/service/group":
+                return ok(FMG_SERVICE_GROUPS)
             if url == "/pm/pkg/adom/root":
                 return ok(FMG_PKGS)
             m = re.match(r"^/pm/config/adom/root/pkg/(.+)/firewall/policy$", url)
@@ -788,6 +814,11 @@ class H(BaseHTTPRequestHandler):
             ]})
         if p == "/falcon/humio/api/v1/repositories/search-all/queryjobs":
             jid = f"job{len(USB_JOBS) + 1}"
+            if "Network(Listen|Accept)" in body["queryString"]:   # collectors/listening_ports.py
+                assert "in(field=aid" in body["queryString"] and "groupBy([aid, #event_simpleName, LocalPort, " \
+                    "Protocol]" in body["queryString"], body
+                USB_JOBS[jid] = "listen"
+                return self._send({"id": jid})
             if "ProcessRollup2" in body["queryString"]:   # tools/role_probe.py: role processes
                 assert "groupBy([aid, FileName]" in body["queryString"] and '"w3wp.exe"' in body["queryString"], body
                 USB_JOBS[jid] = "proc"

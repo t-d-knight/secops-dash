@@ -94,7 +94,9 @@ collectors:
   published_services:
     enabled: true
     sources: [{{name: fmg, type: fortimanager, base_url: "{M}/fmg", adoms: ["root"]}}]
+    front_ends: [{{name: adc-test, cidrs: ["10.1.5.52", "not-an-ip"]}}]
   server_roles: {{enabled: true}}
+  listening_ports: {{enabled: true}}
 falcon_tag_sync: {{max_changes: 5}}
 cve_watch:
   enabled: true
@@ -261,7 +263,7 @@ def main() -> int:
     rows = q(cur, "SELECT collector, status, error FROM collector_freshness ORDER BY 1")
     for r in rows:
         check(r[1] == "ok", f"collector {r[0]} status ok ({r[2] or ''})")
-    check(len(rows) == 14, f"14 collectors ran (got {len(rows)})")
+    check(len(rows) == 15, f"15 collectors ran (got {len(rows)})")
 
     print("== site resolution")
     sites = dict(q(cur, "SELECT source_asset_id, site_label || '/' || site_matched_by FROM assets"))
@@ -1349,7 +1351,9 @@ def main() -> int:
           and "matched to a known server: 3, with a Falcon sensor: 3" in r.stdout and "10.1.5" not in r.stdout
           and "NAT objects no enabled ACCEPT rule uses: 3 (no rule 1, disabled rule only 1, deny rule only 1)"
               in r.stdout
-          and "services read on 11 of 11 records; whole host published (no port forward, service ALL): 1" in r.stdout,
+          and "services read on 11 of 11 records; whole host published (no port forward, service ALL): 1" in r.stdout
+          and "ports resolved (what the internal host should answer on): 10 of 11 records; all ports: 1; unknown: 0"
+              in r.stdout,
           f"probe: counts only, no addresses ({r.stdout[-600:]})")
 
     print("== NAT rule health (published_checks, published_unused)")
@@ -1376,10 +1380,44 @@ def main() -> int:
             "10.1.5.46": ("Unknown", "Target unknown", "Target unknown,Conflicting NAT"),
             "10.1.5.90": ("Retired", "Target retired", "Target retired,All ports"),
             "10.1.5.91": ("Stale", "Target stale", "Target stale"),
-            "10.1.5.50": ("Live, unmanaged", "OK", ""), "10.1.5.51": ("Unknown", "Target unknown", "Target unknown")}
+            "10.1.5.50": ("Live, unmanaged", "OK", ""), "10.1.5.51": ("Unknown", "Target unknown", "Target unknown"),
+            "10.1.5.52": ("Front end", "OK", "")}
     got = {ip: chk.get(ip) for ip in want}
     check(got == want, f"target live / unmanaged / stale / retired / unknown; same external address to two servers "
                        f"conflicts; no port forward with service ALL publishes the whole host: {got}")
+    ports = dict(q(cur, "SELECT int_ip, array_to_string(ports, ' ') FROM published_services WHERE NOT retired "
+                        "AND int_ip IN ('10.1.5.40', '10.1.5.41', '10.1.5.70', '10.1.5.90', '10.1.5.91')"))
+    conn.commit()
+    check(ports == {"10.1.5.40": "tcp/443", "10.1.5.41": "tcp/80 tcp/443", "10.1.5.70": "tcp/8443", "10.1.5.90": "all",
+                    "10.1.5.91": "tcp/8000-8010 udp/5000"},
+          f"ports: a port forward's mapped port; else the policy's services through groups (ICMP adds none), "
+          f"ALL = all, dst:src ranges read as the destination: {ports}")
+
+    print("== listening ports (NG-SIEM listen / accept events -> published_checks port state)")
+    rc = run("collect.py", "--only", "listening_ports")
+    lp = q(cur, "SELECT aid, protocol, port, kind, events FROM server_listen_ports ORDER BY 1, 3, 4")
+    st = q(cur, "SELECT status, stats FROM collector_runs WHERE collector = 'listening_ports' "
+                "ORDER BY started_at DESC LIMIT 1")[0]
+    conn.commit()
+    check(rc == 0 and lp == [("aid13", "tcp", 443, "listen", 1), ("aid14", "tcp", 135, "listen", 1),
+                             ("aid14", "tcp", 443, "accept", 42)]
+          and st[0] == "ok" and st[1]["targets"] == 4 and st[1]["skipped"] == {"not a target": 1, "unreadable": 1},
+          f"listen / accept rows for published servers only (4 searched, the stale one included; IPv4 + IPv6 "
+          f"accepts summed; a workstation and an unreadable row skipped): {lp} {st}")
+    pst = dict(q(cur, "SELECT int_ip, port_state || ' ' || coalesce(ports_seen, 0) || '/' || coalesce(ports_checked, 0) "
+                      "|| ' ' || array_to_string(issues, ',') FROM published_checks WHERE NOT retired "
+                      "AND int_ip IN ('10.1.5.20', '10.1.5.40', '10.1.5.41', '10.1.5.52', '10.1.5.46')"))
+    conn.commit()
+    check(pst == {"10.1.5.40": "Listening 1/1 ", "10.1.5.41": "Partly seen 1/2 Conflicting NAT",
+                  "10.1.5.20": "Not seen 0/1 ", "10.1.5.52": "Front end 0/1 ",
+                  "10.1.5.46": "No sensor 0/1 Target unknown,Conflicting NAT"},
+          f"port state: listening / accepted on every port, some, none (not an issue while history is young), "
+          f"front end, no sensor: {pst}")
+    cur.execute("UPDATE server_listen_ports SET first_seen = now() - interval '31 days'")
+    conn.commit()
+    v = q(cur, "SELECT verdict, issues FROM published_checks WHERE NOT retired AND int_ip = '10.1.5.20'")
+    conn.commit()
+    check(v == [("Port not seen", ["Port not seen"])], f"30 days of listen history: Port not seen becomes an issue: {v}")
     cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50')")
     conn.commit()
 

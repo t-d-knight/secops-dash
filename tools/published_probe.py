@@ -90,6 +90,9 @@ def main() -> int:
         print(f"[{name}] services read on {sum(1 for p in found if p.services)} of {len(found)} records; whole host "
               f"published (no port forward, service ALL): {whole}; commonest services: "
               + (", ".join(f"{s} {n}" for s, n in svc.most_common(8)) or "none"))
+        allp = sum(1 for p in found if "all" in p.ports)
+        print(f"[{name}] ports resolved (what the internal host should answer on): {sum(1 for p in found if p.ports and 'all' not in p.ports)}"
+              f" of {len(found)} records; all ports: {allp}; unknown: {sum(1 for p in found if not p.ports)}")
         notes = collections.Counter(p.note for p in found if p.note)
         for n, k in notes.items():
             print(f"[{name}] note x{k}: {n}")

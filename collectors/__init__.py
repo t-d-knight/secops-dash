@@ -16,6 +16,7 @@ from collectors import (
     falcon_spotlight,
     falcon_usb,
     hadrian,
+    listening_ports,
     logicmonitor,
     published_services,
     server_roles,
@@ -32,6 +33,7 @@ REGISTRY = {m.NAME: m for m in (
     logicmonitor,
     published_services,      # after falcon_hosts / logicmonitor: matches addresses to their hosts
     server_roles,            # after falcon_hosts / logicmonitor: reads their hosts and categories
+    listening_ports,         # after published_services: searches only the servers it publishes to
     checkpoint_hec,
     checkpoint_hec_flow,
     entra,

@@ -19,6 +19,11 @@ NAT objects no enabled ACCEPT rule uses go to published_unused (cleanup, never e
 View published_checks (db_schema.py) adds, at read time, whether each row's target is still alive and whether
 the rule is sound (conflicting NAT, whole host published).
 
+Front ends (load balancers, reverse proxies the firewall forwards to, e.g. an ADC in front of web servers):
+config `front_ends: [{name: "adc-external", cidrs: ["10.0.0.10", "10.0.1.0/28"]}]`, copied to
+published_front_ends each run. published_checks shows a rule pointing into one as target "Front end" rather
+than "Target unknown"; what the front end forwards to isn't followed (no adapter reads one yet).
+
 Safety for the tag writer downstream: rows are retired only for a source that
 returned a complete, non-empty pull. A source that fails, or comes back empty
 when it had rows before, keeps its previous rows and makes the run 'partial'
@@ -65,8 +70,27 @@ def host_ip_map(cur) -> Dict[str, Tuple[str, str, str, str]]:
     return out
 
 
+def sync_front_ends(cur, ccfg: Dict[str, Any], log) -> int:
+    """Config front_ends -> published_front_ends, replaced whole each run. Bad addresses are skipped, logged."""
+    rows = set()
+    for fe in ccfg.get("front_ends") or []:
+        if not isinstance(fe, dict) or not fe.get("name"):
+            continue
+        for c in fe.get("cidrs") or fe.get("ips") or []:
+            try:
+                rows.add((str(fe["name"]), str(ipaddress.ip_network(str(c).strip(), strict=False))))
+            except ValueError:
+                log(f"front_ends: {fe['name']}: not an address or CIDR, skipped: {c!r}")
+    cur.execute("DELETE FROM published_front_ends")
+    for name, cidr in sorted(rows):
+        cur.execute("INSERT INTO published_front_ends (name, cidr) VALUES (%s, %s)", (name, cidr))
+    return len(rows)
+
+
 def run(ctx: RunContext) -> Dict[str, Any]:
     cur = ctx.conn.cursor()
+    front_ends = sync_front_ends(cur, ctx.ccfg, ctx.log)
+    ctx.conn.commit()
     sources: List[Dict[str, Any]] = [s for s in (ctx.ccfg.get("sources") or []) if isinstance(s, dict)]
     if not sources:
         raise RuntimeError("collectors.published_services.sources is empty")
@@ -107,7 +131,8 @@ def run(ctx: RunContext) -> Dict[str, Any]:
                 "rule_id": p.rule_id, "rule_name": p.rule_name, "object_name": p.object_name,
                 "ext_ip": p.ext_ip, "ext_port": p.ext_port, "int_ip": p.int_ip, "int_port": p.int_port,
                 "protocol": p.protocol, "src_any": p.src_any, "src_scope": p.scope, "src_detail": p.src_detail, "reach": p.reach,
-                "device_scope": TextArray(p.device_scope), "services": TextArray(p.services), "note": p.note, "host_key": hk, "aid": aid,
+                "device_scope": TextArray(p.device_scope), "services": TextArray(p.services),
+                "ports": TextArray(p.ports), "note": p.note, "host_key": hk, "aid": aid,
                 "site_label": label, "site_tag": tag, "site_matched_by": by,
                 "collected_at": ctx.run_started, "retired": False,
             })
@@ -142,6 +167,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
                    "internal_addresses": len({r["int_ip"] for r in rows})})
         ctx.conn.commit()
         ctx.log(f"{name}: {st}")
+    stats["front_end_ranges"] = front_ends
     if failed and len(failed) == len(sources):
         raise RuntimeError("every source failed: " + "; ".join(f"{n}: {stats[n].get('error')}" for n in failed))
     if failed:

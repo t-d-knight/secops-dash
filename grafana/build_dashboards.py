@@ -809,7 +809,10 @@ PUB_SCOPE_LABEL = (f"CASE {PUB_SCOPE} WHEN 'unrestricted' THEN 'Unrestricted' WH
                    "WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END")
 PUB_RANK = f"array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], {PUB_SCOPE})"
 NAT_VERDICT_COLORS = {"Target retired": "red", "Conflicting NAT": "orange", "Target stale": "orange",
-                      "All ports": "dark-yellow", "Target unknown": "dark-yellow", "OK": "green"}
+                      "Port not seen": "orange", "All ports": "dark-yellow", "Target unknown": "dark-yellow",
+                      "OK": "green"}
+PORT_STATE_COLORS = {"Listening": "green", "Partly seen": "dark-yellow", "Not seen": "orange", "No sensor": "text",
+                     "All ports": "dark-yellow", "Unknown ports": "text", "Front end": "blue"}
 PUB_SCOPE_COLORS = {"Unrestricted": "red", "Geo-restricted": "orange", "Broad": "dark-yellow", "Strict": "text",
                     "WAN only": "blue"}
 
@@ -1008,6 +1011,19 @@ NAT_HELP = {
                  "is published, not one service.",
     "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
                    "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
+    "Ports listening": "Published services whose server Falcon saw listening on, or accepting, every port the "
+                       "rule forwards, in the last 35 days.",
+    "Port not seen": "A live Falcon server never seen listening on or accepting any of the rule's ports in 35 days: "
+                     "the service is gone or moved, or the rule points at the wrong server. Raised once Falcon "
+                     "listen history is 30 days old.",
+    "Port not seen (history building)": "As Port not seen, before 30 days of listen history: a listener is logged "
+                                        "only when its service starts, so a service running since before then "
+                                        "shows up after its next restart (patching) or connection. Not an issue yet.",
+    "Behind a front end": "Published services pointing into a configured load balancer / reverse proxy "
+                          "(collectors.published_services.front_ends). What it forwards to isn't followed.",
+    "Port check (servers with a Falcon sensor)": "Every published service on a live Falcon server: the ports the "
+                                                 "rule forwards (its mapped port, else the policy's services) "
+                                                 "against what Falcon saw that server listen on or accept.",
     "Published services needing attention": "Every published service with an issue, worst first. Issues lists "
                                             "all of them; Verdict is the first.",
     "Published by service": "Published services per policy service object, by reach and source scope. RDP, SMB, "
@@ -1056,8 +1072,9 @@ def published_nat():
     b.row("NAT rule health", note="Is each published service still pointing at something alive, and is the rule "
           "sound. **Target**: Live (Falcon in 7 days or LogicMonitor up), Live, unmanaged (only Falcon's unmanaged "
           "inventory sees it), Stale (known, nothing current), Retired (only retired records held the address), "
-          "Unknown (nothing ever has). Unused VIPs: no enabled ACCEPT policy uses them; proxy and global policies "
-          "aren't read, so check before deleting.")
+          "Unknown (nothing ever has), Front end (a configured load balancer / reverse proxy: not followed). "
+          "**Port**: whether Falcon saw the server listen on or accept the rule's ports (35 days). Unused VIPs: "
+          "no enabled ACCEPT policy uses them; proxy and global policies aren't read, so check before deleting.")
     chk_where = "NOT c.retired AND c.site_label IN ($site)"
     chk_cnt = f"SELECT count(*) FROM published_checks c WHERE {chk_where}"
     for label, cond, th, w in (("Rules OK", "c.verdict = 'OK'", [{"color": "green", "value": None}], 4),
@@ -1069,9 +1086,15 @@ def published_nat():
         b.stat(label, f"{chk_cnt} AND {cond}", thresholds=th, w=w)
     b.stat("Unused VIPs", "SELECT count(*) FROM published_unused WHERE NOT retired AND site_label IN ($site)",
            thresholds=ORANGE_AT_1, w=4)
+    for label, cond, th in (("Ports listening", "c.port_state = 'Listening'", [{"color": "green", "value": None}]),
+                            ("Port not seen", "'Port not seen' = ANY(c.issues)", ORANGE_AT_1),
+                            ("Port not seen (history building)",
+                             "c.port_state = 'Not seen' AND NOT 'Port not seen' = ANY(c.issues)", NEUTRAL),
+                            ("Behind a front end", "c.target_state = 'Front end'", NEUTRAL)):
+        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=th, w=6)
     b.table("Published services needing attention", f"""
         SELECT c.verdict AS "Verdict", array_to_string(c.issues, ', ') AS "Issues", c.target_state AS "Target",
-               c.target_name AS "Server", c.target_seen AS "Last seen",
+               c.target_name AS "Server", c.target_seen AS "Last seen", c.port_state AS "Port",
                c.int_ip || coalesce(':' || c.int_port, '') AS "Internal",
                coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS "External",
                array_to_string(c.services, ', ') AS "Services",
@@ -1079,9 +1102,27 @@ def published_nat():
                c.container AS "Where", array_to_string(c.device_scope, ', ') AS "Devices",
                {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
         FROM published_checks c WHERE {chk_where} AND c.verdict <> 'OK'
-        ORDER BY array_position(ARRAY['Target retired', 'Conflicting NAT', 'Target stale', 'All ports',
-                                      'Target unknown'], c.verdict), {PUB_RANK.replace('p.', 'c.')}, c.int_ip
-        LIMIT 1000""", h=10, overrides=[map_cell("Verdict", NAT_VERDICT_COLORS), map_cell("Scope", PUB_SCOPE_COLORS)])
+        ORDER BY array_position(ARRAY['Target retired', 'Conflicting NAT', 'Target stale', 'Port not seen',
+                                      'All ports', 'Target unknown'], c.verdict), {PUB_RANK.replace('p.', 'c.')},
+                 c.int_ip
+        LIMIT 1000""", h=10, overrides=[map_cell("Verdict", NAT_VERDICT_COLORS), map_cell("Scope", PUB_SCOPE_COLORS),
+                                        map_cell("Port", PORT_STATE_COLORS)])
+    b.table("Port check (servers with a Falcon sensor)", f"""
+        SELECT c.port_state AS "Port", c.target_name AS "Server",
+               coalesce(c.ports_seen, 0) || ' of ' || coalesce(c.ports_checked, 0) AS "Ports seen",
+               array_to_string(c.ports, ', ') AS "Ports expected",
+               (SELECT string_agg(DISTINCT lp.protocol || '/' || lp.port, ', ')
+                FROM server_listen_ports lp JOIN assets a ON a.source = 'falcon' AND NOT a.retired
+                     AND a.source_asset_id = lp.aid AND c.int_ip = ANY(a.ips)
+                WHERE lp.last_seen > now() - interval '35 days') AS "Falcon saw",
+               c.int_ip AS "Internal", coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS "External",
+               c.rule_id || coalesce(' ' || c.rule_name, '') AS "Rule", c.object_name AS "Object",
+               {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
+        FROM published_checks c WHERE {chk_where} AND c.port_state IN ('Listening', 'Partly seen', 'Not seen', 'All ports',
+                                                                      'Unknown ports')
+        ORDER BY array_position(ARRAY['Not seen', 'Partly seen', 'All ports', 'Unknown ports', 'Listening'],
+                                c.port_state), {PUB_RANK.replace('p.', 'c.')}, 2
+        LIMIT 1000""", h=10, overrides=[map_cell("Port", PORT_STATE_COLORS), map_cell("Scope", PUB_SCOPE_COLORS)])
     b.table("Unused VIPs", """
         SELECT u.reason AS "Why unused", u.object_name AS "Object",
                coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, '') AS "External", u.int_addr AS "Internal",

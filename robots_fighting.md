@@ -65,6 +65,22 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: NAT rule health stage 2 (are the published ports listening)
+- **Status:** pushed to `main`; needs `./deploy.sh`, then `collect.py --only published_services` and
+  `--only listening_ports`, and enabling `collectors.listening_ports` for the nightly run.
+- **Changed:** FortiManager adapter resolves each rule's services to ports (service custom objects and
+  groups; port forward's mapped port wins) -> `published_services.ports`. New collector `listening_ports`
+  (NG-SIEM NetworkListen* / NetworkAccept* on published Falcon servers only, accumulated in
+  `server_listen_ports`). `published_checks` gains port_state and issue "Port not seen" (only after 30
+  days of history: ASSUMED, listeners log at service start). Config `front_ends` (load balancers /
+  reverse proxies) -> target "Front end" instead of unknown (owner: an ADC fronts many web servers).
+  Dashboard: port tiles, port column, "Port check" table. Also `tools/sql.py` (read-only query helper).
+- **Verified:** e2e all passed (263): port resolution shapes, listen / accept rows for targets only,
+  each port state, the 30-day gate, front ends, a bad front-end address skipped.
+- **Not verified:** live NG-SIEM event names / fields (LocalPort, Protocol numbers, LocalAddressIP4/6)
+  and that accepts are kept; live FortiManager service object shapes. The collector's stats count each
+  kind: zero listens or accepts after a day means an assumption is wrong.
+
 ### 2026-12-14, Claude for TK: Published Services & NAT gets its own dashboard
 - **Status:** pushed to `main`; `./deploy.sh` pushes the new dashboard (uid `secops-published-nat`).
 - **Changed:** the "Published by the firewall" and "NAT rule health" rows moved from Email & External to
