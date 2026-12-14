@@ -2634,7 +2634,10 @@ CW_HELP = {
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
                "LogicMonitor (SCCM). In scope by: which source showed the server runs the service (Falcon, "
                "LogicMonitor, or both). Vulnerable: no fix = an open CVE has no update for this server's OS (config "
-               "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front.",
+               "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front. "
+               "Watches: the picked watches that cover the server. With several picked, each server is listed "
+               "once at its worst status across them (vulnerable in any = Vulnerable), Open CVEs and Fix join "
+               "them, and Detail gives each watch's status.",
     "Exposure x status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
                          "servers whose OS gets no update for an open CVE (out of support): patching can't close "
                          "them, so they need replacing, isolating or filtering in front.",
@@ -2652,14 +2655,17 @@ CW_HELP = {
                                 "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
                                 "'No finding' says nothing about it. For such a CVE with a fixed_by rule in config, "
                                 "the build/KB columns count the servers above judged by Windows build (live from "
-                                "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't.",
+                                "Falcon) or installed KB instead: Missing counts as Vulnerable, Can't tell doesn't. "
+                                "One row per CVE and picked watch.",
     "Patch status over time (% of servers)": "The donut, over time: each 30-minute check's servers split into "
         "Unpatched (red), Restart pending (amber), No fix (purple), Patched (green), No finding (blue) and Can't "
         "tell (grey), as a share of all servers in the watch's scope. Green growing = progress; blue is not "
         "confirmed fixed (a jump into blue usually means Falcon's assessment changed, not the servers). Checks "
-        "before 11 Dec afternoon only recorded vulnerable / not, so their vulnerable share all shows as Unpatched.",
+        "before 11 Dec afternoon only recorded vulnerable / not, so their vulnerable share all shows as Unpatched. "
+        "With several watches picked, a server counts once per watch covering it here (unlike the donut).",
     "Vulnerable servers by exposure": "Vulnerable servers per exposure tier at each check (counts). Checks from "
-                                      "before the Team filter existed show only with Team = All.",
+                                      "before the Team filter existed show only with Team = All. With several "
+                                      "watches picked, one line per watch and tier.",
 }
 CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
                     "Role unconfirmed": "text", "Patched": "green", "No finding": "blue"}
@@ -2671,10 +2677,48 @@ def cw_team(col):
             "WHERE trim(t) IN ($team)))" % col)
 
 
-CW_ANY = ("h.watch = ${watch:sqlstring} AND NOT h.retired AND h.site_label IN ($site) AND "
-          + cw_team("coalesce(nullif(h.team, ''), '(no team)')"))
-# in scope: LogicMonitor's category, or the watch's role (server_roles: Falcon + LogicMonitor); not "Falcon only"
-CW_WHERE = CW_ANY + " AND h.source <> 'Falcon only'"
+# Watch is multi-select: several watches overlay. ${watch:sqlstring} is one quoted value per pick.
+CW_WATCHES = "(${watch:sqlstring})"
+CW_FILTER = "h.site_label IN ($site) AND " + cw_team("coalesce(nullif(h.team, ''), '(no team)')")
+# Per watch, unmerged: the "Falcon only" list, one row per watch and server
+CW_ANY = f"h.watch IN {CW_WATCHES} AND NOT h.retired AND {CW_FILTER}"
+# In scope (LogicMonitor's category, or the watch's role from server_roles; not "Falcon only"), one row per
+# server across the picked watches, so a server two watches cover counts once. It takes its worst status
+# (vulnerable, then can't tell, no finding, patched) and most exposed tier; its open CVEs, fixes and watches
+# are the union; no fix / restart pending count when any watch it's vulnerable in says so. With one watch
+# picked each row is that watch's row as stored.
+_CW_IN = f"y.watch IN {CW_WATCHES} AND NOT y.retired AND y.source <> 'Falcon only'"
+_CW_STATUS_RANK = ("CASE y.status WHEN 'Vulnerable' THEN 0 WHEN 'Patched' THEN 3 WHEN 'No finding' THEN 2 "
+                   "ELSE 1 END")
+_CW_EXPO_RANK = "CASE y.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END"
+CW_FROM = f"""(
+          SELECT y.host_key, y.hostname, y.site_label, y.team, y.patch_group, y.patch_deadline, y.os,
+                 y.sensor_last_seen, y.scope_evidence, y.source, y.status, e.exposure, e.exposure_reason,
+                 e.external_names, a.no_fix, coalesce(a.reboot_vuln, y.reboot_required) AS reboot_required,
+                 coalesce(a.open_cves, '{{}}') AS open_cves, coalesce(a.fix_titles, '{{}}') AS fix_titles,
+                 CASE WHEN cardinality(a.watches) > 1 THEN a.details ELSE y.status_detail END AS status_detail,
+                 a.watches, a.vulnerable_since, a.patched_at, a.alerted_at
+          FROM (SELECT DISTINCT ON (y.host_key) y.* FROM cve_watch_hosts y WHERE {_CW_IN}
+                ORDER BY y.host_key, {_CW_STATUS_RANK}, y.no_fix, y.watch) y
+          CROSS JOIN LATERAL (
+            SELECT array_agg(x.watch ORDER BY x.watch) AS watches,
+                   coalesce(bool_or(x.no_fix) FILTER (WHERE x.status = 'Vulnerable'), false) AS no_fix,
+                   bool_or(x.reboot_required) FILTER (WHERE x.status = 'Vulnerable') AS reboot_vuln,
+                   (SELECT array_agg(DISTINCT c ORDER BY c) FROM cve_watch_hosts z, unnest(z.open_cves) c
+                    WHERE z.host_key = y.host_key AND {_CW_IN.replace('y.', 'z.')}) AS open_cves,
+                   (SELECT array_agg(DISTINCT f ORDER BY f) FROM cve_watch_hosts z, unnest(z.fix_titles) f
+                    WHERE z.host_key = y.host_key AND {_CW_IN.replace('y.', 'z.')}) AS fix_titles,
+                   string_agg(x.watch || ': ' || x.status || coalesce(' (' || x.status_detail || ')', ''), '; '
+                              ORDER BY x.watch) AS details,
+                   min(x.vulnerable_since) AS vulnerable_since, max(x.patched_at) AS patched_at,
+                   max(x.alerted_at) AS alerted_at
+            FROM cve_watch_hosts x WHERE x.host_key = y.host_key AND {_CW_IN.replace('y.', 'x.')}) a
+          CROSS JOIN LATERAL (
+            SELECT x.exposure, x.exposure_reason, x.external_names FROM cve_watch_hosts x
+            WHERE x.host_key = y.host_key AND {_CW_IN.replace('y.', 'x.')}
+            ORDER BY {_CW_EXPO_RANK.replace('y.', 'x.')}, x.watch LIMIT 1) e
+        ) h"""
+CW_WHERE = CW_FILTER
 # Server lists: vulnerable (patchable) first, then vulnerable with no fix, can't tell, no finding, patched
 # last; within each, public -> possibly public -> internal.
 CW_RANK = ("CASE WHEN h.status = 'Vulnerable' AND NOT h.no_fix THEN 0 WHEN h.status = 'Vulnerable' THEN 1 "
@@ -2714,7 +2758,8 @@ CW_DONUT = [("Unpatched", "red"), ("Restart pending", "orange"), ("No fix", "pur
 CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
                h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
                CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
-               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.status_detail AS "Detail",
+               array_to_string(h.open_cves, ', ') AS "Open CVEs",
+               array_to_string(h.watches, ', ') AS "Watches", h.status_detail AS "Detail",
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
                CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
                h.vulnerable_since AS "Vulnerable since", h.patched_at AS "Patched at",
@@ -2746,6 +2791,8 @@ def cve_watch():
            "exposed each one is. Refreshed every 30 minutes by `cve_watch.py`: patch status live from **Falcon "
            "Spotlight**, servers in scope from **Falcon** (what runs on them) and **LogicMonitor**, exposure from the **Hadrian** external scan and "
            "Falcon. Falcon shows a server as patched only after the update is installed and usually rebooted. "
+           "Pick several watches in **Watch** to overlay them: each server then counts once, at its worst status "
+           "across them, with every open CVE listed. "
            f"{HOVER}", h=3)
 
     b.row("Where things stand")
@@ -2756,7 +2803,7 @@ def cve_watch():
     top, DW, TW, TH = b.y, 9, 5, 4
     slices = ",\n".join(f"count(*) FILTER (WHERE {CW_FOCUS[n]}) AS \"{n}\"" for n, _ in CW_DONUT)
     donut = b._panel("piechart", "Patch status", f"""
-        SELECT {slices} FROM cve_watch_hosts h WHERE {CW_WHERE}""", DW, 3 * TH,
+        SELECT {slices} FROM {CW_FROM} WHERE {CW_WHERE}""", DW, 3 * TH,
         overrides=fixed_colors(CW_DONUT),
         options={"pieType": "donut", "displayLabels": ["value"],
                  "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
@@ -2764,7 +2811,7 @@ def cve_watch():
                             "values": ["value", "percent"]},
                  "tooltip": {"mode": "single"}})
     donut["gridPos"] = {"x": 0, "y": top, "w": DW, "h": 3 * TH}
-    cnt = "SELECT count(*) FROM cve_watch_hosts h WHERE " + CW_WHERE
+    cnt = f"SELECT count(*) FROM {CW_FROM} WHERE {CW_WHERE}"
     tiles = []
     for title, kw, (col, row, w) in (
             ("Public + vulnerable", {"thresholds": RED_AT_1}, (0, 0, TW)),
@@ -2791,7 +2838,7 @@ def cve_watch():
 
     b.table("Servers", f"""
         SELECT {CW_COLS}
-        FROM cve_watch_hosts h WHERE {CW_WHERE}
+        FROM {CW_FROM} WHERE {CW_WHERE}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
@@ -2803,34 +2850,34 @@ def cve_watch():
                count(*) FILTER (WHERE h.status = 'No finding') AS "No finding",
                count(*) FILTER (WHERE {CANT_TELL}) AS "Can't tell",
                count(*) AS "Servers"
-        FROM cve_watch_hosts h WHERE {CW_WHERE}
+        FROM {CW_FROM} WHERE {CW_WHERE}
         GROUP BY h.exposure
         ORDER BY CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END""", w=12, h=7,
         overrides=[map_cell("Exposure", CW_EXPOSURE_COLORS)])
     b.table("What Falcon sees per CVE", """
-        SELECT c.cve_id AS "CVE", c.open_hosts AS "Hosts open", c.fixed_hosts AS "Hosts fixed",
+        SELECT c.cve_id AS "CVE", c.watch AS "Watch", c.open_hosts AS "Hosts open", c.fixed_hosts AS "Hosts fixed",
                CASE WHEN c.open_hosts + c.fixed_hosts > 0 THEN 'Assessed'
                     WHEN c.by_build_missing IS NOT NULL THEN 'Not assessed yet: checked by build / KB'
                     ELSE 'Not assessed by Falcon yet' END AS "Falcon",
                c.by_build_missing AS "Missing (build/KB)", c.by_build_fixed AS "Fixed (build/KB)",
                c.by_build_unknown AS "Can't tell (build/KB)", c.checked_at AS "Checked"
-        FROM cve_watch_cves c WHERE c.watch = ${watch:sqlstring} ORDER BY c.cve_id""", w=12, h=7,
+        FROM cve_watch_cves c WHERE c.watch IN (${watch:sqlstring}) ORDER BY c.cve_id, c.watch""", w=12, h=7,
         links=NVD_LINK)
 
     b.row("Falcon flags the CVE, outside the watch's scope", collapsed=True)
     b.table("Falcon flags the CVE, outside the watch's scope", f"""
-        SELECT h.hostname AS "Server", h.site_label AS "Site", h.exposure AS "Exposure",
+        SELECT h.hostname AS "Server", h.watch AS "Watch", h.site_label AS "Site", h.exposure AS "Exposure",
                array_to_string(h.external_names, ', ') AS "External names", CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
                array_to_string(h.open_cves, ', ') AS "Open CVEs", h.exposure_reason AS "Why exposed",
                h.os AS "OS", h.vulnerable_since AS "Vulnerable since", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_ANY} AND h.source = 'Falcon only'
-        ORDER BY {CW_RANK}, h.hostname""", h=12,
+        ORDER BY {CW_RANK}, h.hostname, h.watch""", h=12,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
     b.row("Servers behind a number", collapsed=True)
     drill = b.table("Servers behind a number", f"""
         SELECT {CW_COLS}
-        FROM cve_watch_hosts h WHERE {CW_WHERE} AND {focus_case(CW_FOCUS)}
+        FROM {CW_FROM} WHERE {CW_WHERE} AND {focus_case(CW_FOCUS)}
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
     drill["title"] = "Servers behind a number: ${focus} ${dkey}"
@@ -2855,7 +2902,7 @@ def cve_watch():
         WITH s AS (
           SELECT checked_at, {slice_expr} AS slice, sum(hosts) AS n
           FROM cve_watch_counts
-          WHERE watch = ${{watch:sqlstring}} AND {rng_ts('checked_at')} AND {cw_team('team')}
+          WHERE watch IN (${{watch:sqlstring}}) AND {rng_ts('checked_at')} AND {cw_team('team')}
           GROUP BY 1, 2)
         SELECT checked_at AS time, slice AS metric,
                round(100.0 * n / sum(n) OVER (PARTITION BY checked_at), 1) AS value
@@ -2863,10 +2910,13 @@ def cve_watch():
         colors=dict(CW_DONUT), minmax=(0, 100))
     pct["fieldConfig"]["defaults"]["custom"].update({"fillOpacity": 70, "lineWidth": 1})
     pct["options"]["tooltip"] = {"mode": "multi", "sort": "none"}
+    # several watches picked: one line per watch and tier (one watch keeps the tier names and colours)
     b.ts("Vulnerable servers by exposure", f"""
-        SELECT checked_at AS time, exposure || ': vulnerable' AS metric, sum(hosts) AS value
+        SELECT checked_at AS time,
+               CASE WHEN cardinality(ARRAY[${{watch:sqlstring}}]::text[]) > 1 THEN watch || ' · ' ELSE '' END
+                 || exposure || ': vulnerable' AS metric, sum(hosts) AS value
         FROM cve_watch_counts
-        WHERE watch = ${{watch:sqlstring}} AND status = 'Vulnerable' AND {rng_ts('checked_at')}
+        WHERE watch IN (${{watch:sqlstring}}) AND status = 'Vulnerable' AND {rng_ts('checked_at')}
           AND {cw_team('team')}
         GROUP BY 1, 2 ORDER BY 1""", w=24, h=7,
         colors={"Public: vulnerable": "red", "Possibly public: vulnerable": "orange",
@@ -2876,7 +2926,8 @@ def cve_watch():
                  # oldest watch first: it opens by default, and a newly added watch doesn't take its place
                  "query": "SELECT watch FROM cve_watch_hosts WHERE NOT retired GROUP BY watch ORDER BY min(first_seen), watch",
                  "definition": "watches, oldest first", "refresh": 1, "sort": 0,
-                 "multi": False, "includeAll": False}
+                 # several at once overlay: each server once, with every picked watch's open CVEs
+                 "multi": True, "includeAll": True}
     team_var = {"name": "team", "type": "query", "label": "Team", "datasource": DS,
                 "query": "SELECT DISTINCT trim(t) FROM cve_watch_hosts, unnest(string_to_array("
                          "coalesce(nullif(team, ''), '(no team)'), ',')) t WHERE NOT retired ORDER BY 1",

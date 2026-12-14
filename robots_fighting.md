@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-15, Claude for TK: CVE watch: pick several watches to overlay them
+- **Status:** pushed to `main`; needs `./deploy.sh` (dashboard only, no schema or collector change).
+- **Changed:** the Watch variable is multi-select with All. In-scope panels read a per-server merge of the
+  picked watches: worst status (vulnerable in any = Vulnerable), most exposed tier, open CVEs and fixes
+  joined, no fix / restart pending if any vulnerable watch says so; new Watches column, Detail gives each
+  watch's status. The Falcon-only list and per-CVE table show one row per watch (Watch column). Progress:
+  the % chart counts a server once per watch; the exposure chart splits lines by watch when several are
+  picked. One watch picked reads as before.
+- **Verified:** e2e: two watches overlaid list each server once, tiles match their drill-downs, donut adds
+  up, every panel runs (also as the guest role). Single-watch checks unchanged.
+- **Not verified:** in Grafana itself (multi-value `:sqlstring` / `:queryparam` rendering, drill links
+  carrying several watches); the three before-11:00 date failures still show on morning runs.
+
 ### 2026-12-14, Claude for TK: NAT rule health follows rules into NetScaler load balancers
 - **Status:** pushed to `main`; needs `./deploy.sh`, a read-only NITRO user per appliance, config
   `collectors.front_ends`, then `collect.py --only front_ends`. Owner approved naming NetScaler.

@@ -1617,6 +1617,46 @@ def main() -> int:
         per[n] = len(cur.fetchall())
     check(sum(slices.values()) == total and per == slices and links == set(slices),
           f"donut slices add up to every server, and each slice drills to its servers ({slices}, total {total})")
+
+    # both watches picked at once: each server once, worst status, every watch's CVEs; tiles still match drills
+    both = "'nemesiis','cve-2026-105519'"
+
+    def dash2(sql):
+        return dash_sql(sql.replace("${watch:sqlstring}", both))
+    servers = next(p for p in cw if p.get("title") == "Servers")
+    cur.execute(dash2(servers["targets"][0]["rawSql"]))
+    cols = [c[0] for c in cur.description]
+    srows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    expect = q(cur, """SELECT count(DISTINCT host_key), count(DISTINCT host_key) FILTER (WHERE status = 'Vulnerable')
+                       FROM cve_watch_hosts WHERE watch IN (%s) AND NOT retired AND source <> 'Falcon only'
+                       AND site_label IN (%s) AND EXISTS (SELECT 1 FROM unnest(string_to_array(
+                         coalesce(nullif(team, ''), '(no team)'), ',')) t WHERE trim(t) IN (%s))"""
+                 % (both, SITE_VALS, "'Systems','Cyber','Power BI','(no team)'"))[0]
+    names = [r["Server"] for r in srows]
+    shared = [r for r in srows if r["Watches"] == "cve-2026-105519, nemesiis"]
+    cur.execute(dash2(donut["targets"][0]["rawSql"]))
+    slices2 = dict(zip([c[0] for c in cur.description], cur.fetchone()))
+    mism2 = []
+    for p in cw:
+        if p["type"] == "stat" and (p.get("fieldConfig", {}).get("defaults", {}).get("links") or []):
+            focus = unquote(re.search(r"var-focus=([^&]+)", p["fieldConfig"]["defaults"]["links"][0]["url"]).group(1))
+            cur.execute(dash2(p["targets"][0]["rawSql"]))
+            tile = cur.fetchone()[0]
+            cur.execute(dash2(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % focus.replace("'", "''"))))
+            if tile != len(cur.fetchall()):
+                mism2.append(focus)
+    vuln_in_both = sum(1 for r in srows if r["Status"].startswith("Vulnerable"))
+    check(len(names) == len(set(names)) == expect[0] and shared and vuln_in_both == expect[1]
+          and sum(slices2.values()) == len(names) and not mism2,
+          f"two watches overlaid: each server once ({len(names)} of {expect[0]}), {len(shared)} in both, "
+          f"vulnerable in either = Vulnerable ({vuln_in_both} of {expect[1]}), tiles match drills ({mism2})")
+    for t in ("Vulnerable servers by exposure", "Patch status over time (% of servers)", "What Falcon sees per CVE",
+              "Falcon flags the CVE, outside the watch's scope", "Exposure x status"):
+        cur.execute(dash2(next(p for p in cw if p.get("title") == t and p["type"] != "row")["targets"][0]["rawSql"]))
+        cur.fetchall()
+    per_cve = q(cur, dash2(next(p for p in cw if p.get("title") == "What Falcon sees per CVE")["targets"][0]["rawSql"]))
+    check({r[1] for r in per_cve} == {"nemesiis", "cve-2026-105519"},
+          f"per-CVE table lists each picked watch's CVEs ({len(per_cve)} rows)")
     tier = next(p for p in cw if p.get("title") == "Exposure x status")
     cur.execute(dash_sql(tier["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]
