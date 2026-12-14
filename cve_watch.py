@@ -35,6 +35,12 @@ Each run, per watch (config `cve_watch.watches`):
        Not assessed  Falcon has no findings for any of the CVEs yet
        Sensor stale  sensor not seen in stale_sensor_days (and nothing open)
        No sensor     no Falcon sensor matched the LogicMonitor hostname
+       Role unconfirmed  (a watch with `role:`) the server holds the role only from an
+                     installed-application record (Discover), was never seen running it, has no
+                     LogicMonitor category for it, and Spotlight has no record for the CVEs on
+                     it: neither the fixed_by rule nor the count applies. Live case 2026-12-14:
+                     Discover reports IIS Express as "Internet Information Services", on servers
+                     without the IIS web server.
      Until Spotlight has a record for a CVE on a server (open or closed), the
      watch's optional `fixed_by` rule for it decides for that server: Windows build
      (Falcon's kernel_version 10.0.<build>.<revision>, read live each run) at or
@@ -124,8 +130,8 @@ TABLES = ("cve_watch_hosts", "cve_watch_counts", "cve_watch_cves")
 
 PUBLIC, POSSIBLE, INTERNAL = "Public", "Possibly public", "Internal"
 NO_TEAM = "(no team)"   # the dashboard's Team filter value for servers LogicMonitor gives no team
-VULN, PATCHED, NO_FINDING, NOT_ASSESSED, STALE, NO_SENSOR = (
-    "Vulnerable", "Patched", "No finding", "Not assessed", "Sensor stale", "No sensor")
+VULN, PATCHED, NO_FINDING, NOT_ASSESSED, STALE, NO_SENSOR, UNCONFIRMED = (
+    "Vulnerable", "Patched", "No finding", "Not assessed", "Sensor stale", "No sensor", "Role unconfirmed")
 
 DEFAULTS = {
     "stale_sensor_days": 3,          # ASSUMED: assets.last_seen is refreshed nightly, so allow a missed night or two
@@ -631,12 +637,18 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     # role scope (server_roles, Falcon first): every server holding the role, plus any the category regex adds
     role = str(w.get("role") or "").strip()
     scope: Dict[str, Optional[str]] = {}       # host_key -> scope evidence label
+    app_only: Set[str] = set()                 # role from an installed-app record only (see UNCONFIRMED)
     if role:
         rh = role_hosts(cur, role)
         if not rh:
             raise RuntimeError(f"cve_watch.watches.{wname}: role {role!r} has no servers in server_roles "
                                "(has the server_roles collector run? is the role name right?)")
         scope = {hk: sources_label(v["sources"]) for hk, v in rh.items()}
+        # the role rests on an installed-app record alone (and the category doesn't add the server)
+        app_only = {hk for hk, v in rh.items() if hk not in lm and v["evidence"]
+                    and all(str(e).startswith("app:") for e in v["evidence"])}
+        for hk in app_only:
+            scope[hk] = f"{scope[hk] or 'Falcon'} (installed app only)"
         for hk in lm:
             scope.setdefault(hk, "LogicMonitor")
         lm_all = load_lm(cur, None)
@@ -668,7 +680,8 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     hosts: Dict[str, Dict[str, Any]] = {}
     in_src = "Role" if role else "LogicMonitor"      # in scope; "Falcon only" = Spotlight flags it, outside scope
     for hk in (scope if role else lm):
-        hosts[hk] = {"lm": lm.get(hk), "asset": by_key.get(hk), "source": in_src, "scope": scope.get(hk)}
+        hosts[hk] = {"lm": lm.get(hk), "asset": by_key.get(hk), "source": in_src, "scope": scope.get(hk),
+                     "app_only": hk in app_only}
     only_types = {t.lower() for t in wc_all["falcon_only_product_types"]}
     for aid, rs in per_aid.items():
         hi = host_info[aid]
@@ -732,7 +745,10 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
         rs = per_aid.get(aid, []) if aid else []
         hi = host_info.get(aid) or {}
         fb = {}
-        if a and fb_cves:
+        # role from an installed-app record only, and Spotlight silent: don't infer from the build / KB rule
+        unconfirmed = bool(h.get("app_only")) and not any(
+            (r.get("status") or "").lower() in ("open", "reopen", "closed") for r in rs)
+        if a and fb_cves and not unconfirmed:
             on_host = {((r.get("cve") or {}).get("id") or r.get("vulnerability_id") or "").upper() for r in rs
                        if (r.get("status") or "").lower() in ("open", "reopen", "closed")}
             fb = {c: fixed_by_evidence(rules[c], a.get("kernel_version"), pt.get("kbs"))
@@ -742,6 +758,11 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                     fb_count[c][st_] += 1
         status, detail, oc, fx, titles, since, patched = classify_status(
             a, rs, assessed, cves, float(wc_all["stale_sensor_days"]), now, fb)
+        if unconfirmed and status not in (STALE, NO_SENSOR):
+            status, detail = UNCONFIRMED, (
+                f"{role} only from an installed-application record (Discover): never seen running, no LogicMonitor "
+                f"category, no Spotlight record for these CVEs. Check by hand (IIS Express is reported the same "
+                f"way); not counted as vulnerable")
         # open, and no update exists for this server's OS: patching can't close it (replace, isolate, filter)
         no_fix = sorted({no_fix_os(rules.get(c), (a or {}).get("kernel_version")) for c in oc} - {None})
         if no_fix and "no fix released" not in detail:   # already said, while the CVE is judged by build
@@ -996,6 +1017,10 @@ def probe(cfg) -> int:
             print(f"[{wname}] role {role!r} (server_roles): {len(rh)} servers ("
                   + (", ".join(f"{k}={n}" for k, n in sorted(by.items(), key=str)) or "NONE: run the collector")
                   + f"); in scope with the category: {len(in_scope)}")
+            weak = [hk for hk, v in rh.items() if hk not in lm and v["evidence"]
+                    and all(str(e).startswith("app:") for e in v["evidence"])]
+            print(f"[{wname}]   of those, from an installed-app record only (Role unconfirmed unless Spotlight has a "
+                  f"record): {len(weak)}")
         scope_gap(cur, wname, w, in_scope, cfg)
         cur.execute("""SELECT a.source_asset_id FROM assets a WHERE a.source = 'falcon' AND NOT a.retired
                        AND lower(split_part(a.hostname, '.', 1)) = ANY(%s) LIMIT 5""", (list(in_scope),))

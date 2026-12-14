@@ -1199,6 +1199,14 @@ def main() -> int:
 
     # role scope: the watch takes every server with the IIS role (Falcon first, LogicMonitor filling gaps).
     # Roles again first: this section gave the LogicMonitor devices their IIS category after the nightly run.
+    # a server Discover says has "Internet Information Services" (live: IIS Express), never seen running it, no
+    # LogicMonitor category, no Spotlight record: Role unconfirmed, not judged
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags,
+                                       site_label, os_version, kernel_version)
+                   VALUES ('falcon', 'aid95', 'RVH-DEV01', 'server', now(), '{10.1.9.95}', '{}', 'Riverside Health',
+                           'Windows Server 2012 R2', '6.3.9600.21000')""")
+    mock_vendors.DISCOVER_APPS.append({"id": "app95", "vendor": "Microsoft Corporation",
+                                       "name": "Internet Information Services", "host": {"aid": "aid95"}})
     conn.commit()
     check(run("collect.py", "--only", "server_roles") == 0, "server_roles re-run exited 0")
     app02 = q(cur, "SELECT aid, sources FROM server_roles WHERE host_key = 'rvh-app02' AND role = 'IIS' AND NOT retired")
@@ -1214,17 +1222,30 @@ def main() -> int:
                    FROM cve_watch_hosts WHERE watch = 'nemesiis' AND NOT retired""")))
         cn = q(cur, "SELECT sum(hosts) FROM cve_watch_counts WHERE watch = 'nemesiis' "
                     "AND checked_at = (SELECT max(checked_at) FROM cve_watch_counts WHERE watch = 'nemesiis')")
+        dev = q(cur, "SELECT status, status_detail, open_cves FROM cve_watch_hosts WHERE watch = 'nemesiis' "
+                     "AND host_key = 'rvh-dev01' AND NOT retired")
+        mys = q(cur, "SELECT status FROM cve_watch_hosts WHERE watch = 'nemesiis' AND host_key = 'mystery'")
         rp, _ = watch("--probe")
         conn.commit()
     finally:
         open(cfgp, "w").write(base_cfg)
-    check(r.returncode == 0 and sc.get("mystery") == ("Role", "Falcon")
+        mock_vendors.DISCOVER_APPS.pop()
+        cur.execute("DELETE FROM assets WHERE source_asset_id = 'aid95'")
+        conn.commit()
+    check(dev and dev[0][0] == "Role unconfirmed" and dev[0][2] == []
+          and "only from an installed-application record (Discover)" in dev[0][1]
+          and sc.get("rvh-dev01") == ("Role", "Falcon (installed app only)")
+          and mys and mys[0][0] == "Vulnerable",
+          f"role from an installed app alone and Spotlight silent: Role unconfirmed, not judged; one Spotlight has "
+          f"a record for is judged as usual: {dev} {sc.get('rvh-dev01')} {mys}")
+    check(r.returncode == 0 and sc.get("mystery") == ("Role", "Falcon (installed app only)")
           and sc.get("lkh-srv01") == ("Role", "Falcon + LogicMonitor")
           and sc.get("rvh-web01") == ("Role", "LogicMonitor") and "Falcon only" not in {v[0] for v in sc.values()}
           and cn and cn[0][0] == len(sc),
           f"role-scoped watch: Falcon's IIS servers join LogicMonitor's, each says where it came from, and the "
           f"headline counts them all ({sc}, {cn}, {r.stderr[-500:]})")
-    check("[nemesiis] role 'IIS' (server_roles): " in rp.stdout and "Falcon=1" in rp.stdout,
+    check("[nemesiis] role 'IIS' (server_roles): " in rp.stdout and "Falcon=2" in rp.stdout
+          and "from an installed-app record only (Role unconfirmed unless Spotlight has a record): 2" in rp.stdout,
           f"--probe shows the role scope by source: {[l for l in rp.stdout.splitlines() if 'role' in l]}")
     r, _ = watch()
     check(r.returncode == 0 and q(cur, "SELECT source FROM cve_watch_hosts WHERE watch = 'nemesiis' "

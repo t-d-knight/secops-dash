@@ -65,6 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: CVE watch: role from an installed app alone isn't judged
+- **Status:** pushed to `main`; needs `./deploy.sh` (dashboards) and the next cve_watch run.
+- **Changed:** a role-scoped watch's server whose role rests only on a Discover installed-app record (no
+  role process seen, no LogicMonitor category) and that Spotlight has no record for is now "Role
+  unconfirmed" (counted under Can't tell), not judged by the fixed_by rule. Scope evidence says
+  "(installed app only)"; `--probe` counts them. Spotlight's own record still wins where it has one.
+- **Why:** the owner found a server flagged "Vulnerable, no fix" for an IIS CVE that has no IIS web
+  server, only IIS Express, which Discover reports as "Internet Information Services"; the no-fix build
+  rule then marked it vulnerable. A handful of servers were in this position.
+- **Verified:** e2e all passed, including the new case and an app-only server Spotlight has an open
+  record for (still Vulnerable).
+- **Not verified / open:** the live counts after deploy. Short-hostname clashes across domains still
+  merge two machines into one row: fix by keying on the sensor, not done yet.
+
 ### 2026-12-14, Claude for TK: NAT rule health stage 2 (are the published ports listening)
 - **Status:** pushed to `main`; needs `./deploy.sh`, then `collect.py --only published_services` and
   `--only listening_ports`, and enabling `collectors.listening_ports` for the nightly run.

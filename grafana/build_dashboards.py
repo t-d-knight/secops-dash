@@ -2564,17 +2564,20 @@ CW_HELP = {
                   "whatever their exposure. Includes restart pending and no fix.",
     "Patched": "Falcon closed the finding, or the build / KB rule says the fix is installed.",
     "No finding / can't tell": "Nothing says either way: No finding (Falcon has no record of the CVEs on it and no "
-                               "build / KB rule decides) plus Can't tell (no sensor, stale sensor, not assessed). "
+                               "build / KB rule decides) plus Can't tell (no sensor, stale sensor, not assessed, role "
+                               "unconfirmed). "
                                "Not confirmed fixed. Servers watched = Patched + Vulnerable + this.",
     "Can't tell": "No sensor (LogicMonitor knows the server, Falcon doesn't), Sensor stale (not seen in "
-                  "stale_sensor_days), or Not assessed (Falcon has no findings for these CVEs anywhere yet).",
+                  "stale_sensor_days), Not assessed (Falcon has no findings for these CVEs anywhere yet), or Role "
+                  "unconfirmed (in scope only from an installed-app record, e.g. IIS Express, never seen running, "
+                  "and Spotlight silent: check by hand).",
     "Patch status": "Every server in the watch's scope (running the service), by where it stands. Unpatched (red): "
                     "vulnerable, a fix exists, no restart pending. Restart pending (amber): vulnerable, Falcon reports "
                     "a restart pending -- usually installed, needs the reboot. No fix (purple): vulnerable and no "
                     "update exists for its OS. Patched (green): Falcon closed it, or the build / KB check says fixed. "
                     "No finding (blue): Falcon has no record of these CVEs on it and no build / KB rule applies: "
                     "nothing says it's vulnerable, nothing confirms it's fixed. Can't tell (grey): no sensor, stale "
-                    "sensor, or not assessed. Click a slice "
+                    "sensor, not assessed, or role unconfirmed. Click a slice "
                     "to list those servers.",
     "Servers watched": "All servers in the watch with the filters above: servers running the service, by "
                        "Falcon evidence (role process, installed application) and LogicMonitor's category for a "
@@ -2616,7 +2619,7 @@ CW_HELP = {
                                       "before the Team filter existed show only with Team = All.",
 }
 CW_STATUS_COLORS = {"Vulnerable: no fix": "purple", "Vulnerable": "red", "Sensor stale": "orange", "No sensor": "orange", "Not assessed": "text",
-                    "Patched": "green", "No finding": "blue"}
+                    "Role unconfirmed": "text", "Patched": "green", "No finding": "blue"}
 CW_EXPOSURE_COLORS = {"Public": "red", "Possibly public": "orange", "Internal": "text"}
 # Team filter: "All" sends '__all' (allValue), so All also covers rows with no team split
 # (progress counts from before it existed); a server several teams manage matches each.
@@ -2632,10 +2635,10 @@ CW_WHERE = CW_ANY + " AND h.source <> 'Falcon only'"
 # Server lists: vulnerable (patchable) first, then vulnerable with no fix, can't tell, no finding, patched
 # last; within each, public -> possibly public -> internal.
 CW_RANK = ("CASE WHEN h.status = 'Vulnerable' AND NOT h.no_fix THEN 0 WHEN h.status = 'Vulnerable' THEN 1 "
-           "WHEN h.status IN ('No sensor', 'Sensor stale', 'Not assessed') THEN 2 WHEN h.status = 'No finding' THEN 3 "
+           "WHEN h.status IN ('No sensor', 'Sensor stale', 'Not assessed', 'Role unconfirmed') THEN 2 WHEN h.status = 'No finding' THEN 3 "
            "ELSE 4 END, CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END")
 CW_UID = "secops-cve-watch"
-CANT_TELL = "h.status IN ('No sensor', 'Sensor stale', 'Not assessed')"
+CANT_TELL = "h.status IN ('No sensor', 'Sensor stale', 'Not assessed', 'Role unconfirmed')"
 # Drill-down: focus -> the condition the clicked number counts (tile titles; Exposure x status columns use $KEY)
 CW_FOCUS = {
     "Public + vulnerable": "h.exposure = 'Public' AND h.status = 'Vulnerable'",
