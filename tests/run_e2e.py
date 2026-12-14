@@ -1253,6 +1253,44 @@ def main() -> int:
           "without the role, the watch goes back to LogicMonitor's category")
     conn.commit()
 
+    print("== short hostname shared by two domains")
+    # two servers called CLASH01 in two domains; LogicMonitor's clash01 (IIS, team Apps) shares an address with
+    # the second only. Before: one merged row, both servers taking the device's role and team.
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, domain, product_type, last_seen, ips, tags,
+                                       site_label)
+                   VALUES ('falcon', 'aid96', 'CLASH01.a.example.org', 'a.example.org', 'server', now(),
+                           '{10.1.9.96}', '{}', 'Riverside Health'),
+                          ('falcon', 'aid97', 'CLASH01', 'B.example.org', 'server', now() - interval '1 hour',
+                           '{10.1.9.97}', '{}', 'Riverside Health')""")
+    cur.execute("""INSERT INTO lm_devices (device_id, display_name, host_key, ips, categories, site_label, team,
+                                           collected_at)
+                   VALUES (196, 'clash01', 'clash01', '{10.1.9.97}', '{MicrosoftIIS}', 'Riverside Health', 'Apps',
+                           now())""")
+    conn.commit()
+    check(run("collect.py", "--only", "server_roles") == 0, "server_roles run with a clashing name exited 0")
+    roles = q(cur, "SELECT host_key, aid, sources FROM server_roles WHERE left(host_key, 7) = 'clash01' AND NOT retired")
+    conn.commit()
+    r, _ = watch()
+    rows = q(cur, "SELECT host_key, aid, lm_device_ids FROM cve_watch_hosts WHERE watch = 'nemesiis' "
+                  "AND left(host_key, 7) = 'clash01' AND NOT retired")
+    clash_stat = q(cur, "SELECT stats->>'clashing_short_names' FROM collector_runs WHERE collector = 'cve_watch' "
+                        "ORDER BY started_at DESC LIMIT 1")
+    conn.commit()
+    tp = subprocess.run([sys.executable, "tools/falcon_tag_sync.py", "--config", cfgp], cwd=ROOT,
+                        capture_output=True, text=True)
+    plan = {row["aid"]: row["add"] for row in csv.DictReader(open(os.path.join(tmp, "reports", "falcon-tag-plan.csv")))
+            if row["aid"] in ("aid96", "aid97")}
+    check(roles == [("clash01.b.example.org", "aid97", ["lm"])],
+          f"server_roles: keyed by FQDN; LogicMonitor's category goes to the server sharing its address: {roles}")
+    check(r.returncode == 0 and rows == [("clash01.b.example.org", "aid97", [196])] and clash_stat == [("1",)],
+          f"CVE watch: one row per machine, the LogicMonitor device on the right one, clash counted: {rows} "
+          f"{clash_stat}")
+    check(tp.returncode == 0 and "Team-Apps" in plan.get("aid97", "") and "Team-Apps" not in plan.get("aid96", ""),
+          f"tag sync: the team goes only to the server sharing the device's address: {plan}")
+    cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid96', 'aid97')")
+    cur.execute("DELETE FROM lm_devices WHERE device_id = 196")
+    conn.commit()
+
     print("== published services (FortiManager)")
     pub = {r[0]: r[1:] for r in q(cur, """SELECT int_ip, rule_id, int_port, src_any, src_detail, container,
                                                 device_scope, ext_ip, src_scope FROM published_services

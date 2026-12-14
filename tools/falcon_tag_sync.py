@@ -67,6 +67,7 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
+from hostkeys import HostKeys  # noqa: E402
 from collectors.falcon_client import FalconClient  # noqa: E402
 from db import pg_connect  # noqa: E402
 
@@ -160,6 +161,9 @@ def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, 
     """`exposure`: aid -> Exposure- tag, or None to leave Exposure- tags alone (not managed)."""
     managed = MANAGED + ((EXPOSURE,) if exposure is not None else ())
     cur = conn.cursor()
+    # a short name two domains share (hostkeys.py): the LogicMonitor device must share an address with the sensor,
+    # or each server would take both devices' patch groups and teams
+    clashing = sorted(HostKeys(cur).clashing)
     cur.execute("""
         SELECT a.source_asset_id, a.hostname, coalesce(a.tags, '{}'),
                l.device_id, l.patch_group, l.patch_tier, l.patch_subgroup,
@@ -167,9 +171,10 @@ def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, 
         FROM assets a
         LEFT JOIN lm_devices l
                ON NOT l.retired AND l.host_key = lower(split_part(a.hostname, '.', 1))
+              AND (NOT l.host_key = ANY(%(clash)s::text[]) OR l.ips && a.ips)
         WHERE a.source = 'falcon' AND NOT a.retired
           AND a.product_type IN ('server', 'domain_controller')
-    """, {"tp": team_property})
+    """, {"tp": team_property, "clash": clashing})
     hosts: Dict[str, dict] = {}
     for aid, host, tags, dev, group, tier, sub, team in cur.fetchall():
         h = hosts.setdefault(aid, {"hostname": host, "tags": list(tags), "patch": set(), "teams": set()})

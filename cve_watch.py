@@ -120,6 +120,7 @@ import notify
 from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
 from collectors.published.base import SCOPE_LABEL, SCOPES, expand
+from hostkeys import HostKeys
 from server_roles import excluded_count, gap_exclusion_sql, role_hosts, sources_label
 from db import pg_connect
 
@@ -180,16 +181,17 @@ def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 #  Inputs
 # ---------------------------------------------------------------------------
-def load_lm(cur, cat_re: Optional[re.Pattern]) -> Dict[str, Dict[str, Any]]:
+def load_lm(cur, cat_re: Optional[re.Pattern], keys: Optional[HostKeys] = None) -> Dict[str, Dict[str, Any]]:
     """host_key -> merged LogicMonitor entries for hosts whose categories match (cat_re None: every host).
     A server LM monitors twice (name and IP entry) merges: patch group from the entry
-    that has one, teams combined -- the same duplicate rule as falcon_tag_sync."""
+    that has one, teams combined -- the same duplicate rule as falcon_tag_sync.
+    `keys`: a short name two domains share is split by address (hostkeys.py)."""
     cur.execute("""SELECT device_id, host_key, display_name, site_label, team, patch_group, patch_deadline,
                           os, categories, properties, ips
                    FROM lm_devices WHERE NOT retired AND host_key IS NOT NULL""")
     by_key: Dict[str, List[tuple]] = collections.defaultdict(list)
     for r in cur.fetchall():
-        by_key[r[1]].append(r)
+        by_key[keys.lm(r[1], r[10]) if keys else r[1]].append(r)
     out = {}
     for hk, rows in by_key.items():
         if cat_re is not None and not any(cat_re.search(c or "") for r in rows for c in (r[8] or [])):
@@ -206,8 +208,9 @@ def load_lm(cur, cat_re: Optional[re.Pattern]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def load_assets(cur):
-    """Managed Falcon hosts: host_key -> newest asset row, aid -> row, egress IP -> how many hosts use it."""
+def load_assets(cur, keys: Optional[HostKeys] = None):
+    """Managed Falcon hosts: host_key -> newest asset row, aid -> row, egress IP -> how many hosts use it.
+    `keys`: a short name two domains share keys each by FQDN (hostkeys.py)."""
     cur.execute("""SELECT source_asset_id, hostname, site_label, product_type, last_seen, ips, external_ip,
                           groups, tags, ous, os_version, kernel_version
                    FROM assets WHERE source = 'falcon' AND NOT retired
@@ -220,12 +223,12 @@ def load_assets(cur):
     for r in cur.fetchall():
         a = dict(zip(cols, r))
         by_aid[a["aid"]] = a
-        hk = host_key(a["hostname"])
+        hk = keys.falcon(a["aid"], a["hostname"]) if keys else host_key(a["hostname"])
         if hk and hk not in by_key:
             by_key[hk] = a
         if a["external_ip"] and a["last_seen"] and a["last_seen"] > recent:
             egress[a["external_ip"]] += 1
-    return by_key, by_aid, egress
+    return by_key, by_aid, egress, keys
 
 
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,62})(\.[a-z0-9_-]{1,63})*\.?$", re.I)
@@ -629,11 +632,11 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     if not cves:
         raise RuntimeError(f"cve_watch.watches.{wname}: no cves listed")
     cat_re = re.compile(w.get("lm_categories_regex") or "(?!)")
-    by_key, by_aid, egress = assets
+    by_key, by_aid, egress, keys = assets
     ecfg = dict(wc_all.get("exposure") or {})
     ecfg.update(w.get("exposure") or {})
 
-    lm = load_lm(cur, cat_re)
+    lm = load_lm(cur, cat_re, keys)
     # role scope (server_roles, Falcon first): every server holding the role, plus any the category regex adds
     role = str(w.get("role") or "").strip()
     scope: Dict[str, Optional[str]] = {}       # host_key -> scope evidence label
@@ -651,7 +654,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             scope[hk] = f"{scope[hk] or 'Falcon'} (installed app only)"
         for hk in lm:
             scope.setdefault(hk, "LogicMonitor")
-        lm_all = load_lm(cur, None)
+        lm_all = load_lm(cur, None, keys)
         lm = {hk: lm_all[hk] for hk in scope if hk in lm_all}
     recs = pull_spotlight(fc, cves, int(wc_all["page_size"]))
     per_aid: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
@@ -686,7 +689,8 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
     for aid, rs in per_aid.items():
         hi = host_info[aid]
         a = by_aid.get(aid)
-        hk = host_key(hi.get("hostname") or (a or {}).get("hostname"))
+        hk = keys.falcon(aid, hi.get("hostname") or (a or {}).get("hostname")) if keys else \
+            host_key(hi.get("hostname") or (a or {}).get("hostname"))
         if not hk:
             continue
         if hk in hosts:
@@ -882,7 +886,9 @@ def run(cfg) -> int:
     stats: Dict[str, Any] = {}
     try:
         fc = FalconClient(cfg, wc)
-        assets = load_assets(cur)
+        keys = HostKeys(cur)
+        assets = load_assets(cur, keys)
+        stats.update(keys.stats())
         hadrian = load_hadrian(cur)
         published = load_published(cur)
         stats["published_addresses"] = len(published)
@@ -1001,12 +1007,15 @@ def probe(cfg) -> int:
                    GROUP BY c ORDER BY 2 DESC""")
     cats = cur.fetchall()
     fc = FalconClient(cfg, wc)
+    keys = HostKeys(cur)
+    print(f"short hostnames two domains share (keyed by FQDN, LogicMonitor matched by address): "
+          f"{len(keys.clashing)}")
     for wname, w in (wc.get("watches") or {}).items():
         cat_re = re.compile(w.get("lm_categories_regex") or "(?!)")
         hits = [(c, k) for c, k in cats if cat_re.search(c or "")]
         print(f"\n[{wname}] LM categories matching {cat_re.pattern!r}: "
               + (", ".join(f"{c}={k}" for c, k in hits) or "NONE"))
-        lm = load_lm(cur, cat_re)
+        lm = load_lm(cur, cat_re, keys)
         print(f"[{wname}] servers in scope from LogicMonitor: {len(lm)}")
         in_scope = set(lm)
         role = str(w.get("role") or "").strip()

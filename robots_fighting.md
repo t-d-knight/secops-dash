@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-14, Claude for TK: a short hostname two domains share no longer merges two servers
+- **Status:** pushed to `main`; needs `./deploy.sh`, then a `server_roles` run (cve_watch picks it up on
+  its next run).
+- **Changed:** `hostkeys.py`: a short name carried by recently seen sensors in more than one domain is a
+  clash; those servers are keyed by FQDN, and a LogicMonitor device with that name belongs to the sensor
+  it shares an address with. Used by cve_watch (assets, LogicMonitor, Falcon-only rows, probe),
+  collectors/server_roles.py and tools/falcon_tag_sync.py (whose join would otherwise give both servers
+  the device's patch group and team). Names that don't clash keep the short key, so nothing else moves.
+- **Verified:** e2e all passed, with a clash case: one row per machine, role, LogicMonitor device and
+  Team- tag on the server sharing the address only.
+- **Not verified / open:** live. Other dashboards and reports still join on short names in SQL; they can
+  still merge a clashing pair.
+
 ### 2026-12-14, Claude for TK: CVE watch: role from an installed app alone isn't judged
 - **Status:** pushed to `main`; needs `./deploy.sh` (dashboards) and the next cve_watch run.
 - **Changed:** a role-scoped watch's server whose role rests only on a Discover installed-app record (no
