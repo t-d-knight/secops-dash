@@ -534,6 +534,7 @@ HEC_EDGE_BLOCK = False   # True: answer HEC API calls the way Check Point's CDN 
 # Spotlight cursor drops: a cursor page (`after=`) for a created_timestamp window wider than this many
 # hours answers 404 "Search context expired" the way Falcon does part-way through a long pull. None = never.
 SPOTLIGHT_DROP_WIDER_THAN_H = None
+SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H = None   # the same for updated_timestamp windows (incremental / closed pulls)
 SPOTLIGHT_TOTAL_EXTRA = 0   # added to meta.pagination.total (a count the windows can't reach)
 EDGE_PAGE = ("<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">\n<HTML><HEAD><TITLE>ERROR: The request "
              "could not be satisfied</TITLE></HEAD><BODY><H1>403 ERROR</H1>Request blocked.<HR noshade size=\"1px\">"
@@ -655,6 +656,13 @@ class H(BaseHTTPRequestHandler):
                 data = [v for v in data if v["created_timestamp"] >= lo.group(1)]
             if hi:
                 data = [v for v in data if v["created_timestamp"] < hi.group(1)]
+            # updated_timestamp window, as the incremental and closed pulls send it
+            ulo = re.search(r"updated_timestamp:>='([^']+)'", flt)
+            uhi = re.search(r"updated_timestamp:<'([^']+)'", flt)
+            if ulo:
+                data = [v for v in data if v.get("updated_timestamp", "") >= ulo.group(1)]
+            if uhi:
+                data = [v for v in data if v.get("updated_timestamp", "") < uhi.group(1)]
             lim = int(q.get("limit", ["2"])[0])
             pag = {"limit": lim, "total": len(data) + SPOTLIGHT_TOTAL_EXTRA}
             if "after" not in q:
@@ -664,6 +672,13 @@ class H(BaseHTTPRequestHandler):
                 width = (dt.datetime.strptime(hi.group(1), "%Y-%m-%dT%H:%M:%SZ")
                          - dt.datetime.strptime(lo.group(1), "%Y-%m-%dT%H:%M:%SZ"))
                 if width > dt.timedelta(hours=SPOTLIGHT_DROP_WIDER_THAN_H):
+                    return self._send({"meta": {"pagination": dict(pag, total=0, after="")}, "resources": [],
+                                       "errors": [{"code": 404, "message":
+                                                   "Search context expired, 'after' key no longer valid"}]}, 404)
+            if SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H is not None and ulo and uhi:
+                width = (dt.datetime.strptime(uhi.group(1), "%Y-%m-%dT%H:%M:%SZ")
+                         - dt.datetime.strptime(ulo.group(1), "%Y-%m-%dT%H:%M:%SZ"))
+                if width > dt.timedelta(hours=SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H):
                     return self._send({"meta": {"pagination": dict(pag, total=0, after="")}, "resources": [],
                                        "errors": [{"code": 404, "message":
                                                    "Search context expired, 'after' key no longer valid"}]}, 404)

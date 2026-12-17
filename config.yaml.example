@@ -111,7 +111,13 @@ collectors:
     # full_pull_chunk_days: 1               # window width
     # full_pull_span_days: 400              # windows cover this far back; one catch-all window before it
     # full_pull_min_window_minutes: 60      # don't split below this
-    # full_pull_max_splits: 200             # give up (-> incremental fallback) after this many splits
+    # full_pull_max_splits: 200             # give up (-> incremental fallback) after this many splits;
+    #                                       # also caps the incremental / closed pulls' splits
+    # The incremental open pull and the closed pull go in updated_timestamp windows from the last good run, so a
+    # backlog after failed nights doesn't ride on one cursor (16-17 Dec 2026: 1.4M+ closed records, dropped
+    # every time).
+    # incremental_chunk_hours: 6             # window width
+    # incremental_min_window_minutes: 10     # don't split below this (the run fails instead)
     # full_pull_total_tolerance: 0.05       # expire vanished vulns only if the windows returned at least
     #                                       # 95% of Falcon's own open count (vulns close during the pull)
     # cursor_retry_wait: 30                 # seconds between retries of a 404'd cursor page (x1, x2, x3)

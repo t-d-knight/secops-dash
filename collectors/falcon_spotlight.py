@@ -40,6 +40,14 @@ night tries the full pull again, because the last good one is still old.
 A --catch-up run never does a full pull: it would hold the collector lock
 for hours while the reports and publish wait on it.
 
+The incremental open pull and the closed pull go the same way, in
+updated_timestamp windows from the last good run (incremental_chunk_hours,
+default 6; a dropped window is halved down to incremental_min_window_minutes,
+default 10). They used to be one cursor each, restarted once: fine for one
+night's changes, but after a failed night the window spans days, and from
+16 Dec 2026 the cursor dropped on every attempt (1.4M+ closed records), so
+the last good run, and with it the window, never moved on.
+
 Suppressed vulns (accepted risk / compensating control / false positive)
 land as state SUPPRESSED: visible, but excluded from open counts and SLA.
 """
@@ -192,6 +200,19 @@ def _windows(now: dt.datetime, chunk_days: float, span_days: float):
     return out
 
 
+def _since_windows(since: dt.datetime, now: dt.datetime, chunk_hours: float):
+    """updated_timestamp windows [lo, hi) from `since` up to tomorrow (records updated while the run goes land
+    in the last window), chunk_hours each. Whole seconds, as _windows."""
+    end = (now + dt.timedelta(days=1)).replace(microsecond=0)
+    t = since.replace(microsecond=0)
+    step = dt.timedelta(hours=chunk_hours)
+    out = []
+    while t < end:
+        out.append((t, min(t + step, end)))
+        t += step
+    return out
+
+
 def _full_open_pull(ctx: RunContext) -> bool:
     if ctx.full:
         return True
@@ -236,19 +257,43 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         w.flush()
         return n
 
-    def pull(fql: str, label: str) -> int:
-        """Incremental / closed pulls (short): if the cursor drops, start again once."""
-        seen["n"] = 0
-        for attempt in (1, 2):
+    def windowed(fql: str, label: str, field: str, wins, min_win: dt.timedelta, max_splits: int):
+        """Pull `fql` one [lo, hi) window of `field` at a time, each its own short cursor. A window whose cursor
+        drops is halved and both halves pulled (what did arrive is kept: upserts); one already at min_win, or
+        running out of splits, raises CursorExpired. -> (records, splits)"""
+        todo = list(reversed(wins))
+        got, splits = 0, 0
+        while todo:
+            lo, hi = todo.pop()
+            wfql = f"{fql}+{field}:>='{_fql_ts(lo)}'+{field}:<'{_fql_ts(hi)}'"
+            before = seen["n"]
             try:
-                n = drain(fql, label)
-                ctx.log(f"{label}: {n} records")
-                return n
+                got += drain(wfql, label)
             except CursorExpired as e:
-                if attempt == 2:
-                    raise
-                ctx.log(f"{label}: cursor dropped ({e}) -- restarting the pull")
-        return 0
+                span = f"{_fql_ts(lo)}..{_fql_ts(hi)}"
+                if hi - lo <= min_win or splits >= max_splits:
+                    raise CursorExpired(f"{label} window {span} still failing after {splits} splits: {e}") from e
+                splits += 1
+                mid = lo + dt.timedelta(seconds=int((hi - lo).total_seconds() // 2))
+                ctx.log(f"{label}: cursor dropped in {field} window {span} after {seen['n'] - before} records "
+                        f"-- splitting it ({splits}/{max_splits})")
+                todo.extend([(mid, hi), (lo, mid)])   # lo half next
+        return got, splits
+
+    def since_pull(fql: str, label: str) -> int:
+        """Incremental open / closed pull: everything updated since the last good run, in updated_timestamp
+        windows (owner's estate, 2026-12-17: after failed nights the window spans days -- 1.4M+ closed records
+        -- and the single cursor this used to be dropped every time, so the watermark never moved on)."""
+        seen["n"] = 0
+        wins = _since_windows(since, ctx.run_started, float(ctx.ccfg.get("incremental_chunk_hours", 6)))
+        min_win = dt.timedelta(minutes=float(ctx.ccfg.get("incremental_min_window_minutes", 10)))
+        n, splits = windowed(fql, label, "updated_timestamp", wins, min_win,
+                             int(ctx.ccfg.get("full_pull_max_splits", 200)))
+        stats[f"{label}_windows"] = len(wins)
+        if splits:
+            stats[f"{label}_splits"] = splits
+        ctx.log(f"{label}: {n} records ({len(wins)} updated_timestamp windows, {splits} splits)")
+        return n
 
     def total(fql: str) -> Optional[int]:
         """Falcon's own count for a filter (one record fetched), or None."""
@@ -271,31 +316,15 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         min_win = dt.timedelta(minutes=float(ctx.ccfg.get("full_pull_min_window_minutes", 60)))
         max_splits = int(ctx.ccfg.get("full_pull_max_splits", 200))
         wins = _windows(ctx.run_started, chunk_days, span_days)
-        todo = list(reversed(wins))
-        got, splits = 0, 0
         seen["n"] = 0
         ctx.log(f"open: full pull in {len(wins)} created_timestamp windows")
-        while todo:
-            lo, hi = todo.pop()
-            wfql = f"{fql}+created_timestamp:>='{_fql_ts(lo)}'+created_timestamp:<'{_fql_ts(hi)}'"
-            before = seen["n"]
-            try:
-                got += drain(wfql, "open")
-            except CursorExpired as e:
-                span = f"{_fql_ts(lo)}..{_fql_ts(hi)}"
-                if hi - lo <= min_win or splits >= max_splits:
-                    raise CursorExpired(f"window {span} still failing after {splits} splits: {e}") from e
-                splits += 1
-                mid = lo + dt.timedelta(seconds=int((hi - lo).total_seconds() // 2))
-                ctx.log(f"open: cursor dropped in window {span} after {seen['n'] - before} records "
-                        f"-- splitting it ({splits}/{max_splits})")
-                todo.extend([(mid, hi), (lo, mid)])   # lo half next
+        got, splits = windowed(fql, "open", "created_timestamp", wins, min_win, max_splits)
         ctx.log(f"open: {got} records ({len(wins)} windows, {splits} splits)")
         return {"open": got, "full_pull_windows": len(wins), "full_pull_splits": splits}
 
     since = ctx.since(NAME, default_days=int(ctx.ccfg.get("closed_lookback_days", 30)))
     since_fql = since.strftime('%Y-%m-%dT%H:%M:%SZ')
-    incr_fql = f"status:['open','reopen']+updated_timestamp:>'{since_fql}'"
+    incr_fql = "status:['open','reopen']"      # + updated_timestamp windows from `since` (since_pull)
     stats: Dict[str, Any] = {}
     full = _full_open_pull(ctx)
     expired = 0
@@ -312,7 +341,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
             ctx.log(f"open: full pull failed ({str(e)[:300]}) -- falling back to an incremental pull, "
                     f"nothing expired this run")
             ctx.log(f"open: incremental, updated since {since_fql}")
-            stats["open"] = pull(incr_fql, "open")
+            stats["open"] = since_pull(incr_fql, "open")
         else:
             t1 = total(open_fql)
             # vulns closed during a long pull lower the count, so compare with the smaller one
@@ -328,11 +357,8 @@ def run(ctx: RunContext) -> Dict[str, Any]:
                 expired = expire_unseen(ctx.conn, SOURCE, ctx.run_started)
     else:
         ctx.log(f"open: incremental{' (catch-up)' if ctx.catch_up else ''}, updated since {since_fql}")
-        stats["open"] = pull(incr_fql, "open")
-    closed_n = pull(
-        f"status:['closed','expired']+updated_timestamp:>'{since_fql}'",
-        "closed",
-    )
+        stats["open"] = since_pull(incr_fql, "open")
+    closed_n = since_pull("status:['closed','expired']", "closed")
 
     cur = ctx.conn.cursor()
     cur.execute(

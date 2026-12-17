@@ -221,8 +221,9 @@ def main() -> int:
         print(r.stdout[-2000:], r.stderr[-2000:])
     flts = [c[2].get("filter", [""])[0] for c in mock_vendors.CALLS[n_calls:]
             if c[1] == "/falcon/spotlight/combined/vulnerabilities/v1" and "after" not in c[2]]
-    check(len(flts) == 2 and all("updated_timestamp:>" in f for f in flts),
-          f"incremental run asks only for updated open + closed vulns: {flts}")
+    check(flts and all("updated_timestamp:>='" in f and "updated_timestamp:<'" in f for f in flts)
+          and {f.split("+")[0] for f in flts} == {"status:['open','reopen']", "status:['closed','expired']"},
+          f"incremental run asks only for updated open + closed vulns, in updated_timestamp windows: {flts}")
     mode = q(cur, "SELECT stats->>'open_pull' FROM collector_runs WHERE collector = 'falcon_spotlight' "
                   "ORDER BY started_at DESC LIMIT 1")[0][0]
     st2 = q(cur, "SELECT state FROM vuln_findings WHERE source_rule_id = 'gone2'")[0][0]
@@ -406,6 +407,36 @@ def main() -> int:
     rc, status, stats, st, _, _ = spotlight(every_day, seed="gone8")
     check(stats.get("open_pull") == "full" and st == "EXPIRED",
           f"same config, nightly run: full pull on a full-pull weekday ({stats.get('open_pull')}, {st})")
+
+    # 6. after failed nights (live, 16-17 Dec 2026): the incremental window spans days and single cursors
+    #    dropped every time. The incremental and closed pulls go in updated_timestamp windows, split on a drop.
+    good = q(cur, """UPDATE collector_runs SET status = 'error' WHERE collector = 'falcon_spotlight'
+                     AND status IN ('ok', 'partial') RETURNING id, (SELECT 1)""")
+    conn.commit()
+    try:
+        mock_vendors.SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H = 12
+        rc, status, stats, st, calls, out = spotlight("open_pull: incremental, incremental_chunk_hours: 240",
+                                                      "--catch-up", seed="gone9")
+        flts = [c.get("filter", [""])[0] for c in calls if "after" not in c]
+        check(rc == 0 and status == "ok" and stats.get("open") == 4 and stats.get("open_splits", 0) > 0
+              and stats.get("open_windows", 0) >= 3 and stats.get("closed_windows", 0) >= 3
+              and "cursor dropped in updated_timestamp window" in out and st == "OPEN"
+              and all("updated_timestamp:>='" in f and "updated_timestamp:<'" in f for f in flts),
+              f"incremental after failed nights: updated_timestamp windows, a dropped one halved, the pull "
+              f"completes ({rc}, {status}, {stats}, {st})")
+        good += q(cur, """UPDATE collector_runs SET status = 'error' WHERE collector = 'falcon_spotlight'
+                          AND status IN ('ok', 'partial') RETURNING id, (SELECT 1)""")   # still "failed nights"
+        conn.commit()
+        mock_vendors.SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H = 0
+        rc, status, stats, st, _, _ = spotlight("open_pull: incremental", "--catch-up")
+        err = q(cur, "SELECT error FROM collector_runs WHERE collector = 'falcon_spotlight' "
+                     "ORDER BY started_at DESC LIMIT 1")[0][0] or ""
+        check(rc != 0 and status == "error" and "still failing after" in err,
+              f"a window still dropping at the minimum width: the run fails, saying where ({status}, {err[:200]})")
+    finally:
+        mock_vendors.SPOTLIGHT_DROP_UPDATED_WIDER_THAN_H = None
+        cur.execute("UPDATE collector_runs SET status = 'ok' WHERE id = ANY(%s)", ([g[0] for g in good],))
+        conn.commit()
     srv.shutdown()
     srv.server_close()
 
