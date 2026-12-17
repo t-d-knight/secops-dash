@@ -427,6 +427,10 @@ the key's user can access.
 
 ## 5. Open questions / next doc to pull
 
+`tools/hadrian_probe.py` (read-only, counts and field names only) asks the live API questions 2 and 3:
+one-asset GETs (technology fields and names) and `/organizations/{id}/cves/{cveId}/assets`. Record what
+it finds here before any collector or the CVE watch relies on either.
+
 1. **Risk object schema** — the fields `collectors/hadrian.py`'s `risks`
    feed needs (status, severity, cvss, cves, asset linkage, timestamps,
    …). Pull the reference page for `GET /organizations/{organizationId}/risks`

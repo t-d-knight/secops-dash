@@ -1201,6 +1201,20 @@ def main() -> int:
     r, p = watch()
     check(r.returncode == 0 and live("php-file") == 0, "back on config.yaml alone: the file's watch is retired")
 
+    # Hadrian probe (read-only): technologies per asset, CVE -> assets; counts and catalogue names only
+    rh = subprocess.run([sys.executable, "tools/hadrian_probe.py", "--config", cfgp, "--sample", "10"], cwd=ROOT,
+                        capture_output=True, text=True)
+    out = rh.stdout
+    check(rh.returncode == 0 and "responses: 200=2, 404=1" in out and "assets with technology names: 2 of 2; matching" in out
+          and "PHP: 1 <--" in out and "Node.js: 1" in out and "PHP versions: 8.1.2=1" in out
+          and "technologies[]: " not in out.split("technology-like fields")[0]
+          and "items on this page: 1" in out and "item asset types: Domain=1" in out
+          and re.search(r"entries mentioning .*php.*: 1 \(CVE-2024-4577\)", out)
+          and "riversidehealth" not in out and "lakesidehealth" not in out and "203.0.113" not in out
+          and "org1" not in out,
+          f"hadrian_probe: technology names and counts, no asset names / IPs / org id ({rh.returncode}, "
+          f"{out[-1500:]}{rh.stderr[-500:]})")
+
     # A third CVE Spotlight doesn't assess yet, judged by Windows build / installed KB (fixed_by)
     cfg_fb = os.path.join(tmp, "config-fixed-by.yaml")
     open(cfg_fb, "w").write(open(cfgp).read().replace(

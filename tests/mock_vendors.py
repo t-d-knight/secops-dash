@@ -703,6 +703,21 @@ class H(BaseHTTPRequestHandler):
             size = int(q.get("pageSize", ["50"])[0])
             return self._send({"totalCount": len(data), "offset": offset, "pageSize": size,
                                "items": data[offset * size: (offset + 1) * size]})
+        # assumed shapes (unverified, 2026-12-17): only tools/hadrian_probe.py calls these
+        if "/hadrian/organizations/" in p and "/cves/" in p and p.endswith("/assets"):
+            return self._send({"totalCount": 1, "offset": 0, "pageSize": 100,
+                               "items": [{k: HADRIAN_ASSETS[0][k] for k in ("assetId", "value", "platformAssetType")}]})
+        if "/hadrian/organizations/" in p and p.endswith("/cves"):
+            return self._send({"totalCount": 2, "offset": 0, "pageSize": 100,
+                               "items": [{"id": "CVE-2024-4577", "vendor": "php", "product": "php"},
+                                         {"id": "CVE-2021-44228", "vendor": "apache", "product": "log4j"}]})
+        if "/hadrian/organizations/" in p and "/assets/" in p:
+            tech = {"a1": [{"name": "PHP", "version": "8.1.2"}, {"name": "nginx"}, {"name": "Node.js"}],
+                    "a2": [{"name": "FortiGate"}]}
+            a = next((x for x in HADRIAN_ASSETS if x["assetId"] == p.rsplit("/", 1)[1]), None)
+            if a is None:
+                return self._send({"title": "Not Found"}, 404)
+            return self._send(dict(a, technologies=tech.get(a["assetId"], [])))
         if "/hadrian/organizations/" in p and "/risks/" in p:
             rid = p.rsplit("/", 1)[1]
             r = next((x for x in HADRIAN_RISKS if x["id"] == rid), None)
