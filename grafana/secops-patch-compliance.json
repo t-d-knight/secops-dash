@@ -97,6 +97,40 @@
         }
       },
       {
+        "name": "exposure",
+        "type": "custom",
+        "label": "Exposure",
+        "query": "All : all,Public : public,Public or possibly public : exposed,Published (firewall / load balancer) : published",
+        "options": [
+          {
+            "text": "All",
+            "value": "all",
+            "selected": true
+          },
+          {
+            "text": "Public",
+            "value": "public",
+            "selected": false
+          },
+          {
+            "text": "Public or possibly public",
+            "value": "exposed",
+            "selected": false
+          },
+          {
+            "text": "Published (firewall / load balancer)",
+            "value": "published",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "all"
+        },
+        "multi": false,
+        "includeAll": false
+      },
+      {
         "name": "pgroup",
         "type": "textbox",
         "label": "Patch group",
@@ -140,11 +174,11 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 3
+        "h": 5
       },
       "options": {
         "mode": "markdown",
-        "content": "Are servers patched in line with their SCCM patch schedule? For system owners, per team. The schedule (patch group, window, deadline) and team come from **LogicMonitor**; whether a server has patched comes from **Falcon** (last patch confirmed). A server is **on track** if Falcon confirmed a patch after its group's current window opened, or, where there's no current window, within 35 days. Point-in-time (the time picker doesn't apply). Hover the **i** on any panel for exactly what it counts."
+        "content": "Are servers patched in line with their SCCM patch schedule? For system owners, per team. The schedule (patch group, window, deadline) and team come from **LogicMonitor**; whether a server has patched comes from **Falcon** (last patch confirmed). A server is **on track** if Falcon confirmed a patch after its group's current window opened, or, where there's no current window, within 35 days. Point-in-time (the time picker doesn't apply). Hover the **i** on any panel for exactly what it counts.\n\nThe **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer publishes it, or its own public address is in the external scan; **possibly public** = weaker evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load balancer, whatever the source list. Hadrian's external risks count as Public. Servers with no Falcon sensor (listed under Schedule problems) aren't classified, so they only show under All."
       }
     },
     {
@@ -154,7 +188,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 5,
         "w": 24,
         "h": 1
       },
@@ -166,7 +200,7 @@
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 6,
         "w": 24,
         "h": 2
       },
@@ -181,7 +215,7 @@
       "title": "Servers",
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -222,7 +256,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team))"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END"
         }
       ],
       "description": "Active servers and domain controllers (Falcon sensor seen in 7 days) for the selected sites and teams."
@@ -233,7 +267,7 @@
       "title": "On track",
       "gridPos": {
         "x": 4,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -274,7 +308,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FILTER (WHERE st.on_track) || ' / ' || count(*) FILTER (WHERE st.judged) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team))"
+          "rawSql": "SELECT count(*) FILTER (WHERE st.on_track) || ' / ' || count(*) FILTER (WHERE st.judged) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END"
         }
       ],
       "description": "Servers judged on track out of those that can be judged: patched since their group's current window opened (deadline passed, no reboot pending), or, with no current window, patched within 35 days. Servers still inside their window, and servers with no patch data, aren't judged."
@@ -285,7 +319,7 @@
       "title": "Overdue: past deadline",
       "gridPos": {
         "x": 8,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -334,7 +368,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.status = 'Overdue: past deadline'"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.status = 'Overdue: past deadline'"
         }
       ],
       "description": "In an SCCM patch group whose deadline has passed, and Falcon hasn't confirmed a patch since the window opened."
@@ -345,7 +379,7 @@
       "title": "Behind: 35+ days",
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -394,7 +428,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.status = 'Behind: 35+ days'"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.status = 'Behind: 35+ days'"
         }
       ],
       "description": "No current window to judge against (no patch group, not in LogicMonitor, window not started yet, or a stale deployment) and no confirmed patch in 35+ days: a missed monthly cycle."
@@ -405,7 +439,7 @@
       "title": "Reboot pending after deadline",
       "gridPos": {
         "x": 16,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -454,7 +488,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.status = 'Patched, reboot pending'"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.status = 'Patched, reboot pending'"
         }
       ],
       "description": "Patched since the window opened but still waiting on a restart after the deadline, so the patch isn't in effect."
@@ -465,7 +499,7 @@
       "title": "No patch group",
       "gridPos": {
         "x": 20,
-        "y": 6,
+        "y": 8,
         "w": 4,
         "h": 4
       },
@@ -506,7 +540,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.schedule_state = 'No patch group'"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.schedule_state = 'No patch group'"
         }
       ],
       "description": "Monitored in LogicMonitor but in no SCCM update group (tagged Patch-None in Falcon). Either patched some other way or not at all -- worth confirming which."
@@ -517,7 +551,7 @@
       "title": "Not in LogicMonitor",
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 12,
         "w": 4,
         "h": 8
       },
@@ -558,7 +592,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.schedule_state = 'Not in LogicMonitor'"
+          "rawSql": "SELECT count(*) FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.schedule_state = 'Not in LogicMonitor'"
         }
       ],
       "description": "Servers with a Falcon sensor that LogicMonitor doesn't know, so there's no schedule or team for them."
@@ -569,7 +603,7 @@
       "title": "Status",
       "gridPos": {
         "x": 4,
-        "y": 10,
+        "y": 12,
         "w": 6,
         "h": 8
       },
@@ -611,7 +645,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.status AS \"Status\", count(*) AS \"Servers\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) GROUP BY c.status, st.sort_order ORDER BY st.sort_order"
+          "rawSql": "SELECT c.status AS \"Status\", count(*) AS \"Servers\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END GROUP BY c.status, st.sort_order ORDER BY st.sort_order"
         }
       ],
       "description": "Every server in scope by status (the rule is in the panel descriptions and the ops guide)."
@@ -622,7 +656,7 @@
       "title": "By patch group",
       "gridPos": {
         "x": 10,
-        "y": 10,
+        "y": 12,
         "w": 14,
         "h": 8
       },
@@ -751,7 +785,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.schedule AS \"Patch group\", to_char(mode() WITHIN GROUP (ORDER BY c.window_start), 'YYYY-MM-DD') AS \"Opens\", to_char(max(c.deadline) FILTER (WHERE c.schedule_state <> 'Stale deployment'), 'YYYY-MM-DD') AS \"Deadline\", mode() WITHIN GROUP (ORDER BY c.schedule_state) AS \"State\", count(*) AS \"Servers\", count(*) FILTER (WHERE c.last_patch_confirmed >= c.window_start) AS \"Patched\", count(*) FILTER (WHERE c.status LIKE 'Patched, reboot pending%') AS \"Reboot\", count(*) FILTER (WHERE c.status = 'Overdue: past deadline') AS \"Overdue\", round(100.0 * count(*) FILTER (WHERE c.last_patch_confirmed >= c.window_start) / count(*))::int AS \"Patched %\", percentile_disc(0.5) WITHIN GROUP (ORDER BY c.days_since_patched) AS \"Median days\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.patch_group IS NOT NULL GROUP BY c.schedule ORDER BY min(c.patch_tier) NULLS LAST, c.schedule"
+          "rawSql": "SELECT c.schedule AS \"Patch group\", to_char(mode() WITHIN GROUP (ORDER BY c.window_start), 'YYYY-MM-DD') AS \"Opens\", to_char(max(c.deadline) FILTER (WHERE c.schedule_state <> 'Stale deployment'), 'YYYY-MM-DD') AS \"Deadline\", mode() WITHIN GROUP (ORDER BY c.schedule_state) AS \"State\", count(*) AS \"Servers\", count(*) FILTER (WHERE c.last_patch_confirmed >= c.window_start) AS \"Patched\", count(*) FILTER (WHERE c.status LIKE 'Patched, reboot pending%') AS \"Reboot\", count(*) FILTER (WHERE c.status = 'Overdue: past deadline') AS \"Overdue\", round(100.0 * count(*) FILTER (WHERE c.last_patch_confirmed >= c.window_start) / count(*))::int AS \"Patched %\", percentile_disc(0.5) WITHIN GROUP (ORDER BY c.days_since_patched) AS \"Median days\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.patch_group IS NOT NULL GROUP BY c.schedule ORDER BY min(c.patch_tier) NULLS LAST, c.schedule"
         }
       ],
       "description": "Each SCCM group's current deployment: the most common window start and state among its servers, the latest deadline (one tier/group can span several SCCM collections), and how many of its servers Falcon has confirmed patched since their window opened."
@@ -763,7 +797,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 20,
         "w": 24,
         "h": 1
       },
@@ -775,7 +809,7 @@
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 21,
         "w": 24,
         "h": 2
       },
@@ -790,7 +824,7 @@
       "title": "By team",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 23,
         "w": 24,
         "h": 10
       },
@@ -1099,7 +1133,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT x.team AS \"Team\", count(*) AS \"Servers\", round(100.0 * count(*) FILTER (WHERE x.on_track) / nullif(count(*) FILTER (WHERE x.judged), 0))::int AS \"On track %\", count(*) FILTER (WHERE x.on_track) || ' / ' || count(*) FILTER (WHERE x.judged) AS \"On track / judged\", count(*) FILTER (WHERE x.status = 'Overdue: past deadline') AS \"Overdue\", count(*) FILTER (WHERE x.status = 'Behind: 35+ days') AS \"Behind 35+ d\", count(*) FILTER (WHERE x.status = 'Patched, reboot pending') AS \"Reboot pending\", count(*) FILTER (WHERE x.schedule_state = 'In window') AS \"In window now\", count(*) FILTER (WHERE x.schedule_state = 'No patch group') AS \"No patch group\", percentile_disc(0.5) WITHIN GROUP (ORDER BY x.days_since_patched) AS \"Median days since patched\", count(*) FILTER (WHERE x.kev > 0) AS \"Servers with KEV\", coalesce(sum(x.crit) FILTER (WHERE x.judged AND NOT x.on_track), 0) AS \"Critical on off-track servers\" FROM (SELECT trim(t) AS team, c.status, c.schedule_state, c.days_since_patched, st.on_track, st.judged, r.open_kev_count AS kev, r.open_critical AS crit FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t WHERE c.site_label IN ($site) AND trim(t) IN ($team)) x GROUP BY x.team ORDER BY \"Overdue\" DESC, \"Behind 35+ d\" DESC, x.team"
+          "rawSql": "SELECT x.team AS \"Team\", count(*) AS \"Servers\", round(100.0 * count(*) FILTER (WHERE x.on_track) / nullif(count(*) FILTER (WHERE x.judged), 0))::int AS \"On track %\", count(*) FILTER (WHERE x.on_track) || ' / ' || count(*) FILTER (WHERE x.judged) AS \"On track / judged\", count(*) FILTER (WHERE x.status = 'Overdue: past deadline') AS \"Overdue\", count(*) FILTER (WHERE x.status = 'Behind: 35+ days') AS \"Behind 35+ d\", count(*) FILTER (WHERE x.status = 'Patched, reboot pending') AS \"Reboot pending\", count(*) FILTER (WHERE x.schedule_state = 'In window') AS \"In window now\", count(*) FILTER (WHERE x.schedule_state = 'No patch group') AS \"No patch group\", percentile_disc(0.5) WITHIN GROUP (ORDER BY x.days_since_patched) AS \"Median days since patched\", count(*) FILTER (WHERE x.kev > 0) AS \"Servers with KEV\", coalesce(sum(x.crit) FILTER (WHERE x.judged AND NOT x.on_track), 0) AS \"Critical on off-track servers\" FROM (SELECT trim(t) AS team, c.status, c.schedule_state, c.days_since_patched, st.on_track, st.judged, r.open_kev_count AS kev, r.open_critical AS crit FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t WHERE c.site_label IN ($site) AND trim(t) IN ($team) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END) x GROUP BY x.team ORDER BY \"Overdue\" DESC, \"Behind 35+ d\" DESC, x.team"
         }
       ],
       "description": "One row per team (from LogicMonitor). A server managed by several teams counts under each. On track % = on track / judged, shown with the base."
@@ -1111,7 +1145,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 33,
         "w": 24,
         "h": 1
       },
@@ -1123,7 +1157,7 @@
       "title": "Overdue servers",
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 34,
         "w": 12,
         "h": 10
       },
@@ -1224,7 +1258,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.status = 'Overdue: past deadline' ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST LIMIT 500"
+          "rawSql": "SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.status = 'Overdue: past deadline' ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST LIMIT 500"
         }
       ],
       "description": "Past their group's deadline and not confirmed patched since the window opened, most exposed first (known-exploited, then critical vulnerabilities)."
@@ -1235,7 +1269,7 @@
       "title": "Behind with no current window",
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 34,
         "w": 12,
         "h": 10
       },
@@ -1336,7 +1370,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule_state AS \"Why no window\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.status = 'Behind: 35+ days' ORDER BY c.days_since_patched DESC NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 500"
+          "rawSql": "SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule_state AS \"Why no window\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.status = 'Behind: 35+ days' ORDER BY c.days_since_patched DESC NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 500"
         }
       ],
       "description": "No patch in 35+ days and no current window to judge against, longest first. Mostly servers in no patch group."
@@ -1347,7 +1381,7 @@
       "title": "Top missing fixes on servers not on track",
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 44,
         "w": 14,
         "h": 10
       },
@@ -1443,7 +1477,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT vf.fix_title AS \"Fix\", max(vf.product_family) AS \"Product\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) AS \"Crit/high findings\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\", string_agg(DISTINCT trim(t), ', ') AS \"Teams\" FROM vuln_findings vf JOIN server_patch_compliance c ON c.aid = vf.source_asset_id JOIN server_patch_compliance_status st USING (status) CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title IS NOT NULL AND st.judged AND NOT st.on_track AND c.site_label IN ($site) AND trim(t) IN ($team) GROUP BY vf.fix_title ORDER BY 3 DESC, 4 DESC LIMIT 25"
+          "rawSql": "SELECT vf.fix_title AS \"Fix\", max(vf.product_family) AS \"Product\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) AS \"Crit/high findings\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\", string_agg(DISTINCT trim(t), ', ') AS \"Teams\" FROM vuln_findings vf JOIN server_patch_compliance c ON c.aid = vf.source_asset_id JOIN server_patch_compliance_status st USING (status) CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title IS NOT NULL AND st.judged AND NOT st.on_track AND c.site_label IN ($site) AND trim(t) IN ($team) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = c.aid AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) GROUP BY vf.fix_title ORDER BY 3 DESC, 4 DESC LIMIT 25"
         }
       ],
       "description": "Falcon's fixes for open critical/high findings on overdue or behind servers: one change that clears the most."
@@ -1454,7 +1488,7 @@
       "title": "Schedule problems",
       "gridPos": {
         "x": 14,
-        "y": 42,
+        "y": 44,
         "w": 10,
         "h": 10
       },
@@ -1478,7 +1512,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT * FROM ( SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.schedule AS \"Patch group\", CASE c.schedule_state WHEN 'Stale deployment' THEN 'Window opened ' || to_char(c.window_start, 'YYYY-MM-DD') || ': not this month''s deployment' ELSE 'Group has no window dates' END AS \"Problem\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND c.schedule_state IN ('Stale deployment', 'Group has no dates') UNION ALL SELECT l.display_name, coalesce(d.team, '(no team)'), l.patch_group, 'In an SCCM group but no Falcon sensor' FROM lm_device_patch l JOIN lm_devices d USING (device_id) WHERE l.in_patch_group AND l.falcon_aid IS NULL AND l.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(coalesce(d.team, '(no team)'), ',')) t WHERE trim(t) IN ($team)) ) x ORDER BY \"Problem\", \"Server\""
+          "rawSql": "SELECT * FROM ( SELECT c.hostname AS \"Server\", c.team AS \"Team\", c.schedule AS \"Patch group\", CASE c.schedule_state WHEN 'Stale deployment' THEN 'Window opened ' || to_char(c.window_start, 'YYYY-MM-DD') || ': not this month''s deployment' ELSE 'Group has no window dates' END AS \"Problem\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND c.schedule_state IN ('Stale deployment', 'Group has no dates') UNION ALL SELECT l.display_name, coalesce(d.team, '(no team)'), l.patch_group, 'In an SCCM group but no Falcon sensor' FROM lm_device_patch l JOIN lm_devices d USING (device_id) WHERE l.in_patch_group AND l.falcon_aid IS NULL AND l.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(coalesce(d.team, '(no team)'), ',')) t WHERE trim(t) IN ($team)) ) x ORDER BY \"Problem\", \"Server\""
         }
       ],
       "description": "Schedules that can't be judged properly: deployments that started 45+ days ago (not this month's), groups with no dates, and servers in an SCCM group that have no Falcon sensor."
@@ -1490,7 +1524,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 54,
         "w": 24,
         "h": 1
       },
@@ -1502,7 +1536,7 @@
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 55,
         "w": 24,
         "h": 2
       },
@@ -1517,7 +1551,7 @@
       "title": "Servers behind a number: ${focus} ${pgroup}${pfix}",
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 57,
         "w": 24,
         "h": 12
       },
@@ -1674,7 +1708,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.hostname AS \"Server\", c.status AS \"Status\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", to_char(c.window_start, 'YYYY-MM-DD') AS \"Window opens\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND (${pgroup:sqlstring} = '' OR c.schedule = ${pgroup:sqlstring}) AND CASE ${focus:sqlstring} WHEN 'All' THEN true WHEN 'Overdue' THEN c.status = 'Overdue: past deadline' WHEN 'Patched this window' THEN c.last_patch_confirmed >= c.window_start WHEN 'Reboot pending (any)' THEN c.status LIKE 'Patched, reboot pending%' WHEN 'Reboot pending after deadline' THEN c.status = 'Patched, reboot pending' WHEN 'Behind 35+ days' THEN c.status = 'Behind: 35+ days' WHEN 'In window now' THEN c.schedule_state = 'In window' WHEN 'No patch group' THEN c.schedule_state = 'No patch group' WHEN 'With KEV' THEN r.open_kev_count > 0 WHEN 'Off track' THEN st.judged AND NOT st.on_track WHEN 'Missing this fix, not on track' THEN st.judged AND NOT st.on_track AND EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = c.aid AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${pfix:sqlstring}) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST LIMIT 3000"
+          "rawSql": "SELECT c.hostname AS \"Server\", c.status AS \"Status\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", to_char(c.window_start, 'YYYY-MM-DD') AS \"Window opens\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND (${pgroup:sqlstring} = '' OR c.schedule = ${pgroup:sqlstring}) AND CASE ${focus:sqlstring} WHEN 'All' THEN true WHEN 'Overdue' THEN c.status = 'Overdue: past deadline' WHEN 'Patched this window' THEN c.last_patch_confirmed >= c.window_start WHEN 'Reboot pending (any)' THEN c.status LIKE 'Patched, reboot pending%' WHEN 'Reboot pending after deadline' THEN c.status = 'Patched, reboot pending' WHEN 'Behind 35+ days' THEN c.status = 'Behind: 35+ days' WHEN 'In window now' THEN c.schedule_state = 'In window' WHEN 'No patch group' THEN c.schedule_state = 'No patch group' WHEN 'With KEV' THEN r.open_kev_count > 0 WHEN 'Off track' THEN st.judged AND NOT st.on_track WHEN 'Missing this fix, not on track' THEN st.judged AND NOT st.on_track AND EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = c.aid AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${pfix:sqlstring}) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST LIMIT 3000"
         }
       ],
       "description": "The servers counted in a cell you clicked in 'By patch group' or 'By team' (numbers there are links). Press Esc to go back. Opened directly, it lists every server in scope. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
@@ -1686,7 +1720,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 69,
         "w": 24,
         "h": 1
       },
@@ -1698,7 +1732,7 @@
       "title": "All servers",
       "gridPos": {
         "x": 0,
-        "y": 68,
+        "y": 70,
         "w": 24,
         "h": 14
       },
@@ -1855,7 +1889,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT c.hostname AS \"Server\", c.status AS \"Status\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", c.schedule_state AS \"Schedule\", to_char(c.window_start, 'YYYY-MM-DD') AS \"Window opens\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.pending_patches AS \"Pending patches\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) ORDER BY st.sort_order, c.days_since_patched DESC NULLS FIRST LIMIT 3000"
+          "rawSql": "SELECT c.hostname AS \"Server\", c.status AS \"Status\", c.team AS \"Team\", c.site_label AS \"Site\", c.schedule AS \"Patch group\", c.schedule_state AS \"Schedule\", to_char(c.window_start, 'YYYY-MM-DD') AS \"Window opens\", to_char(c.deadline, 'YYYY-MM-DD') AS \"Deadline\", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS \"Last patch confirmed\", c.days_since_patched AS \"Days since patched\", c.reboot_required AS \"Reboot pending\", c.pending_patches AS \"Pending patches\", c.days_up AS \"Days up\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", c.os_version AS \"OS\" FROM server_patch_compliance c JOIN server_patch_compliance_status st USING (status) LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid LEFT JOIN asset_exposure xe ON xe.aid = c.aid WHERE c.site_label IN ($site) AND EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team)) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END ORDER BY st.sort_order, c.days_since_patched DESC NULLS FIRST LIMIT 3000"
         }
       ],
       "description": "Every server in scope with its schedule and status. Use the column filters to cut further."

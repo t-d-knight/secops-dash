@@ -100,6 +100,7 @@ collectors:
   front_ends:
     enabled: true
     sources: [{{name: adc, type: netscaler, base_url: "{M}/adc"}}]
+  asset_exposure: {{enabled: true}}
 falcon_tag_sync: {{max_changes: 5}}
 cve_watch:
   enabled: true
@@ -133,9 +134,12 @@ failures = []
 SITE_VALS = "'Riverside Health','Lakeside Health','Ungrouped'"
 
 
-def dash_sql(sql):
+EXPOSURES = ("all", "public", "exposed", "published")
+
+
+def dash_sql(sql, exposure="all"):
     """Dashboard SQL with Grafana's variables and macros substituted, runnable in plain Postgres."""
-    sql = (sql.replace("$site", SITE_VALS).replace("${site:sqlstring}", SITE_VALS)
+    sql = (sql.replace("${exposure:sqlstring}", f"'{exposure}'").replace("$site", SITE_VALS).replace("${site:sqlstring}", SITE_VALS)
            .replace("$team", "'Systems','Cyber','Power BI','(no team)'")
            .replace("$source", "'falcon_spotlight','hadrian'")
            .replace("$__timeFilter(", "TRUE OR (").replace("$__timeFrom()", "now()-interval '30 days'")
@@ -268,7 +272,7 @@ def main() -> int:
     rows = q(cur, "SELECT collector, status, error FROM collector_freshness ORDER BY 1")
     for r in rows:
         check(r[1] == "ok", f"collector {r[0]} status ok ({r[2] or ''})")
-    check(len(rows) == 16, f"16 collectors ran (got {len(rows)})")
+    check(len(rows) == 17, f"17 collectors ran (got {len(rows)})")
 
     print("== site resolution")
     sites = dict(q(cur, "SELECT source_asset_id, site_label || '/' || site_matched_by FROM assets"))
@@ -1659,7 +1663,82 @@ def main() -> int:
     fst = q(cur, "SELECT status FROM collector_runs WHERE collector = 'front_ends' ORDER BY started_at DESC LIMIT 1")
     conn.commit()
     check(rc == 1 and fst == [("error",)] and n == 6, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
-    cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50')")
+
+    print("== asset exposure (per host, nightly: the dashboards' Exposure filter)")
+    # a server behind the NetScaler's web-lb (10.1.5.50:443 -> 10.1.7.11:443), which the firewall publishes
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags,
+                                       site_label, retired)
+                   VALUES ('falcon', 'aid92', 'RVH-APP11', 'server', now(), '{10.1.7.11}', '{}', 'Riverside Health',
+                           FALSE)""")
+    conn.commit()
+    rc = run("collect.py", "--only", "asset_exposure")
+    ax = {r[0]: r[1:] for r in q(cur, """SELECT hostname, tier, published, published_via, published_scope, reason
+                                         FROM asset_exposure""")}
+    st = q(cur, "SELECT status, stats FROM collector_runs WHERE collector = 'asset_exposure' "
+                "ORDER BY started_at DESC LIMIT 1")[0]
+    nassets = q(cur, "SELECT count(*) FROM assets WHERE source = 'falcon' AND NOT retired")[0][0]
+    # the CVE watch's tier for the same servers (its last run, before this server existed)
+    cwt = dict(q(cur, """SELECT h.aid, h.exposure FROM cve_watch_hosts h
+                         WHERE h.watch = 'nemesiis' AND NOT h.retired AND h.aid IS NOT NULL"""))
+    conn.commit()
+    print(f"  asset_exposure stats: {json.dumps(st[1], default=str)}")
+    app = ax.get("RVH-APP11")
+    check(rc == 0 and st[0] in ("ok", "partial") and len(ax) == nassets,
+          f"asset_exposure: one row per managed host ({len(ax)} of {nassets}), run {st[0]}")
+    check(bool(app) and app[:4] == ("Internal", False, [], None)
+          and "WAN available: fortimanager publishes 198.51.100.50-198.51.100.52 -> adc lb vserver web-lb "
+              "(10.1.5.50:443) -> 10.1.7.11:443" in app[4],
+          f"behind a load balancer vserver the firewall publishes from a WAN interface only: WAN available, not "
+          f"published: {app}")
+    old_reach = q(cur, "SELECT reach FROM published_services WHERE int_ip = '10.1.5.50' AND NOT retired")[0][0]
+    cur.execute("UPDATE published_services SET reach = 'internet' WHERE int_ip = '10.1.5.50'")
+    conn.commit()
+    rc = run("collect.py", "--only", "asset_exposure")
+    app = q(cur, """SELECT tier, published, published_via, published_scope, reason FROM asset_exposure
+                    WHERE hostname = 'RVH-APP11'""")[0]
+    cur.execute("UPDATE published_services SET reach = %s WHERE int_ip = '10.1.5.50'", (old_reach,))
+    conn.commit()
+    check(rc == 0 and app[:4] == ("Public", True, ["front end"], "geo")
+          and "-> adc lb vserver web-lb (10.1.5.50:443) -> 10.1.7.11:443" in app[4],
+          f"from an internet interface: the server behind the vserver is Public, published via the front end: {app}")
+    rc = run("collect.py", "--only", "asset_exposure")
+    conn.commit()
+    axa = dict(q(cur, "SELECT aid, tier FROM asset_exposure"))
+    conn.commit()
+    diff = {a: (t, axa.get(a)) for a, t in cwt.items() if axa.get(a) != t}
+    check(cwt and not diff, f"same tier as the CVE watch for its servers ({len(cwt)}): differences {diff}")
+
+    check(run("rollup_daily_metrics.py") == 0, "rollup with exposure tables exited 0")
+    hd = q(cur, """SELECT coalesce(sum(n), 0) FROM dash_vuln_site_summary WHERE source = 'hadrian'
+                   AND exp_tier <> 'Public'""")[0][0]
+    pub_open = q(cur, """SELECT coalesce(sum(open_n), 0) FROM daily_exposure_metrics
+                         WHERE snapshot_date = (SELECT max(snapshot_date) FROM daily_exposure_metrics)
+                           AND tier = 'Public'""")[0][0]
+    hadrian_open = q(cur, """SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state IN ('OPEN','REOPENED')
+                             AND last_found >= now() - interval '30 days'""")[0][0]
+    exposed_open = q(cur, """SELECT count(*) FROM vuln_findings v JOIN asset_exposure x ON x.aid = v.source_asset_id
+                             WHERE v.source <> 'hadrian' AND v.state IN ('OPEN','REOPENED') AND x.tier = 'Public'
+                               AND v.last_found >= now() - interval '30 days'""")[0][0]
+    risk_cols = [c[0] for c in (cur.execute("SELECT * FROM dash_asset_risk LIMIT 0") or cur.description)]
+    conn.commit()
+    check(hd == 0 and pub_open == hadrian_open + exposed_open and "exp_tier" in risk_cols,
+          f"rollup: Hadrian risks are Public; daily_exposure_metrics Public = Hadrian ({hadrian_open}) + public "
+          f"hosts' findings ({exposed_open}): {pub_open}; dash_asset_risk has exp_tier")
+    vd = json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))
+    vp = {p["title"]: p for p in vd["panels"] if p.get("targets")}
+    tiles = {}
+    for ex in EXPOSURES:
+        cur.execute(dash_sql(vp["Open findings"]["targets"][0]["rawSql"], ex))
+        tiles[ex] = cur.fetchone()[0]
+        cur.execute(dash_sql(vp["Published hosts"]["targets"][0]["rawSql"], ex))
+        tiles["pub_" + ex] = cur.fetchone()[0]
+    npub = q(cur, "SELECT count(*) FROM asset_exposure WHERE published AND site_label IN (%s)" % SITE_VALS)[0][0]
+    conn.commit()
+    check(tiles["all"] >= tiles["exposed"] >= tiles["public"] > 0 and tiles["pub_published"] == npub > 0
+          and tiles["pub_public"] <= npub,
+          f"Exposure filter narrows the tiles: open findings all/exposed/public {tiles['all']}/{tiles['exposed']}/"
+          f"{tiles['public']}; published hosts {tiles['pub_published']} of {npub}")
+    cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50', 'aid92')")
     conn.commit()
 
     # a second watch beside the first: its own CVEs, rows and per-CVE table; the oldest watch is listed first
@@ -1708,14 +1787,15 @@ def main() -> int:
                 sql = t.get("rawSql")
                 if not sql:
                     continue
-                sql = dash_sql(sql)
-                try:
-                    cur.execute(sql)
-                    cur.fetchall()
-                    n += 1
-                except Exception as e:
-                    conn.rollback()
-                    check(False, f"{os.path.basename(path)} :: {p.get('title')} :: {e}".splitlines()[0])
+                for ex in (EXPOSURES if "${exposure" in sql else ("all",)):
+                    try:
+                        cur.execute(dash_sql(sql, ex))
+                        cur.fetchall()
+                        n += 1
+                    except Exception as e:
+                        conn.rollback()
+                        check(False, f"{os.path.basename(path)} :: {p.get('title')} :: exposure={ex} :: {e}"
+                              .splitlines()[0])
     check(n > 0, f"{n} dashboard queries executed cleanly")
 
     # CVE watch drill-down: each tile's link lists exactly the servers the tile counts

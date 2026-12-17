@@ -398,6 +398,12 @@ collectors:
     sources:
       - {name: adc-external, type: netscaler, base_url: "https://adc.example.org", verify_tls: true}
     # username / password -> secrets.yaml: collectors.front_ends.sources: [{name: adc-external, username: ..., password: ...}]
+  # How exposed every managed host is (Public / Possibly public / Internal, and published by a firewall rule,
+  # directly or through a front end above), by the CVE watch's rules -- settings under cve_watch (exposure, dns_*,
+  # nat_max_hosts), even with the watch off. -> asset_exposure: the Exposure filter on Vulnerability Management,
+  # Servers and Server patch compliance (collectors/asset_exposure.py). Uses the crowdstrike client: Assets (read).
+  asset_exposure:
+    enabled: false
   # Ports the servers the firewall publishes to actually listen on / accept connections on (NG-SIEM
   # NetworkListen* / NetworkAccept* events), for NAT rule health (view published_checks). Runs after
   # published_services; searches only those servers. A listener shows when its service starts, so history

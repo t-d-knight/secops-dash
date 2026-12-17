@@ -646,6 +646,63 @@ def rollup_vuln_flow_metrics(cur, start: dt.date, snapshot_date: dt.date) -> Non
     )
 
 
+# ------------------------------------------------------------
+#  EXPOSED ASSETS (the trend charts behind the Exposure filter)
+# ------------------------------------------------------------
+# Findings on exposed hosts only (asset_exposure: Public, Possibly public or published), plus Hadrian's risks as
+# Public. Small next to the estate, so both tables are cheap; Internal hosts aren't stored (no filter shows them).
+def _exposed(src: str) -> str:
+    return f"""
+        SELECT f.*, x.tier, x.published FROM {src} f
+        JOIN asset_exposure x ON x.aid = f.source_asset_id AND f.source <> 'hadrian'
+                             AND (x.tier <> 'Internal' OR x.published)
+        UNION ALL
+        SELECT f.*, 'Public', FALSE FROM {src} f WHERE f.source = 'hadrian'"""
+
+
+def rollup_exposure_metrics(cur, start: dt.date, snapshot_date: dt.date, days_last_seen: int) -> None:
+    cur.execute("DELETE FROM daily_exposure_metrics WHERE snapshot_date = %s", (snapshot_date,))
+    cur.execute(
+        f"""
+        INSERT INTO daily_exposure_metrics (snapshot_date, site_label, tier, published, severity, open_n,
+                                            remote_no_auth, kev, sla_breach)
+        SELECT %(snap)s, site_label, tier, published, coalesce(severity, 'unknown'), count(*),
+               count(*) FILTER (WHERE is_remote_no_auth), count(*) FILTER (WHERE has_kev),
+               count(*) FILTER (WHERE sla_breach)
+        FROM ({_exposed('fact_vuln_findings_current')}) e
+        WHERE last_found >= now() - (%(days)s || ' days')::interval
+        GROUP BY 2, 3, 4, 5
+        """,
+        {"snap": snapshot_date, "days": days_last_seen},
+    )
+    # opened / fixed per event day, as rollup_vuln_flow_metrics (same states, same "new host" rule)
+    cur.execute("DELETE FROM daily_exposure_flow WHERE snapshot_date BETWEEN %s AND %s", (start, snapshot_date))
+    cur.execute(
+        f"""
+        WITH e AS ({_exposed('vuln_findings')}),
+             hf AS (SELECT source, source_asset_id, min(first_found)::date AS d FROM e GROUP BY 1, 2)
+        INSERT INTO daily_exposure_flow (snapshot_date, site_label, tier, published, severity, opened, fixed,
+                                         opened_new_host)
+        SELECT d, site_label, tier, published, sev, sum(opened), sum(fixed), sum(onh) FROM (
+            SELECT e.first_found::date AS d, e.site_label, e.tier, e.published,
+                   coalesce(e.severity, 'unknown') AS sev, count(*) AS opened, 0 AS fixed,
+                   count(*) FILTER (WHERE e.first_found::date = hf.d) AS onh
+            FROM e JOIN hf ON hf.source = e.source AND hf.source_asset_id = e.source_asset_id
+            WHERE e.state IN ('OPEN','REOPENED','FIXED')
+              AND e.first_found >= %(start)s::date AND e.first_found < %(snap)s::date + INTERVAL '1 day'
+            GROUP BY 1, 2, 3, 4, 5
+            UNION ALL
+            SELECT e.last_fixed::date, e.site_label, e.tier, e.published, coalesce(e.severity, 'unknown'),
+                   0, count(*), 0
+            FROM e WHERE e.state = 'FIXED'
+              AND e.last_fixed >= %(start)s::date AND e.last_fixed < %(snap)s::date + INTERVAL '1 day'
+            GROUP BY 1, 2, 3, 4, 5
+        ) y GROUP BY 1, 2, 3, 4, 5
+        """,
+        {"start": start, "snap": snapshot_date},
+    )
+
+
 def rollup_identity_metrics(cur, snapshot_date: dt.date) -> None:
     """Long format (metric, value) so new risk-factor types need no schema change."""
     cur.execute("DELETE FROM daily_identity_metrics WHERE snapshot_date = %s", (snapshot_date,))
@@ -714,19 +771,29 @@ def rollup_email_metrics(cur, snapshot_date: dt.date, lookback_days: int = 3) ->
 # night, so build the small answers here instead. Plain tables rebuilt and
 # swapped in, not materialized views: ensure_schema() drops and recreates
 # those views (CASCADE) on every script start, which would empty an MV.
+# Exposure (asset_exposure, nightly) on each finding, for the dashboards' Exposure filter: Hadrian's external risks
+# are Public by definition; a host the collector hasn't classified is Internal.
+EXP_JOIN = "LEFT JOIN asset_exposure x ON f.source <> 'hadrian' AND x.aid = f.source_asset_id"
+EXP_TIER = "CASE WHEN f.source = 'hadrian' THEN 'Public' ELSE coalesce(x.tier, 'Internal') END"
+EXP_PUB = "coalesce(x.published, false)"
+
 DASH_TABLES = {
     # counts by every dimension a vuln stat tile / the overview scorecard filters on
-    "dash_vuln_site_summary": ("""
-        SELECT site_label, source, severity, has_kev, COALESCE(sla_breach, false) AS sla_breach,
-               COALESCE(is_remote_no_auth, false) AS is_remote_no_auth,
-               last_found >= now() - interval '30 days' AS seen_30d, count(*)::bigint AS n
-        FROM fact_vuln_findings_current GROUP BY 1, 2, 3, 4, 5, 6, 7""", ["site_label"]),
+    "dash_vuln_site_summary": (f"""
+        SELECT f.site_label, f.source, f.severity, f.has_kev, COALESCE(f.sla_breach, false) AS sla_breach,
+               COALESCE(f.is_remote_no_auth, false) AS is_remote_no_auth,
+               f.last_found >= now() - interval '30 days' AS seen_30d, {EXP_TIER} AS exp_tier,
+               {EXP_PUB} AS exp_published, count(*)::bigint AS n
+        FROM fact_vuln_findings_current f {EXP_JOIN} GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9""", ["site_label"]),
     # the KEV / "likely next" (EPSS) tables' rows, unaggregated so their queries stay as they were
-    "dash_vuln_kev_epss": ("""
-        SELECT site_label, source_asset_id, severity, cvss_score, product_family, is_remote_no_auth, age_days,
-               has_kev, kev_cve_id, kev_due_date, kev_ransomware_use, epss_cve_id, epss_score, epss_percentile
-        FROM fact_vuln_findings_current WHERE has_kev OR epss_score >= 0.5""", ["site_label"]),
-    "dash_asset_risk": ("SELECT * FROM asset_risk_summary", ["site_label", "risk_score DESC"]),
+    "dash_vuln_kev_epss": (f"""
+        SELECT f.site_label, f.source_asset_id, f.severity, f.cvss_score, f.product_family, f.is_remote_no_auth,
+               f.age_days, f.has_kev, f.kev_cve_id, f.kev_due_date, f.kev_ransomware_use, f.epss_cve_id,
+               f.epss_score, f.epss_percentile, {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published
+        FROM fact_vuln_findings_current f {EXP_JOIN} WHERE f.has_kev OR f.epss_score >= 0.5""", ["site_label"]),
+    "dash_asset_risk": (f"""
+        SELECT f.*, {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published
+        FROM asset_risk_summary f {EXP_JOIN}""", ["site_label", "risk_score DESC"]),
     "dash_patch_impact": ("SELECT * FROM patch_impact_summary", ["priority_score DESC"]),
     # one row: how much of the open CVE-backed estate has a CVSS vector (vendor or NVD)
     "dash_nvd_coverage": ("""
@@ -825,6 +892,7 @@ def main():
     write_epss_metrics(cur, snapshot_date, epss_data)
     write_mttr_metrics(cur, flow_start, snapshot_date, mttr_rows)
     rollup_vuln_flow_metrics(cur, flow_start, snapshot_date)
+    rollup_exposure_metrics(cur, flow_start, snapshot_date, days_last_seen)
 
     rollup_source_metrics(cur, snapshot_date, days_last_seen)
     rollup_asset_metrics(cur, cfg, snapshot_date)

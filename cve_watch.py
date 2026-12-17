@@ -67,7 +67,9 @@ Each run, per watch (config `cve_watch.watches`):
      whenever the CVE is open on it, assessed or not.
   3. Exposure (each row keeps the reason and the external names it matched):
        Public           a firewall / load balancer publishes it (published_services,
-                        from its management plane) to anything but strict sources;
+                        from its management plane) to anything but strict sources, directly
+                        or through a load balancer vserver the rule points at
+                        (front_end_services: the vserver's backends);
                         its own NIC holds a public IP the external scan sees; or
                         listed in exposure.public_hosts. Inference -- a hostname
                         Hadrian lists that resolves internally to the server, its
@@ -465,19 +467,45 @@ def _regex_hit(patterns: List[str], values: List[Any]) -> Optional[str]:
 
 
 def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
-    """Internal address -> the published services that reach it (published_services, any source)."""
-    cur.execute("""SELECT to_regclass('published_services') IS NOT NULL, to_regclass('published_exposure') IS NOT NULL""")
-    has_table, has_view = cur.fetchone()
+    """Internal address -> the published services that reach it (published_services, any source).
+    A rule into a load balancer's virtual server (front_end_services, e.g. NetScaler) also reaches every backend
+    behind that vserver on a port the rule serves (owner, 2026-12-18: a server behind a published VIP is
+    published), as an extra row keyed by the backend's address with `front_end` naming the vserver."""
+    cur.execute("""SELECT to_regclass('published_services') IS NOT NULL, to_regclass('published_exposure') IS NOT NULL,
+                          to_regclass('front_end_services') IS NOT NULL""")
+    has_table, has_view, has_fe = cur.fetchone()
     if not has_table:
         return {}
-    # the view (made by the nightly schema step) decides WAN vs internet; before it exists, the old meaning
-    reach = "exposure_reach, fw_reach, seen_externally" if has_view else \
-        "'internet' AS exposure_reach, 'internet' AS fw_reach, FALSE AS seen_externally"
-    cur.execute(f"""SELECT int_ip, source, container, rule_id, rule_name, object_name, ext_ip, ext_port,
-                           int_port, src_any, src_detail,
-                           coalesce(src_scope, CASE WHEN src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope,
-                           {reach}
-                    FROM {'published_exposure' if has_view else 'published_services'} WHERE NOT retired""")
+    cols = ("source", "container", "rule_id", "rule_name", "object_name", "ext_ip", "ext_port", "src_any",
+            "src_detail")
+
+    def base(a: str) -> str:
+        """The columns classify_exposure reads, from published_exposure aliased `a` (or the table before it)."""
+        sel = [a + c for c in cols]
+        sel.append(f"coalesce({a}src_scope, CASE WHEN {a}src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope")
+        # the view (made by the nightly schema step) decides WAN vs internet; before it exists, the old meaning
+        sel += ([a + "exposure_reach", a + "fw_reach", a + "seen_externally"] if has_view else
+                ["'internet' AS exposure_reach", "'internet' AS fw_reach", "FALSE AS seen_externally"])
+        return ", ".join(sel)
+    sql = f"""SELECT int_ip, int_port, {base('')}, NULL::text AS front_end
+              FROM {'published_exposure' if has_view else 'published_services'} WHERE NOT retired"""
+    if has_fe:
+        # same port rule as published_checks: the vserver serves one of the rule's ports (or either side is "any")
+        sql += f"""
+              UNION ALL
+              SELECT s.backend_ip, s.backend_port, {base('p.')},
+                     s.source_name || ' ' || s.vserver_type || ' vserver ' || coalesce(s.vserver, '?') || ' ('
+                         || s.vip || coalesce(':' || s.vport, '') || ')'
+              FROM {'published_exposure' if has_view else 'published_services'} p
+              JOIN front_end_services s ON NOT s.retired AND s.vip = p.int_ip AND s.backend_ip IS NOT NULL
+               AND (s.vport IS NULL OR cardinality(p.ports) = 0 OR 'all' = ANY(p.ports)
+                    OR EXISTS (SELECT 1 FROM unnest(p.ports) sp
+                               WHERE sp ~ '^(tcp|udp|sctp)/\\d+(-\\d+)?$' AND s.vport ~ '^\\d+$'
+                                 AND s.vport::int BETWEEN split_part(split_part(sp, '/', 2), '-', 1)::int
+                                     AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
+                                                  split_part(split_part(sp, '/', 2), '-', 1))::int))
+              WHERE NOT p.retired"""
+    cur.execute(sql)
     cols = [c[0] for c in cur.description]
     out: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
     for r in cur.fetchall():
@@ -488,8 +516,34 @@ def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
 def _published_txt(p: Dict[str, Any]) -> str:
     ext = f"{p['ext_ip']}:{p['ext_port']}" if p.get("ext_port") else (p.get("ext_ip") or "?")
     rule = f"rule {p['rule_id']}" + (f" '{p['rule_name']}'" if p.get("rule_name") else "")
-    return (f"{p['source']} publishes {ext} -> {p['int_ip']}" + (f":{p['int_port']}" if p.get("int_port") else "")
+    to = f"{p['int_ip']}" + (f":{p['int_port']}" if p.get("int_port") else "")
+    if p.get("front_end"):
+        to = f"{p['front_end']} -> {to}"
+    return (f"{p['source']} publishes {ext} -> {to}"
             + f" ({p['container']} {rule}" + (f", {p['object_name']}" if p.get("object_name") else "") + ")")
+
+
+def _hadrian_index(hadrian):
+    """name (lower) -> public addresses Hadrian saw it on, and short name -> first (name lower, name), built once
+    per load_hadrian() result: classify_exposure runs for every managed host in the nightly asset_exposure."""
+    key = id(hadrian)
+    hit = _HIDX.get(key)
+    if hit and hit[0] is hadrian:
+        return hit[1], hit[2]
+    _, hadrian_names, hadrian_ip_names = hadrian
+    name_ips: Dict[str, Set[str]] = collections.defaultdict(set)
+    for addr, nms in hadrian_ip_names.items():
+        for n_ in nms:
+            name_ips[n_.lower()].add(addr)
+    short: Dict[str, tuple] = {}
+    for nm_lower, (nm, _) in hadrian_names.items():
+        short.setdefault(nm_lower.split(".")[0], (nm_lower, nm))
+    _HIDX.clear()
+    _HIDX[key] = (hadrian, name_ips, short)
+    return name_ips, short
+
+
+_HIDX: Dict[int, tuple] = {}
 
 
 def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dict[str, Any]],
@@ -527,10 +581,7 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
                 f" ({p['src_detail']})" if p.get("src_detail") else "") + (
                 " (a WAN rule, and the external scan sees its external address)" if seen else "")
             (possible if sc == "strict" else public).append(txt)
-    name_ips: Dict[str, Set[str]] = collections.defaultdict(set)
-    for addr, nms in hadrian_ip_names.items():
-        for n_ in nms:
-            name_ips[n_.lower()].add(addr)
+    name_ips, short_names = _hadrian_index(hadrian)
 
     def routed(addrs) -> Optional[str]:
         """The broadest firewall scope routing any of these public addresses here, else None."""
@@ -542,7 +593,7 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
             name, ports = hadrian_names.get(nm.lower(), (nm, set()))
             ext_names.add(name)
             what = f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}"
-            sc = routed(name_ips.get(nm.lower(), ()))
+            sc = routed(name_ips.get(nm.lower(), set()))
             if sc:
                 (possible if sc == "strict" else public).append(
                     what + ", and the firewall routes its public address here")
@@ -579,16 +630,15 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
             notes.append(f"egress IP {ext} is seen externally but shared by {n} servers (outbound NAT; "
                          f"not evidence it's published)")
 
-    for nm_lower, (nm, _) in hadrian_names.items():
-        if nm_lower.split(".")[0] == hk:
-            ext_names.add(nm)
-            sc = routed(name_ips.get(nm_lower, ()))
-            if sc:
-                (possible if sc == "strict" else public).append(
-                    f"external scan lists {nm}, and the firewall routes its public address here")
-            else:
-                inferred.append(f"external scan lists {nm} (same name), but no firewall rule routes it here")
-            break
+    if hk in short_names:
+        nm_lower, nm = short_names[hk]
+        ext_names.add(nm)
+        sc = routed(name_ips.get(nm_lower, set()))
+        if sc:
+            (possible if sc == "strict" else public).append(
+                f"external scan lists {nm}, and the firewall routes its public address here")
+        else:
+            inferred.append(f"external scan lists {nm} (same name), but no firewall rule routes it here")
 
     if falcon_exposed:
         possible.append("Falcon marks it internet-exposed")

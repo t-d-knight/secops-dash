@@ -44,10 +44,12 @@ PROFILES: Dict[str, Dict[str, Any]] = {
             "dash_vuln_site_summary", "daily_epss_metrics", "daily_kev_metrics", "daily_mttr_metrics",
             "daily_product_metrics", "daily_site_metrics", "daily_sla_metrics", "daily_vuln_flow_metrics",
             "lm_devices", "lm_device_patch", "server_patch_compliance", "server_patch_compliance_status",
+            "asset_exposure", "daily_exposure_metrics", "daily_exposure_flow",
         ),
         "filters": {
             # servers, DCs, cloud and external assets, and unmanaged machines (missing sensors); not managed workstations
             "assets": "NOT (source = 'falcon' AND product_type = 'workstation')",
+            "asset_exposure": "product_type IS DISTINCT FROM 'workstation'",
         },
     },
     "guest": {

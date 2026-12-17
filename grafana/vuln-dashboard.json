@@ -81,6 +81,40 @@
         }
       },
       {
+        "name": "exposure",
+        "type": "custom",
+        "label": "Exposure",
+        "query": "All : all,Public : public,Public or possibly public : exposed,Published (firewall / load balancer) : published",
+        "options": [
+          {
+            "text": "All",
+            "value": "all",
+            "selected": true
+          },
+          {
+            "text": "Public",
+            "value": "public",
+            "selected": false
+          },
+          {
+            "text": "Public or possibly public",
+            "value": "exposed",
+            "selected": false
+          },
+          {
+            "text": "Published (firewall / load balancer)",
+            "value": "published",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "all"
+        },
+        "multi": false,
+        "includeAll": false
+      },
+      {
         "name": "dkey",
         "type": "textbox",
         "label": "Key",
@@ -113,11 +147,11 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 4
       },
       "options": {
         "mode": "markdown",
-        "content": "Endpoint (Falcon Exposure Management) and external (Hadrian) vulnerabilities. Current figures are as at the last nightly run; trends come from the daily snapshots. Hover the **i** on any panel for exactly what it counts."
+        "content": "Endpoint (Falcon Exposure Management) and external (Hadrian) vulnerabilities. Current figures are as at the last nightly run; trends come from the daily snapshots. Hover the **i** on any panel for exactly what it counts.\n\nThe **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer publishes it, or its own public address is in the external scan; **possibly public** = weaker evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load balancer, whatever the source list. Hadrian's external risks count as Public. Rows that ignore it say so; exposed-host trends start from the night the filter was deployed."
       }
     },
     {
@@ -127,7 +161,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 4,
         "w": 24,
         "h": 1
       },
@@ -139,7 +173,7 @@
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 5,
         "w": 24,
         "h": 2
       },
@@ -154,7 +188,7 @@
       "title": "Open findings",
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 7,
         "w": 6,
         "h": 4
       },
@@ -195,7 +229,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(n), 0) AS \"Open Findings\" FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+          "rawSql": "SELECT COALESCE(sum(n), 0) AS \"Open Findings\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
       "description": "Open vulnerability findings (one per CVE per device, plus Hadrian's external risks). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -206,7 +240,7 @@
       "title": "Critical + high open",
       "gridPos": {
         "x": 6,
-        "y": 5,
+        "y": 7,
         "w": 6,
         "h": 4
       },
@@ -255,7 +289,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high')), 0) AS \"Critical + High\" FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+          "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high')), 0) AS \"Critical + High\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
       "description": "Open findings rated critical or high. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -266,7 +300,7 @@
       "title": "SLA breach rate",
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 7,
         "w": 6,
         "h": 4
       },
@@ -315,7 +349,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE sla_breach) / NULLIF(sum(n),0), 1) AS \"SLA Breach Rate\" FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+          "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE sla_breach) / NULLIF(sum(n),0), 1) AS \"SLA Breach Rate\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
       "description": "Share of open findings older than their severity's SLA. Drops sharply whenever coverage expands, because new findings start at age zero -- read it with the breach count. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -326,7 +360,7 @@
       "title": "Share on CISA KEV",
       "gridPos": {
         "x": 18,
-        "y": 5,
+        "y": 7,
         "w": 6,
         "h": 4
       },
@@ -376,7 +410,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE has_kev) / NULLIF(sum(n),0), 2) AS \"Active KEV %\" FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+          "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE has_kev) / NULLIF(sum(n),0), 2) AS \"Active KEV %\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
       "description": "Share of open findings whose CVE CISA lists as actively exploited. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -387,7 +421,7 @@
       "title": "Remote + no-auth critical/high",
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 11,
         "w": 6,
         "h": 8
       },
@@ -436,7 +470,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') AND is_remote_no_auth), 0) AS \"Remote+NoAuth Crit/High\" FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+          "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') AND is_remote_no_auth), 0) AS \"Remote+NoAuth Crit/High\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
       "description": "Open critical/high findings exploitable over the network with no credentials and no user interaction: reachable by an attacker starting from nothing. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -447,7 +481,7 @@
       "title": "Remote + no-auth critical/high trend",
       "gridPos": {
         "x": 6,
-        "y": 9,
+        "y": 11,
         "w": 18,
         "h": 8
       },
@@ -507,7 +541,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS \"Remote Critical\", sum(remote_high) AS \"Remote High\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS \"Remote Critical\", sum(remote_high) AS \"Remote High\" FROM daily_site_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date UNION ALL SELECT snapshot_date::timestamp, sum(remote_no_auth) FILTER (WHERE severity = 'critical'), sum(remote_no_auth) FILTER (WHERE severity = 'high') FROM daily_exposure_metrics WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
       "description": "The same count per day, from the nightly snapshot."
@@ -518,7 +552,7 @@
       "title": "Open findings by severity",
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 19,
         "w": 24,
         "h": 8
       },
@@ -611,7 +645,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_site_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_site_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date UNION ALL SELECT snapshot_date::timestamp, sum(open_n) FILTER (WHERE severity = 'critical'), sum(open_n) FILTER (WHERE severity = 'high'), sum(open_n) FILTER (WHERE severity = 'medium'), sum(open_n) FILTER (WHERE severity = 'low') FROM daily_exposure_metrics WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
       "description": "Open findings per day by severity, from the nightly snapshot. Step changes are usually coverage (more devices assessed), not risk."
@@ -622,7 +656,7 @@
       "title": "Net change (opened \u2212 fixed)",
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 27,
         "w": 6,
         "h": 8
       },
@@ -667,7 +701,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS \"Net Change\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
+          "rawSql": "SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS \"Net Change\" FROM ( SELECT opened, opened_new_host, fixed FROM daily_vuln_flow_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date UNION ALL SELECT opened, opened_new_host, fixed FROM daily_exposure_flow WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date ) x"
         }
       ],
       "description": "Findings opened minus fixed in the selected range, by the day each happened (as the exec reports count them; expired records and findings on newly assessed hosts aren't 'opened'). Positive = backlog growing."
@@ -678,7 +712,7 @@
       "title": "Opened vs remediated per day",
       "gridPos": {
         "x": 6,
-        "y": 25,
+        "y": 27,
         "w": 18,
         "h": 8
       },
@@ -757,7 +791,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS \"Opened\", sum(opened_new_host) AS \"Newly assessed hosts\", -sum(fixed) AS \"Closed\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS \"Opened\", sum(opened_new_host) AS \"Newly assessed hosts\", -sum(fixed) AS \"Closed\" FROM ( SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_vuln_flow_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date UNION ALL SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_exposure_flow WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date ) x GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Findings first detected (up) and fixed (down) per day, from the nightly rollup. Opened = new findings on hosts already being assessed; newly assessed hosts = everything found on a host's first day of assessment (coverage, not new vulns)."
@@ -765,37 +799,412 @@
     {
       "id": 14,
       "type": "row",
+      "title": "Exposed hosts",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 15,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Managed hosts the nightly exposure run rates Public or possibly public, or that a firewall rule reaches (directly or through a load balancer). Follows **Exposure**; under All it lists every exposed host. **Why** gives the evidence; Hadrian's own assets are on Email & External."
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Public hosts",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END AND x.tier = 'Public'"
+        }
+      ],
+      "description": "Managed hosts rated Public: a firewall or load balancer publishes them to more than a strict source list, or their own public address is in the external scan."
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Possibly public hosts",
+      "gridPos": {
+        "x": 6,
+        "y": 38,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END AND x.tier = 'Possibly public'"
+        }
+      ],
+      "description": "Managed hosts with weaker evidence of exposure: published to a strict source list, Falcon's internet-exposure flag, a DMZ rule, or an external name resolving to them."
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Published hosts",
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END AND x.published"
+        }
+      ],
+      "description": "Managed hosts a firewall rule reaches (not WAN-only), directly or through a load balancer vserver, whatever the source list."
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Exposed hosts with KEV",
+      "gridPos": {
+        "x": 18,
+        "y": 38,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END AND coalesce(r.open_kev_count, 0) > 0"
+        }
+      ],
+      "description": "Exposed hosts (as filtered) carrying at least one open finding on CISA's KEV list."
+    },
+    {
+      "id": 20,
+      "type": "table",
+      "title": "Exposed hosts",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposure"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Public.*",
+                      "result": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Possibly public.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KEV"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Crit"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT x.hostname AS \"Host\", x.site_label AS \"Site\", x.product_type AS \"Type\", coalesce(x.tier, 'Internal') || CASE WHEN x.published THEN ' (published' || CASE WHEN 'front end' = ANY(x.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", coalesce(r.open_critical, 0) AS \"Crit\", coalesce(r.open_high, 0) AS \"High\", coalesce(r.open_kev_count, 0) AS \"KEV\", coalesce(r.open_remote_no_auth, 0) AS \"Remote/No-Auth\", array_to_string(x.external_names, ', ') AS \"External names\", x.reason AS \"Why\" FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ORDER BY x.tier = 'Public' DESC, x.published DESC, \"KEV\" DESC, \"Crit\" DESC, \"High\" DESC, x.hostname LIMIT 1000"
+        }
+      ],
+      "description": "Every exposed managed host with its open findings (last nightly rollup) and the evidence for its tier. Worst first: public, then published, then KEV and critical counts."
+    },
+    {
+      "id": 21,
+      "type": "row",
       "title": "Change over 7 days",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 51,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 15,
+          "id": 22,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 34,
+            "y": 52,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "Today's figure minus the figure 7 days ago. Rates are in percentage points (**pts**): 10% -> 12% is +2 pts, not +20%. Any rise is red. Straight after a coverage jump, trust the counts over the rates."
+            "content": "Today's figure minus the figure 7 days ago. Rates are in percentage points (**pts**): 10% -> 12% is +2 pts, not +20%. Any rise is red. Straight after a coverage jump, trust the counts over the rates. Not filtered by **Exposure** (whole estate)."
           }
         },
         {
-          "id": 16,
+          "id": 23,
           "type": "stat",
           "title": "Open findings: change over 7 days",
           "gridPos": {
             "x": 0,
-            "y": 36,
+            "y": 54,
             "w": 5,
             "h": 4
           },
@@ -847,12 +1256,12 @@
           "description": "Open findings now minus 7 days ago. Any rise is red."
         },
         {
-          "id": 17,
+          "id": 24,
           "type": "stat",
           "title": "Critical + high: change over 7 days",
           "gridPos": {
             "x": 5,
-            "y": 36,
+            "y": 54,
             "w": 5,
             "h": 4
           },
@@ -904,12 +1313,12 @@
           "description": "Open critical + high findings now minus 7 days ago."
         },
         {
-          "id": 18,
+          "id": 25,
           "type": "stat",
           "title": "SLA breaches: change over 7 days",
           "gridPos": {
             "x": 10,
-            "y": 36,
+            "y": 54,
             "w": 5,
             "h": 4
           },
@@ -961,12 +1370,12 @@
           "description": "Findings past SLA now minus 7 days ago: the count behind the rate, which can fall while breaches rise when coverage grows."
         },
         {
-          "id": 19,
+          "id": 26,
           "type": "stat",
           "title": "SLA breach rate: change over 7 days",
           "gridPos": {
             "x": 15,
-            "y": 36,
+            "y": 54,
             "w": 5,
             "h": 4
           },
@@ -1018,12 +1427,12 @@
           "description": "Breach rate now minus 7 days ago, in percentage points: 10% -> 12% is +2 pts (not +20%)."
         },
         {
-          "id": 20,
+          "id": 27,
           "type": "stat",
           "title": "KEV share: change over 7 days",
           "gridPos": {
             "x": 20,
-            "y": 36,
+            "y": 54,
             "w": 4,
             "h": 4
           },
@@ -1077,39 +1486,39 @@
       ]
     },
     {
-      "id": 21,
+      "id": 28,
       "type": "row",
       "title": "SLA compliance",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 58,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 22,
+          "id": 29,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 41,
+            "y": 59,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "A finding breaches once its age since first detected exceeds its severity's SLA -- the policy is in the four tiles below, so check them rather than assuming."
+            "content": "A finding breaches once its age since first detected exceeds its severity's SLA -- the policy is in the four tiles below, so check them rather than assuming. Not filtered by **Exposure** (whole estate)."
           }
         },
         {
-          "id": 23,
+          "id": 30,
           "type": "stat",
           "title": "Critical SLA (days)",
           "gridPos": {
             "x": 0,
-            "y": 43,
+            "y": 61,
             "w": 6,
             "h": 3
           },
@@ -1148,12 +1557,12 @@
           "description": "Days a critical finding may stay open before it breaches (current policy)."
         },
         {
-          "id": 24,
+          "id": 31,
           "type": "stat",
           "title": "High SLA (days)",
           "gridPos": {
             "x": 6,
-            "y": 43,
+            "y": 61,
             "w": 6,
             "h": 3
           },
@@ -1192,12 +1601,12 @@
           "description": "Days a high finding may stay open before it breaches."
         },
         {
-          "id": 25,
+          "id": 32,
           "type": "stat",
           "title": "Medium SLA (days)",
           "gridPos": {
             "x": 12,
-            "y": 43,
+            "y": 61,
             "w": 6,
             "h": 3
           },
@@ -1236,12 +1645,12 @@
           "description": "Days a medium finding may stay open before it breaches."
         },
         {
-          "id": 26,
+          "id": 33,
           "type": "stat",
           "title": "Low SLA (days)",
           "gridPos": {
             "x": 18,
-            "y": 43,
+            "y": 61,
             "w": 6,
             "h": 3
           },
@@ -1280,12 +1689,12 @@
           "description": "Days a low finding may stay open before it breaches."
         },
         {
-          "id": 27,
+          "id": 34,
           "type": "table",
           "title": "SLA breaches by site and risk (latest snapshot)",
           "gridPos": {
             "x": 0,
-            "y": 46,
+            "y": 64,
             "w": 12,
             "h": 8
           },
@@ -1315,12 +1724,12 @@
           "description": "Per site and risk band: open findings, how many are past SLA, and the rate. Worst rate first."
         },
         {
-          "id": 28,
+          "id": 35,
           "type": "timeseries",
           "title": "SLA breach rate by risk band",
           "gridPos": {
             "x": 12,
-            "y": 46,
+            "y": 64,
             "w": 12,
             "h": 8
           },
@@ -1418,39 +1827,39 @@
       ]
     },
     {
-      "id": 29,
+      "id": 36,
       "type": "row",
       "title": "CISA KEV exposure",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 72,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 30,
+          "id": 37,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 55,
+            "y": 73,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "**KEV** = CISA has confirmed the CVE is being exploited in the wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set."
+            "content": "**KEV** = CISA has confirmed the CVE is being exploited in the wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set. The tiles and trend are the whole estate; the table follows **Exposure**."
           }
         },
         {
-          "id": 31,
+          "id": 38,
           "type": "stat",
           "title": "Open KEV findings",
           "gridPos": {
             "x": 0,
-            "y": 57,
+            "y": 75,
             "w": 8,
             "h": 4
           },
@@ -1501,12 +1910,12 @@
           "description": "Open findings whose CVE is on CISA's Known Exploited list (latest snapshot)."
         },
         {
-          "id": 32,
+          "id": 39,
           "type": "stat",
           "title": "Ransomware-linked",
           "gridPos": {
             "x": 8,
-            "y": 57,
+            "y": 75,
             "w": 8,
             "h": 4
           },
@@ -1557,12 +1966,12 @@
           "description": "Open KEV findings CISA notes are used in ransomware campaigns."
         },
         {
-          "id": 33,
+          "id": 40,
           "type": "stat",
           "title": "Past CISA due date",
           "gridPos": {
             "x": 16,
-            "y": 57,
+            "y": 75,
             "w": 8,
             "h": 4
           },
@@ -1613,12 +2022,12 @@
           "description": "Open KEV findings past the remediation date CISA set when listing them."
         },
         {
-          "id": 34,
+          "id": 41,
           "type": "timeseries",
           "title": "Open KEV trend",
           "gridPos": {
             "x": 0,
-            "y": 61,
+            "y": 79,
             "w": 24,
             "h": 8
           },
@@ -1684,12 +2093,12 @@
           "description": "Open KEV and ransomware-linked findings per day."
         },
         {
-          "id": 35,
+          "id": 42,
           "type": "table",
           "title": "Open KEV findings by CVE (soonest due first)",
           "gridPos": {
             "x": 0,
-            "y": 69,
+            "y": 87,
             "w": 24,
             "h": 10
           },
@@ -1773,7 +2182,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
                       }
                     ]
                   }
@@ -1790,7 +2199,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
                       }
                     ]
                   }
@@ -1810,7 +2219,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT kev_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", max(kev_due_date) AS \"KEV Due\", max(kev_ransomware_use) AS \"Ransomware Use\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", round(max(age_days)::numeric,1) AS \"Oldest (days)\" FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) GROUP BY kev_cve_id ORDER BY \"KEV Due\" ASC NULLS LAST, \"Crit\" DESC LIMIT 100"
+              "rawSql": "SELECT kev_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", max(kev_due_date) AS \"KEV Due\", max(kev_ransomware_use) AS \"Ransomware Use\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", round(max(age_days)::numeric,1) AS \"Oldest (days)\" FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY kev_cve_id ORDER BY \"KEV Due\" ASC NULLS LAST, \"Crit\" DESC LIMIT 100"
             }
           ],
           "description": "One row per KEV CVE: what it's in, how many findings, devices and sites, and the oldest. CVE links to NVD. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -1818,39 +2227,39 @@
       ]
     },
     {
-      "id": 36,
+      "id": 43,
       "type": "row",
       "title": "Predictive risk (EPSS)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 79,
+        "y": 97,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 37,
+          "id": 44,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 80,
+            "y": 98,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "**EPSS** (FIRST.org) = the probability a CVE is exploited in the next 30 days, updated daily. Predictive, the complement to KEV: high EPSS but not yet KEV is the 'likely next' list."
+            "content": "**EPSS** (FIRST.org) = the probability a CVE is exploited in the next 30 days, updated daily. Predictive, the complement to KEV: high EPSS but not yet KEV is the 'likely next' list. The tile and chart are the whole estate; the table follows **Exposure**."
           }
         },
         {
-          "id": 38,
+          "id": 45,
           "type": "stat",
           "title": "High EPSS, not yet KEV",
           "gridPos": {
             "x": 0,
-            "y": 82,
+            "y": 100,
             "w": 6,
             "h": 8
           },
@@ -1905,12 +2314,12 @@
           "description": "Open findings with EPSS of 50% or more (likely to be exploited within 30 days) that aren't on KEV yet (latest snapshot)."
         },
         {
-          "id": 39,
+          "id": 46,
           "type": "timeseries",
           "title": "Average / max EPSS",
           "gridPos": {
             "x": 6,
-            "y": 82,
+            "y": 100,
             "w": 18,
             "h": 8
           },
@@ -1947,12 +2356,12 @@
           "description": "Average and highest EPSS across open findings per day."
         },
         {
-          "id": 40,
+          "id": 47,
           "type": "table",
           "title": "NVD enrichment coverage",
           "gridPos": {
             "x": 0,
-            "y": 90,
+            "y": 108,
             "w": 24,
             "h": 4
           },
@@ -1982,12 +2391,12 @@
           "description": "Open CVE-backed findings with a CVSS vector (from the vendor, or looked up from NVD when the vendor gave none). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         },
         {
-          "id": 41,
+          "id": 48,
           "type": "table",
           "title": "Likely next: high EPSS, not yet KEV (by CVE)",
           "gridPos": {
             "x": 0,
-            "y": 94,
+            "y": 112,
             "w": 24,
             "h": 10
           },
@@ -2074,7 +2483,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT epss_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", round((epss_score*100)::numeric,1) AS \"EPSS %\", round((epss_percentile*100)::numeric,1) AS \"Percentile\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", count(*) FILTER (WHERE is_remote_no_auth) AS \"Remote/No-Auth\", round(max(age_days)::numeric,1) AS \"Oldest (days)\", ((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) + ROUND((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) * epss_score) + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS \"Priority\" FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY \"Priority\" DESC LIMIT 100"
+              "rawSql": "SELECT epss_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", round((epss_score*100)::numeric,1) AS \"EPSS %\", round((epss_percentile*100)::numeric,1) AS \"Percentile\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", count(*) FILTER (WHERE is_remote_no_auth) AS \"Remote/No-Auth\", round(max(age_days)::numeric,1) AS \"Oldest (days)\", ((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) + ROUND((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) * epss_score) + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS \"Priority\" FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY \"Priority\" DESC LIMIT 100"
             }
           ],
           "description": "One row per CVE with EPSS 50%+ not yet on KEV. Priority = severity-weighted findings, scaled up by EPSS, plus remote/no-auth exposure. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -2082,24 +2491,24 @@
       ]
     },
     {
-      "id": 42,
+      "id": 49,
       "type": "row",
       "title": "Worst devices",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 104,
+        "y": 122,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 43,
+          "id": 50,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 105,
+            "y": 123,
             "w": 24,
             "h": 2
           },
@@ -2109,12 +2518,12 @@
           }
         },
         {
-          "id": 44,
+          "id": 51,
           "type": "table",
           "title": "Worst devices (by risk score)",
           "gridPos": {
             "x": 0,
-            "y": 107,
+            "y": 125,
             "w": 24,
             "h": 10
           },
@@ -2144,6 +2553,45 @@
                     }
                   }
                 ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Exposure"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "regex",
+                        "options": {
+                          "pattern": "^Public.*",
+                          "result": {
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "regex",
+                        "options": {
+                          "pattern": "^Possibly public.*",
+                          "result": {
+                            "color": "orange",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           },
@@ -2159,7 +2607,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT hostname AS \"Host\", site_label AS \"Site\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", asset_type AS \"Type\", open_critical AS \"Crit\", open_high AS \"High\", open_medium AS \"Med\", open_low AS \"Low\", open_kev_count AS \"KEV\", open_remote_no_auth AS \"Remote/No-Auth\", round(oldest_open_finding_age_days::numeric,1) AS \"Oldest (days)\", risk_score AS \"Risk Score\" FROM dash_asset_risk WHERE site_label IN ($site) ORDER BY risk_score DESC LIMIT 25"
+              "rawSql": "SELECT hostname AS \"Host\", site_label AS \"Site\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", asset_type AS \"Type\", exp_tier || CASE WHEN exp_published THEN ' (published)' ELSE '' END AS \"Exposure\", open_critical AS \"Crit\", open_high AS \"High\", open_medium AS \"Med\", open_low AS \"Low\", open_kev_count AS \"KEV\", open_remote_no_auth AS \"Remote/No-Auth\", round(oldest_open_finding_age_days::numeric,1) AS \"Oldest (days)\", risk_score AS \"Risk Score\" FROM dash_asset_risk WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END ORDER BY risk_score DESC LIMIT 25"
             }
           ],
           "description": "Devices ranked by severity counts plus KEV and remote/no-auth bonuses. A ranking, not a unit. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
@@ -2167,39 +2615,39 @@
       ]
     },
     {
-      "id": 45,
+      "id": 52,
       "type": "row",
       "title": "Top patches to deploy",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 117,
+        "y": 135,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 46,
+          "id": 53,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 118,
+            "y": 136,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "Which single fixes close the most, worst risk across the region -- not the same as the biggest raw counts. Not filtered by Site."
+            "content": "Which single fixes close the most, worst risk across the region -- not the same as the biggest raw counts. Not filtered by Site or Exposure."
           }
         },
         {
-          "id": 47,
+          "id": 54,
           "type": "table",
           "title": "Top 10 patches to deploy (all sites)",
           "gridPos": {
             "x": 0,
-            "y": 120,
+            "y": 138,
             "w": 24,
             "h": 10
           },
@@ -2252,39 +2700,39 @@
       ]
     },
     {
-      "id": 48,
+      "id": 55,
       "type": "row",
       "title": "Time to remediate",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 130,
+        "y": 148,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 49,
+          "id": 56,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 131,
+            "y": 149,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "How long fixes take: days from first detected to fixed, for findings fixed in the period, and the share fixed inside their SLA."
+            "content": "How long fixes take: days from first detected to fixed, for findings fixed in the period, and the share fixed inside their SLA. Not filtered by **Exposure** (whole estate)."
           }
         },
         {
-          "id": 50,
+          "id": 57,
           "type": "timeseries",
           "title": "Average days to remediate by severity",
           "gridPos": {
             "x": 0,
-            "y": 133,
+            "y": 151,
             "w": 14,
             "h": 8
           },
@@ -2380,12 +2828,12 @@
           "description": "Average days from first detected to fixed, for findings fixed each day."
         },
         {
-          "id": 51,
+          "id": 58,
           "type": "bargauge",
           "title": "Fixed within SLA by severity (range)",
           "gridPos": {
             "x": 14,
-            "y": 133,
+            "y": 151,
             "w": 10,
             "h": 8
           },
@@ -2445,39 +2893,39 @@
       ]
     },
     {
-      "id": 52,
+      "id": 59,
       "type": "row",
       "title": "Products",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 141,
+        "y": 159,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 53,
+          "id": 60,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 142,
+            "y": 160,
             "w": 24,
             "h": 2
           },
           "options": {
             "mode": "markdown",
-            "content": "Open findings by product from the latest snapshot -- where the backlog actually sits."
+            "content": "Open findings by product from the latest snapshot -- where the backlog actually sits. Not filtered by **Exposure** (whole estate). The host list behind a count does follow it."
           }
         },
         {
-          "id": 54,
+          "id": 61,
           "type": "table",
           "title": "Top products by open findings (latest snapshot)",
           "gridPos": {
             "x": 0,
-            "y": 144,
+            "y": 162,
             "w": 24,
             "h": 10
           },
@@ -2499,7 +2947,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -2516,7 +2964,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -2533,7 +2981,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -2550,7 +2998,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -2567,7 +3015,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=57"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -2595,25 +3043,25 @@
       ]
     },
     {
-      "id": 55,
+      "id": 62,
       "type": "row",
       "title": "Hosts behind a number",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 154,
+        "y": 172,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 56,
+      "id": 63,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 155,
+        "y": 173,
         "w": 24,
         "h": 2
       },
@@ -2623,12 +3071,12 @@
       }
     },
     {
-      "id": 57,
+      "id": 64,
       "type": "table",
       "title": "Hosts behind a number: ${focus} ${dkey}",
       "gridPos": {
         "x": 0,
-        "y": 157,
+        "y": 175,
         "w": 24,
         "h": 12
       },
@@ -2673,7 +3121,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(h.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT source_asset_id, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) GROUP BY 1, 2 UNION ALL SELECT source_asset_id, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1) FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} AND site_label IN ($site) GROUP BY 1, 2) x LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.crit DESC, x.high DESC, x.findings DESC LIMIT 3000"
+          "rawSql": "SELECT coalesce(h.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT source_asset_id, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 1, 2 UNION ALL SELECT source_asset_id, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1) FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) GROUP BY 1, 2) x LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.crit DESC, x.high DESC, x.findings DESC LIMIT 3000"
         }
       ],
       "description": "The hosts behind the cell you clicked: for a KEV CVE, hosts carrying it; for a product, hosts with open findings in it (seen in the last 30 days, as the snapshot counts them). Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

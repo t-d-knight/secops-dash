@@ -36,6 +36,8 @@ DELETE FROM daily_site_metrics     WHERE snapshot_date::date < CURRENT_DATE - ${
 DELETE FROM daily_sla_metrics      WHERE snapshot_date::date < CURRENT_DATE - ${RETENTION_DAYS_DB};
 DELETE FROM daily_kev_metrics      WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
 DELETE FROM daily_epss_metrics     WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
+DELETE FROM daily_exposure_metrics WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
+DELETE FROM daily_exposure_flow  WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
 DELETE FROM daily_mttr_metrics     WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
 DELETE FROM daily_source_metrics   WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};
 DELETE FROM daily_asset_metrics    WHERE snapshot_date < CURRENT_DATE - ${RETENTION_DAYS_DB};

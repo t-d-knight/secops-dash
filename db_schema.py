@@ -1455,6 +1455,59 @@ DDL_STATEMENTS = [
         ) AS conflict) c
     ) x;
     """,
+    # --- Exposure per host (collectors/asset_exposure.py, nightly) --------
+    # One row per managed Falcon host: how exposed it is, by the CVE watch's rules (cve_watch.classify_exposure:
+    # firewall / load balancer config, the external scan matched through internal DNS, Falcon's internet-exposure
+    # flag, DMZ rules). Replaced whole each run. The dashboards' Exposure filter reads it, and the rollup copies
+    # it onto the dash_* tables and daily_exposure_* (owner, 2026-12-18: filter vuln management by exposure).
+    """
+    CREATE TABLE IF NOT EXISTS asset_exposure (
+        aid             TEXT PRIMARY KEY,
+        host_key        TEXT,
+        hostname        TEXT,
+        site_label      TEXT,
+        product_type    TEXT,
+        tier            TEXT NOT NULL,          -- Public | Possibly public | Internal
+        published       BOOLEAN NOT NULL,       -- a firewall rule (not WAN-only) reaches it, directly or via a front end
+        published_via   TEXT[],                 -- firewall | front end (load balancer vserver)
+        published_scope TEXT,                   -- broadest source scope of those rules (unrestricted .. strict)
+        reason          TEXT,
+        external_names  TEXT[],
+        computed_at     TIMESTAMPTZ NOT NULL
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_asset_exposure_exposed ON asset_exposure (aid) WHERE tier <> 'Internal' OR published;",
+    # Open findings on exposed assets per day (only Public / Possibly public / published hosts, plus Hadrian's
+    # external risks as Public): the vuln trend charts when the Exposure filter isn't All. Tier as of each night.
+    """
+    CREATE TABLE IF NOT EXISTS daily_exposure_metrics (
+        snapshot_date   DATE NOT NULL,
+        site_label      TEXT NOT NULL,
+        tier            TEXT NOT NULL,
+        published       BOOLEAN NOT NULL,
+        severity        TEXT NOT NULL,
+        open_n          BIGINT NOT NULL,
+        remote_no_auth  BIGINT NOT NULL,
+        kev             BIGINT NOT NULL,
+        sla_breach      BIGINT NOT NULL,
+        PRIMARY KEY (snapshot_date, site_label, tier, published, severity)
+    );
+    """,
+    # opened / fixed per event day on exposed assets, as daily_vuln_flow_metrics (recomputed over the flow
+    # lookback with the current night's tiers)
+    """
+    CREATE TABLE IF NOT EXISTS daily_exposure_flow (
+        snapshot_date   DATE NOT NULL,
+        site_label      TEXT NOT NULL,
+        tier            TEXT NOT NULL,
+        published       BOOLEAN NOT NULL,
+        severity        TEXT NOT NULL,
+        opened          BIGINT NOT NULL,
+        fixed           BIGINT NOT NULL,
+        opened_new_host BIGINT NOT NULL,
+        PRIMARY KEY (snapshot_date, site_label, tier, published, severity)
+    );
+    """,
     # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
     # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
     # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these

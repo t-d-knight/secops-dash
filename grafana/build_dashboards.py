@@ -248,6 +248,56 @@ def drill_links(panel, uid, drill_id, cols, set_vars, keep=("site",), noun="thes
                                                       "url": f"/d/{uid}/?" + "&".join(parts)}]}]})
 
 
+# ---------------------------------------------------------------------
+#  Exposure filter (Vulnerability Management, Servers, Server patch compliance)
+# ---------------------------------------------------------------------
+# asset_exposure (collectors/asset_exposure.py, nightly) holds each managed host's tier by the CVE watch's rules;
+# the rollup copies it onto dash_* as exp_tier / exp_published, with Hadrian's external risks as Public.
+# Owner, 2026-12-18: filter vuln management to externally exposed / published servers.
+EXPOSURE_OPTS = [("All", "all"), ("Public", "public"), ("Public or possibly public", "exposed"),
+                 ("Published (firewall / load balancer)", "published")]
+EXPOSURE_VAR = {"name": "exposure", "type": "custom", "label": "Exposure",
+                "query": ",".join(f"{t} : {v}" for t, v in EXPOSURE_OPTS),
+                "options": [{"text": t, "value": v, "selected": v == "all"} for t, v in EXPOSURE_OPTS],
+                "current": {"text": "All", "value": "all"}, "multi": False, "includeAll": False}
+EXP_ALL = "${exposure:sqlstring} = 'all'"
+EXP_LABEL = ("coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || "
+             "CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END")
+EXPOSURE_NOTE = ("The **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer "
+                 "publishes it, or its own public address is in the external scan; **possibly public** = weaker "
+                 "evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan "
+                 "lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load "
+                 "balancer, whatever the source list. Hadrian's external risks count as Public.")
+
+
+def exp_cell(col="Exposure"):
+    """Colour an exposure label by its tier (the label may carry "(published ...)" after it)."""
+    return {"matcher": {"id": "byName", "options": col},
+            "properties": [{"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                           {"id": "mappings", "value": [
+                               {"type": "regex", "options": {"pattern": "^Public.*", "result": {"color": "red", "index": 0}}},
+                               {"type": "regex", "options": {"pattern": "^Possibly public.*",
+                                                             "result": {"color": "orange", "index": 1}}}]}]}
+
+
+def exp_cols(tier="exp_tier", pub="exp_published"):
+    """SQL condition: the row's exposure columns match $exposure (All: everything)."""
+    return (f"CASE ${{exposure:sqlstring}} WHEN 'public' THEN {tier} = 'Public' "
+            f"WHEN 'exposed' THEN {tier} IN ('Public', 'Possibly public') WHEN 'published' THEN {pub} ELSE TRUE END")
+
+
+def exp_aid(aid):
+    """SQL condition: the Falcon host `aid` matches $exposure (asset_exposure)."""
+    return (f"({EXP_ALL} OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = {aid} "
+            f"AND {exp_cols('xf.tier', 'xf.published')}))")
+
+
+def exp_finding(src, aid):
+    """SQL condition for a vuln_findings row: Hadrian's are Public (never 'published'), the rest by host."""
+    return (f"(CASE WHEN {src} = 'hadrian' THEN ${{exposure:sqlstring}} IN ('all', 'public', 'exposed') "
+            f"ELSE {exp_aid(aid)} END)")
+
+
 def site_links(panel, cols):
     """Overview-style links: column -> dashboard uid, opened filtered to the clicked row's site."""
     for col, uid in cols.items():
@@ -1563,7 +1613,10 @@ CVSS_BG = thresh_bg("CVSS", [{"color": "yellow", "value": None}, {"color": "dark
                              {"color": "orange", "value": 7}, {"color": "red", "value": 9}])
 NVD_LINK = {"CVE": "https://nvd.nist.gov/vuln/detail/${__value.text}"}
 SEV4 = {"Critical": "red", "High": "orange", "Medium": "dark-yellow", "Low": "yellow"}
-SITE_SUMMARY = "FROM dash_vuln_site_summary WHERE site_label IN ($site)"
+SITE_SUMMARY = f"FROM dash_vuln_site_summary WHERE site_label IN ($site) AND {exp_cols()}"
+EXP_TREND = f"daily_exposure_metrics WHERE NOT ({EXP_ALL}) AND {exp_cols('tier', 'published')}"
+EXP_FLOW = f"daily_exposure_flow WHERE NOT ({EXP_ALL}) AND {exp_cols('tier', 'published')}"
+NOT_FILTERED = " Not filtered by **Exposure** (whole estate)."
 
 
 def week_change(table, expr):
@@ -1630,13 +1683,23 @@ VULN_HELP = {
                                              "day.",
     "Fixed within SLA by severity (range)": "Share of findings fixed in the range that were fixed within their SLA.",
     "Top products by open findings (latest snapshot)": "Open findings per product, by severity.",
+    "Public hosts": "Managed hosts rated Public: a firewall or load balancer publishes them to more than a strict "
+                    "source list, or their own public address is in the external scan.",
+    "Possibly public hosts": "Managed hosts with weaker evidence of exposure: published to a strict source list, "
+                             "Falcon's internet-exposure flag, a DMZ rule, or an external name resolving to them.",
+    "Published hosts": "Managed hosts a firewall rule reaches (not WAN-only), directly or through a load balancer "
+                       "vserver, whatever the source list.",
+    "Exposed hosts with KEV": "Exposed hosts (as filtered) carrying at least one open finding on CISA's KEV list.",
+    "Exposed hosts": "Every exposed managed host with its open findings (last nightly rollup) and the evidence for "
+                     "its tier. Worst first: public, then published, then KEV and critical counts.",
 }
 
 
 def vuln():
     b = Builder()
     b.text("Endpoint (Falcon Exposure Management) and external (Hadrian) vulnerabilities. Current figures are as at "
-           f"the last nightly run; trends come from the daily snapshots. {HOVER}", h=2)
+           f"the last nightly run; trends come from the daily snapshots. {HOVER}\n\n{EXPOSURE_NOTE} Rows that "
+           "ignore it say so; exposed-host trends start from the night the filter was deployed.", h=4)
 
     b.row("Executive summary", note="Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); "
           "green only ever means good news. A coverage jump raises counts and lowers rates for a few weeks.")
@@ -1654,29 +1717,74 @@ def vuln():
     b.stat("Remote + no-auth critical/high", "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') "
            f'AND is_remote_no_auth), 0) AS "Remote+NoAuth Crit/High" {SITE_SUMMARY}', w=6, h=8,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 25}])
+    # each trend reads the estate-wide snapshot under Exposure = All, else daily_exposure_* (one branch runs)
     b.ts("Remote + no-auth critical/high trend", f"""
         SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS "Remote Critical", sum(remote_high) AS "Remote High"
-        FROM daily_site_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
+        FROM daily_site_metrics WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date::date')}
+        GROUP BY snapshot_date
+        UNION ALL
+        SELECT snapshot_date::timestamp, sum(remote_no_auth) FILTER (WHERE severity = 'critical'),
+               sum(remote_no_auth) FILTER (WHERE severity = 'high')
+        FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=18, colors={"Remote Critical": "red", "Remote High": "orange"})
     b.ts("Open findings by severity", f"""
         SELECT snapshot_date::timestamp AS time, sum(crit) AS "Critical", sum(high) AS "High",
                sum(medium) AS "Medium", sum(low) AS "Low"
-        FROM daily_site_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
+        FROM daily_site_metrics WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date::date')}
+        GROUP BY snapshot_date
+        UNION ALL
+        SELECT snapshot_date::timestamp, sum(open_n) FILTER (WHERE severity = 'critical'),
+               sum(open_n) FILTER (WHERE severity = 'high'), sum(open_n) FILTER (WHERE severity = 'medium'),
+               sum(open_n) FILTER (WHERE severity = 'low')
+        FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=24, colors=SEV4, stack=True)
     b.stat("Net change (opened − fixed)", f"""
-        SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS "Net Change"
-        FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}""", w=6, h=8,
+        SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS "Net Change" FROM (
+          SELECT opened, opened_new_host, fixed FROM daily_vuln_flow_metrics
+          WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date')}
+          UNION ALL
+          SELECT opened, opened_new_host, fixed FROM {EXP_FLOW} AND site_label IN ($site) AND {rng_d('snapshot_date')}
+        ) x""", w=6, h=8,
            thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
     b.ts("Opened vs remediated per day", f"""
         SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS "Opened",
-               sum(opened_new_host) AS "Newly assessed hosts", -sum(fixed) AS "Closed"
-        FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
-        GROUP BY 1 ORDER BY 1""", w=18, bars=True, stack=True,
+               sum(opened_new_host) AS "Newly assessed hosts", -sum(fixed) AS "Closed" FROM (
+          SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_vuln_flow_metrics
+          WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date')}
+          UNION ALL
+          SELECT snapshot_date, opened, opened_new_host, fixed FROM {EXP_FLOW} AND site_label IN ($site)
+            AND {rng_d('snapshot_date')}
+        ) x GROUP BY 1 ORDER BY 1""", w=18, bars=True, stack=True,
          colors={"Opened": "red", "Newly assessed hosts": "blue", "Closed": "green"})
+
+    b.row("Exposed hosts", note="Managed hosts the nightly exposure run rates Public or possibly public, or that a "
+          "firewall rule reaches (directly or through a load balancer). Follows **Exposure**; under All it lists "
+          "every exposed host. **Why** gives the evidence; Hadrian's own assets are on Email & External.")
+    xe_where = ("x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND "
+                + exp_cols("x.tier", "x.published"))
+    for title, cond in (("Public hosts", "x.tier = 'Public'"), ("Possibly public hosts", "x.tier = 'Possibly public'"),
+                        ("Published hosts", "x.published"),
+                        ("Exposed hosts with KEV", "coalesce(r.open_kev_count, 0) > 0")):
+        b.stat(title, f"""SELECT count(*) FROM asset_exposure x
+                   LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid
+                   WHERE {xe_where} AND {cond}""", w=6, h=3,
+               thresholds=BAD_UP if "KEV" in title else NEUTRAL)
+    b.table("Exposed hosts", f"""
+        SELECT x.hostname AS "Host", x.site_label AS "Site", x.product_type AS "Type",
+               {EXP_LABEL.replace('xe.', 'x.')} AS "Exposure",
+               coalesce(r.open_critical, 0) AS "Crit", coalesce(r.open_high, 0) AS "High",
+               coalesce(r.open_kev_count, 0) AS "KEV", coalesce(r.open_remote_no_auth, 0) AS "Remote/No-Auth",
+               array_to_string(x.external_names, ', ') AS "External names", x.reason AS "Why"
+        FROM asset_exposure x
+        LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid
+        WHERE {xe_where}
+        ORDER BY x.tier = 'Public' DESC, x.published DESC, "KEV" DESC, "Crit" DESC, "High" DESC, x.hostname
+        LIMIT 1000""", h=10, overrides=[exp_cell(), thresh_bg("KEV", [{"color": "transparent", "value": None},
+                                                                     {"color": "red", "value": 1}]), bg("Crit")])
 
     b.row("Change over 7 days", collapsed=True, note="Today's figure minus the figure 7 days ago. Rates are in "
           "percentage points (**pts**): 10% -> 12% is +2 pts, not +20%. Any rise is red. Straight after a coverage "
-          "jump, trust the counts over the rates.")
+          "jump, trust the counts over the rates." + NOT_FILTERED)
     b.delta("Open findings: change over 7 days", week_change("daily_site_metrics", "coalesce(sum(total),0)"), w=5)
     b.delta("Critical + high: change over 7 days",
             week_change("daily_site_metrics", "coalesce(sum(crit)+sum(high),0)"), w=5)
@@ -1689,7 +1797,7 @@ def vuln():
         w=4, suffix=" pts", decimals=2)
 
     b.row("SLA compliance", collapsed=True, note="A finding breaches once its age since first detected exceeds its "
-          "severity's SLA -- the policy is in the four tiles below, so check them rather than assuming.")
+          "severity's SLA -- the policy is in the four tiles below, so check them rather than assuming." + NOT_FILTERED)
     for sev, color in (("critical", "red"), ("high", "orange"), ("medium", "dark-yellow"), ("low", "yellow")):
         b.stat(f"{sev.title()} SLA (days)", f"SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = '{sev}'",
                w=6, h=3, color=color)
@@ -1706,7 +1814,8 @@ def vuln():
         GROUP BY snapshot_date, risk ORDER BY time""", unit="percent", colors=SEV4)
 
     b.row("CISA KEV exposure", collapsed=True, note="**KEV** = CISA has confirmed the CVE is being exploited in the "
-          "wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set.")
+          "wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set. The tiles "
+          "and trend are the whole estate; the table follows **Exposure**.")
     latest_kev = "snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
     for title, col, alias in (("Open KEV findings", "kev_open_total", "Open KEV"),
                               ("Ransomware-linked", "kev_ransomware_total", "Ransomware-Flagged"),
@@ -1718,7 +1827,7 @@ def vuln():
                sum(kev_ransomware_total) AS "Ransomware-Flagged"
         FROM daily_kev_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date ORDER BY time""", w=24, colors={"Open KEV": "red", "Ransomware-Flagged": "dark-red"})
-    kev_cves = b.table("Open KEV findings by CVE (soonest due first)", """
+    kev_cves = b.table("Open KEV findings by CVE (soonest due first)", f"""
         SELECT kev_cve_id AS "CVE",
                mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS "Application",
                round(max(cvss_score)::numeric,1) AS "CVSS", max(kev_due_date) AS "KEV Due",
@@ -1727,13 +1836,13 @@ def vuln():
                count(*) FILTER (WHERE severity='critical') AS "Crit", count(*) FILTER (WHERE severity='high') AS "High",
                count(*) FILTER (WHERE severity='medium') AS "Med", count(*) FILTER (WHERE severity='low') AS "Low",
                round(max(age_days)::numeric,1) AS "Oldest (days)"
-        FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site)
+        FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) AND {exp_cols()}
         GROUP BY kev_cve_id ORDER BY "KEV Due" ASC NULLS LAST, "Crit" DESC LIMIT 100""", h=10,
             overrides=[CVSS_BG], links=NVD_LINK)
 
     b.row("Predictive risk (EPSS)", collapsed=True, note="**EPSS** (FIRST.org) = the probability a CVE is exploited "
           "in the next 30 days, updated daily. Predictive, the complement to KEV: high EPSS but not yet KEV is the "
-          "'likely next' list.")
+          "'likely next' list. The tile and chart are the whole estate; the table follows **Exposure**.")
     b.stat("High EPSS, not yet KEV", """
         SELECT sum(high_epss_non_kev_total) AS "High-EPSS Not Yet KEV" FROM daily_epss_metrics
         WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_epss_metrics)""", w=6, h=8,
@@ -1743,7 +1852,7 @@ def vuln():
         FROM daily_epss_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date ORDER BY time""", w=18, unit="percentunit", minmax=(0, 1))
     b.table("NVD enrichment coverage", "SELECT * FROM dash_nvd_coverage", h=4)
-    b.table("Likely next: high EPSS, not yet KEV (by CVE)", """
+    b.table("Likely next: high EPSS, not yet KEV (by CVE)", f"""
         SELECT epss_cve_id AS "CVE",
                mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS "Application",
                round(max(cvss_score)::numeric,1) AS "CVSS", round((epss_score*100)::numeric,1) AS "EPSS %",
@@ -1759,23 +1868,24 @@ def vuln():
                          + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1)
                         * epss_score)
                 + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS "Priority"
-        FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev
+        FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev AND {exp_cols()}
         GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY "Priority" DESC LIMIT 100""", h=10,
             overrides=[CVSS_BG], links=NVD_LINK)
 
     b.row("Worst devices", collapsed=True, note="Devices ranked by risk score: severity counts plus a KEV bonus plus "
           "a remote/no-auth bonus. A ranking tool, not an absolute unit.")
-    b.table("Worst devices (by risk score)", """
+    b.table("Worst devices (by risk score)", f"""
         SELECT hostname AS "Host", site_label AS "Site",
                CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS "Source", asset_type AS "Type",
+               exp_tier || CASE WHEN exp_published THEN ' (published)' ELSE '' END AS "Exposure",
                open_critical AS "Crit", open_high AS "High", open_medium AS "Med", open_low AS "Low",
                open_kev_count AS "KEV", open_remote_no_auth AS "Remote/No-Auth",
                round(oldest_open_finding_age_days::numeric,1) AS "Oldest (days)", risk_score AS "Risk Score"
-        FROM dash_asset_risk WHERE site_label IN ($site) ORDER BY risk_score DESC LIMIT 25""", h=10,
-            overrides=[bg("Risk Score")])
+        FROM dash_asset_risk WHERE site_label IN ($site) AND {exp_cols()} ORDER BY risk_score DESC LIMIT 25""", h=10,
+            overrides=[bg("Risk Score"), exp_cell()])
 
     b.row("Top patches to deploy", collapsed=True, note="Which single fixes close the most, worst risk across the "
-          "region -- not the same as the biggest raw counts. Not filtered by Site.")
+          "region -- not the same as the biggest raw counts. Not filtered by Site or Exposure.")
     b.table("Top 10 patches to deploy (all sites)", """
         SELECT title AS "Fix", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS "Source",
                affected_sites AS "Sites", product_family AS "Product Family", affected_assets AS "Assets",
@@ -1785,7 +1895,7 @@ def vuln():
         FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10""", h=10, overrides=[bg("Priority")])
 
     b.row("Time to remediate", collapsed=True, note="How long fixes take: days from first detected to fixed, for "
-          "findings fixed in the period, and the share fixed inside their SLA.")
+          "findings fixed in the period, and the share fixed inside their SLA." + NOT_FILTERED)
     b.ts("Average days to remediate by severity", f"""
         SELECT snapshot_date::timestamp AS time, severity AS metric, avg(avg_remediation_days) AS value
         FROM daily_mttr_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
@@ -1800,7 +1910,7 @@ def vuln():
            thresholds=[{"color": "red", "value": None}, {"color": "orange", "value": 60}, {"color": "green", "value": 85}])
 
     b.row("Products", collapsed=True, note="Open findings by product from the latest snapshot -- where the backlog "
-          "actually sits.")
+          "actually sits." + NOT_FILTERED + " The host list behind a count does follow it.")
     products = b.table("Top products by open findings (latest snapshot)", """
         SELECT product AS "Product", vendor AS "Vendor", product_family AS "Family", sum(open_crit) AS "Crit",
                sum(open_high) AS "High", sum(open_medium) AS "Med", sum(open_low) AS "Low", sum(open_total) AS "Total"
@@ -1821,7 +1931,7 @@ def vuln():
           SELECT source_asset_id, site_label, count(*) AS findings, {sev}, round(max(age_days)::numeric, 1) AS oldest
           FROM dash_vuln_kev_epss
           WHERE ${{focus:sqlstring}} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${{dkey:sqlstring}}
-            AND site_label IN ($site)
+            AND site_label IN ($site) AND {exp_cols()}
           GROUP BY 1, 2
           UNION ALL
           SELECT source_asset_id, site_label, count(*), {sev},
@@ -1830,6 +1940,7 @@ def vuln():
           WHERE ${{focus:sqlstring}} = 'With open findings in this product' AND state IN ('OPEN','REOPENED')
             AND last_found >= now() - interval '{DAYS_LAST_SEEN} days'
             AND coalesce(product_key, 'Unknown') = ${{dkey:sqlstring}} AND site_label IN ($site)
+            AND {exp_finding('source', 'source_asset_id')}
           GROUP BY 1, 2) x
         LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets
                            WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST
@@ -1847,7 +1958,7 @@ def vuln():
                      "Site/severity trending, SLA compliance, CISA KEV exposure, worst-devices hit list and MTTR across "
                      "every vulnerability source in vuln_findings (Falcon Exposure Management endpoints + Hadrian "
                      "external).", b, help=VULN_HELP, tags=("kev", "mttr", "vuln-management"), time_from="now-90d",
-                     extra_vars=[textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
+                     extra_vars=[EXPOSURE_VAR, textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
 
 
 # =====================================================================
@@ -1884,14 +1995,16 @@ SERVERS_HELP = {
 
 SRV_BASE = ("assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id "
             "LEFT JOIN host_insights i ON i.aid = a.source_asset_id "
-            "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id")
+            "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id "
+            "LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id")
+SRV_EXP = exp_cols("coalesce(xe.tier, 'Internal')", "coalesce(xe.published, false)")
 SRV_WHERE = ("a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') "
-             "AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site)")
+             f"AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND {SRV_EXP}")
 DAYS_PATCHED = "floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int"
 # Drill-down (servers()). SRV_ANY drops the 7-day activity test because "What to fix" counts every
 # non-retired server; the OS counts are active-only, so their focuses add it back.
 SRV_ANY = ("a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') "
-           "AND a.site_label IN ($site)")
+           f"AND a.site_label IN ($site) AND {SRV_EXP}")
 _OS = "a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = $KEY"
 _SRV_FINDING = ("EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' "
                 "AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') "
@@ -1920,7 +2033,8 @@ def servers():
     b.text("For the infrastructure, applications and database teams: which servers are behind on patching, "
            "waiting on a reboot, carrying the most risk, or running short of disk. Point-in-time (the time picker "
            f"doesn't apply). **Last patch confirmed** is Falcon's date for the most recent patch it saw installed "
-           f"(the console's Exposure Management > Patches). {HOVER}", h=2)
+           f"(the console's Exposure Management > Patches). {HOVER}\n\n{EXPOSURE_NOTE} It applies to every "
+           "panel except **No sensor** (no Falcon host to classify).", h=4)
 
     b.row("Patching", note="Monthly patching means anything past **35 days** has missed a cycle. **Reboot pending** = "
           "installed but not yet applied. Falcon's patch tracking starts 2 Sep 2025, so the longest figure (~400+ "
@@ -1961,7 +2075,7 @@ def servers():
         SELECT a.hostname AS "Server", a.site_label AS "Site", a.os_version AS "OS", a.kernel_version AS "Build",
                {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending",
                p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days up",
-               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV",
+               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV", {EXP_LABEL} AS "Exposure",
                i.disk_used_pct AS "Disk %", i.cpu_avg_pct AS "CPU avg %", i.mem_avg_pct AS "Mem avg %",
                CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS "Type",
                a.model AS "Model", a.ous[1] AS "OU", a.last_login_user AS "Last login"
@@ -1973,13 +2087,14 @@ def servers():
                                              {"color": "orange", "value": 36}, {"color": "red", "value": 91}]),
                        thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
                        thresh_bg("Disk %", [{"color": "transparent", "value": None},
-                                            {"color": "orange", "value": 85}, {"color": "red", "value": 95}])])
+                                            {"color": "orange", "value": 85}, {"color": "red", "value": 95}]),
+                       exp_cell()])
 
     b.row("What to fix", note="Where one change clears the most. Fix titles are Falcon's remediation text.")
     srv_findings = ("vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id "
                     "AND a.product_type IN ('server','domain_controller') AND NOT a.retired "
                     "WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') "
-                    "AND vf.severity IN ('critical','high') AND a.site_label IN ($site)")
+                    f"AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND {exp_aid('a.source_asset_id')}")
     srv_fixes = b.table("Top missing fixes on servers", f"""
         SELECT vf.fix_title AS "Fix", max(vf.product_family) AS "Product",
                count(DISTINCT vf.source_asset_id) AS "Servers", count(*) AS "Crit/high findings",
@@ -2009,7 +2124,7 @@ def servers():
         SELECT a.hostname AS "Server", a.site_label AS "Site", a.os_version AS "OS",
                {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending",
                p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days up",
-               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV",
+               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV", {EXP_LABEL} AS "Exposure",
                CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS "Type",
                a.last_seen::date AS "Last seen", a.ous[1] AS "OU"
         FROM {SRV_BASE} WHERE {SRV_ANY} AND {focus_case(SRV_FOCUS)}
@@ -2069,7 +2184,7 @@ def servers():
                                       ELSE 3 END, site_label, hostname""", h=10)
     return dashboard("secops-servers", "Servers", "Server patching, reboots, risk, applications and capacity for the "
                      "infrastructure, applications and database teams.", b, help=SERVERS_HELP,
-                     extra_vars=[textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
+                     extra_vars=[EXPOSURE_VAR, textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
 
 
 # =====================================================================
@@ -2277,9 +2392,11 @@ PC_FIX_DRILL = {"Servers": "Missing this fix, not on track", "Crit/high findings
                 "Critical": "Missing this fix, not on track"}
 PC_UID = "secops-patch-compliance"
 PC_BASE = ("server_patch_compliance c JOIN server_patch_compliance_status st USING (status) "
-           "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid")
+           "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = c.aid "
+           "LEFT JOIN asset_exposure xe ON xe.aid = c.aid")
 PC_TEAM = "EXISTS (SELECT 1 FROM unnest(string_to_array(c.team, ',')) t WHERE trim(t) IN ($team))"
-PC_WHERE = f"c.site_label IN ($site) AND {PC_TEAM}"
+PC_EXP = exp_cols("coalesce(xe.tier, 'Internal')", "coalesce(xe.published, false)")
+PC_WHERE = f"c.site_label IN ($site) AND {PC_TEAM} AND {PC_EXP}"
 PC_STATUS_COLORS = {"Overdue: past deadline": "red", "Behind: 35+ days": "orange", "Patched, reboot pending": "orange",
                     "Patched, reboot pending (in window)": "blue", "Not patched yet (in window)": "blue",
                     "No patch data": "text", "Patched this cycle": "green", "Patched within 35 days": "green"}
@@ -2299,7 +2416,8 @@ def patch_compliance():
            "(patch group, window, deadline) and team come from **LogicMonitor**; whether a server has patched comes "
            "from **Falcon** (last patch confirmed). A server is **on track** if Falcon confirmed a patch after its "
            "group's current window opened, or, where there's no current window, within 35 days. Point-in-time (the "
-           f"time picker doesn't apply). {HOVER}", h=3)
+           f"time picker doesn't apply). {HOVER}\n\n{EXPOSURE_NOTE} Servers with no Falcon sensor (listed under "
+           "Schedule problems) aren't classified, so they only show under All.", h=5)
 
     b.row("Where things stand", note="**Assumed** thresholds, no agreed policy yet: 35 days = one monthly cycle; a "
           "window that opened 45+ days ago is a stale deployment, judged on the 35-day rule instead.")
@@ -2352,7 +2470,7 @@ def patch_compliance():
         FROM (SELECT trim(t) AS team, c.status, c.schedule_state, c.days_since_patched, st.on_track, st.judged,
                      r.open_kev_count AS kev, r.open_critical AS crit
               FROM {PC_BASE} CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t
-              WHERE c.site_label IN ($site) AND trim(t) IN ($team)) x
+              WHERE c.site_label IN ($site) AND trim(t) IN ($team) AND {PC_EXP}) x
         GROUP BY x.team ORDER BY "Overdue" DESC, "Behind 35+ d" DESC, x.team""".replace("%%", "%"), h=10,
             overrides=[thresh_bg("On track %", [{"color": "red", "value": None}, {"color": "orange", "value": 80},
                                                 {"color": "green", "value": 95}]),
@@ -2366,7 +2484,7 @@ def patch_compliance():
                to_char(c.deadline, 'YYYY-MM-DD') AS "Deadline", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed",
                c.days_since_patched AS "Days since patched", c.reboot_required AS "Reboot pending",
                c.days_up AS "Days up", r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
-               c.os_version AS "OS"
+               {EXP_LABEL} AS "Exposure", c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE} AND c.status = 'Overdue: past deadline'
         ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST
         LIMIT 500""", w=12, h=10,
@@ -2391,7 +2509,7 @@ def patch_compliance():
         CROSS JOIN LATERAL unnest(string_to_array(c.team, ',')) t
         WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high')
           AND vf.fix_title IS NOT NULL AND st.judged AND NOT st.on_track
-          AND c.site_label IN ($site) AND trim(t) IN ($team)
+          AND c.site_label IN ($site) AND trim(t) IN ($team) AND {exp_aid('c.aid')}
         GROUP BY vf.fix_title ORDER BY 3 DESC, 4 DESC LIMIT 25""", w=14, h=10, overrides=[bg("Servers")])
     b.table("Schedule problems", f"""
         SELECT * FROM (
@@ -2440,7 +2558,8 @@ def patch_compliance():
                to_char(c.deadline, 'YYYY-MM-DD') AS "Deadline", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed",
                c.days_since_patched AS "Days since patched", c.reboot_required AS "Reboot pending",
                c.pending_patches AS "Pending patches", c.days_up AS "Days up",
-               r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High", c.os_version AS "OS"
+               r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+               {EXP_LABEL} AS "Exposure", c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE}
         ORDER BY st.sort_order, c.days_since_patched DESC NULLS FIRST LIMIT 3000""", h=14,
             overrides=[status_cell(), thresh_bg("Days since patched", PC_DAYS),
@@ -2455,7 +2574,7 @@ def patch_compliance():
                   textbox_var("focus", "Showing", "All")]
     return dashboard("secops-patch-compliance", "Server patch compliance",
                      "Servers patched in line with their SCCM schedule, per team: overdue servers, missed cycles, "
-                     "schedule gaps.", b, help=PC_HELP, extra_vars=[team_var, *drill_vars])
+                     "schedule gaps.", b, help=PC_HELP, extra_vars=[team_var, EXPOSURE_VAR, *drill_vars])
 
 
 # =====================================================================
