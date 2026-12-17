@@ -212,7 +212,7 @@ sed "s#/opt/secops-dashboard#$PWD#g" crontab.example | crontab -
 | 13:00 Mondays | `publish.py` again: a slow Monday night can let the 07:30 run take the lock before the weekly reports; no-op when nothing is new | `logs/publish.log` |
 | 09:00 daily | `backup.sh`: `pg_dump`, last 7 days kept in `backups/`; with `backup.offsite` enabled, also copied to an SMB share (`backup_offsite.py`, `keep_days` there) | `logs/backup.log` |
 | 10:00 daily | `run_collector.sh --catch-up`: finishes any stage the night run didn't (power loss, reboot, Postgres restart) and re-pulls collectors that failed, but never a full Spotlight pull (it would hold the lock past the reports' wait); silent no-op otherwise | `logs/collector.log` |
-| Every 30 min | `cve_watch.py` (config `cve_watch:`): live patch status and exposure of the servers an urgent CVE affects. Not on the collector lock: it only writes its own tables, so it keeps running through the nightly pull | `logs/cve_watch.log` |
+| Every 30 min | `cve_watch.py` (config `cve_watch:`, the watches in `cve_watches.yaml`: check edits with `cve_watch.py --check`): live patch status and exposure of the servers an urgent CVE affects. Not on the collector lock: it only writes its own tables, so it keeps running through the nightly pull | `logs/cve_watch.log` |
 | 10:00 Sundays | `maintenance.sh`: retention pruning, `VACUUM`, log rotation, deploy `*.bak-YYYYMMDD` copies over 14 days | `logs/maintenance.log` |
 
 Everything after the collection waits on its lock (`flock -w`) instead of starting at a fixed time, so a long collection never leaves a later job working on half-collected data. The collector itself skips the night if the lock is still held at 01:00, so nothing heavy is scheduled before it.

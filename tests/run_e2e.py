@@ -1134,13 +1134,72 @@ def main() -> int:
         '    nemesiis: {title: NemesIIS,', '    php-unstaged: {title: PHP, cves: []}\n    nemesiis: {title: NemesIIS,'))
     r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_st], cwd=ROOT, capture_output=True, text=True)
     conn.commit()
-    check(r.returncode == 1 and "set `staged: true`" in (r.stdout + r.stderr),
-          f"no CVEs and not staged: still an error, naming the fix ({r.returncode})")
-    pushes_now()  # the failing-watch alert above is expected; recover before carrying on
+    st = q(cur, """SELECT status, stats->'failed_watches' FROM collector_runs WHERE collector = 'cve_watch'
+                   ORDER BY started_at DESC LIMIT 1""")
+    check(r.returncode == 0 and st == [("partial", ["php-unstaged"])] and "set `staged: true`" in r.stderr,
+          f"no CVEs and not staged: that watch fails (naming the fix), the others run ({r.returncode}, {st})")
     r, p = watch()
     check(r.returncode == 0 and q(cur, "SELECT count(*) FROM cve_watch_hosts WHERE watch = 'php-staged' "
                                        "AND NOT retired") == [(0,)],
           "back on the normal config: the staged watch's rows are retired")
+
+    # Watches in their own file (cve_watch.watches_file); each watch fails on its own; --check
+    cfg_wf = os.path.join(tmp, "config-watches-file.yaml")
+    wf = os.path.join(tmp, "watches.yaml")
+    open(cfg_wf, "w").write(open(cfgp).read().replace("  watches:\n", "  watches_file: watches.yaml\n  watches:\n", 1))
+    good = 'watches:\n  php-file: {title: PHP from file, staged: true, cves: [], lm_categories_regex: "(?i)iis"}\n'
+
+    def wf_run(text, *extra):
+        open(wf, "w").write(text)
+        n0 = len(pushes_now())
+        r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_wf, *extra], cwd=ROOT,
+                           capture_output=True, text=True)
+        conn.commit()
+        return r, pushes_now()[n0:]
+
+    def live(watch_name):
+        return q(cur, "SELECT count(*) FROM cve_watch_hosts WHERE watch = %s AND NOT retired", watch_name)[0][0]
+
+    r, p = wf_run(good)
+    check(r.returncode == 0 and live("php-file") >= 1 and live("nemesiis") >= 1 and not p,
+          f"watches_file: its watches run beside config.yaml's ({r.returncode}, {live('php-file')}, {r.stderr[-300:]})")
+    rc, _ = wf_run(good, "--check")
+    check(rc.returncode == 0 and "[php-file] PHP from file: staged" in rc.stdout and "0 error(s)" in rc.stdout,
+          f"--check on a good file: exit 0, each watch listed ({rc.stdout[-400:]})")
+    rc, _ = wf_run('watches:\n  bad: {title: Bad, cves: ["CVE-2026-1", "nope"], lm_categories_regex: "(", '
+                   'role: NoSuchRole, colour: blue, fixed_by: {CVE-2026-9999: {min_bild: {}}}}\n', "--check")
+    out = rc.stdout
+    check(rc.returncode == 1 and "unknown key(s) colour" in out and "not CVE IDs: CVE-2026-1, NOPE" in out
+          and "lm_categories_regex doesn't compile" in out and "role 'NoSuchRole' isn't defined" in out
+          and "fixed_by CVE-2026-9999: unknown key(s) min_bild" in out and "isn't one of the watch's cves" in out,
+          f"--check on a bad watch: exit 1, names each problem ({out[-900:]})")
+    rc, _ = wf_run('watches:\n  nemesiis: {title: dup, cves: ["CVE-2026-142748"], lm_categories_regex: "x"}\n',
+                   "--check")
+    check(rc.returncode == 1 and "in both config.yaml and" in rc.stdout,
+          f"--check: a watch in both config.yaml and the file is an error ({rc.stdout[-300:]})")
+    r, p = wf_run("watches:\n  php-file: {title: [unclosed\n")
+    st = q(cur, "SELECT status FROM collector_runs WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1")
+    check(r.returncode == 1 and st == [("error",)] and live("php-file") >= 1 and live("nemesiis") >= 1
+          and len(p) == 1 and "CVE watch failing" in p[0]["title"] and "not valid YAML" in p[0]["message"],
+          f"watches file not valid YAML: run fails, nothing retired, one alert ({r.returncode}, {st}, {p})")
+    r, p = wf_run(good)
+    check(r.returncode == 0 and not p, f"fixed file: runs again ({r.returncode}, {p})")
+    bad_role = good + '  broken: {title: Broken watch, cves: ["CVE-2026-142748"], role: NoSuchRole}\n'
+    r, p = wf_run(bad_role)
+    st = q(cur, """SELECT status, stats->'failed_watches', stats->'nemesiis'->>'hosts' FROM collector_runs
+                   WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1""")
+    check(r.returncode == 0 and st[0][0] == "partial" and st[0][1] == ["broken"] and st[0][2]
+          and live("php-file") >= 1 and len(p) == 1 and "1 watch failing" in p[0]["title"]
+          and "Broken watch" in p[0]["message"] and "NoSuchRole" in p[0]["message"],
+          f"one watch failing: the others run, run 'partial', one alert naming it ({r.returncode}, {st}, {p})")
+    r, p = wf_run(bad_role)
+    check(r.returncode == 0 and not p, f"still failing: no repeat alert ({len(p)} pushes)")
+    r, p = wf_run(good)
+    check(r.returncode == 0 and not p and q(cur, """SELECT status FROM collector_runs WHERE collector = 'cve_watch'
+                                                    ORDER BY started_at DESC LIMIT 1""") == [("ok",)],
+          "failing watch removed: back to ok")
+    r, p = watch()
+    check(r.returncode == 0 and live("php-file") == 0, "back on config.yaml alone: the file's watch is retired")
 
     # A third CVE Spotlight doesn't assess yet, judged by Windows build / installed KB (fixed_by)
     cfg_fb = os.path.join(tmp, "config-fixed-by.yaml")

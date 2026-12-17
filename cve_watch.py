@@ -10,6 +10,15 @@ Runs every 30 minutes from cron, separately from the nightly pipeline:
         venv/bin/python3 cve_watch.py --config config.yaml >> logs/cve_watch.log 2>&1
 
     python3 cve_watch.py --config config.yaml --probe   # read-only: counts only, writes nothing
+    python3 cve_watch.py --config config.yaml --check   # validate the watches: no vendor calls, writes nothing
+
+The watches live in their own file (config `cve_watch.watches_file`, e.g.
+cve_watches.yaml beside config.yaml; cve_watches.yaml.example): they change under
+time pressure, and a slip there must not stop the nightly pipeline. Watches under
+config `cve_watch.watches` still work; a key in both is an error. Each watch runs on
+its own: one that fails keeps its last rows while the others carry on (run
+'partial', one Pushover when it starts failing). A watches file that's missing or
+not valid YAML fails the run without retiring anything.
 
 Each run, per watch (config `cve_watch.watches`):
   1. Servers in scope: with `role: <name>` (e.g. IIS), every server the nightly
@@ -110,12 +119,14 @@ import datetime as dt
 import concurrent.futures
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
 import traceback
 from typing import Any, Dict, List, Optional, Set
 
+import yaml
 from psycopg2.extras import Json, execute_values
 
 import config as config_mod
@@ -124,7 +135,7 @@ from collectors.base import as_list, parse_ts
 from collectors.falcon_client import FalconClient
 from collectors.published.base import SCOPE_LABEL, SCOPES, expand
 from hostkeys import HostKeys
-from server_roles import excluded_count, gap_exclusion_sql, role_hosts, sources_label
+from server_roles import excluded_count, gap_exclusion_sql, load_roles, role_hosts, sources_label
 from db import pg_connect
 
 NAME = "cve_watch"
@@ -179,6 +190,45 @@ def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
     c = dict(DEFAULTS)
     c.update({k: v for k, v in (cfg.get("cve_watch") or {}).items() if v is not None})
     return c
+
+
+class WatchFileError(Exception):
+    """The watches file is missing, isn't valid YAML, or isn't shaped as `watches: {<key>: {...}}`."""
+
+
+def watches_path(cfg: Dict[str, Any], wc: Dict[str, Any]) -> Optional[str]:
+    p = str(wc.get("watches_file") or "").strip()
+    if not p:
+        return None
+    return p if os.path.isabs(p) else os.path.join(cfg.get("_config_dir") or ".", p)
+
+
+def load_watches(cfg: Dict[str, Any], wc: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Every watch, enabled or not: config `cve_watch.watches` plus the file named by `cve_watch.watches_file`
+    (owner, 2026-12-17: watches change under time pressure, and a slip editing them in config.yaml would stop
+    the nightly pipeline too). A key in both is an error, not a silent override."""
+    inline = dict(wc.get("watches") or {})
+    path = watches_path(cfg, wc)
+    if not path:
+        return inline
+    try:
+        with open(path) as f:
+            doc = yaml.safe_load(f)
+    except FileNotFoundError:
+        raise WatchFileError(f"watches file not found: {path} (cve_watch.watches_file)") from None
+    except yaml.YAMLError as e:
+        raise WatchFileError(f"watches file {path} is not valid YAML: {e}") from None
+    doc = doc if doc is not None else {}
+    if not isinstance(doc, dict) or not isinstance(doc.get("watches") or {}, dict):
+        raise WatchFileError(f"watches file {path}: expected a top-level `watches:` mapping")
+    fw = doc.get("watches") or {}
+    bad = [k for k, v in fw.items() if not isinstance(v, dict)]
+    if bad:
+        raise WatchFileError(f"watches file {path}: watch {', '.join(map(str, bad))} is not a mapping")
+    dup = sorted(set(inline) & set(fw))
+    if dup:
+        raise WatchFileError(f"watch {', '.join(dup)} is in both config.yaml and {path}: keep one")
+    return {**inline, **fw}
 
 
 # ---------------------------------------------------------------------------
@@ -872,9 +922,19 @@ def _tables_ready(cur) -> List[str]:
 
 def run(cfg) -> int:
     wc = _cfg(cfg)
-    watches = {k: v for k, v in (wc.get("watches") or {}).items() if (v or {}).get("enabled", True)}
-    if not wc.get("enabled") or not watches:
-        print("[cve_watch] disabled or no watches configured; nothing to do")
+    if not wc.get("enabled"):
+        print("[cve_watch] disabled; nothing to do")
+        return 0
+    # A broken watches file fails the run below, inside the error path: nothing is retired (every watch would
+    # look removed), the dashboard keeps the last good rows, and one alert goes out.
+    try:
+        watches: Optional[Dict[str, Any]] = {k: v for k, v in load_watches(cfg, wc).items()
+                                             if (v or {}).get("enabled", True)}
+        file_err = None
+    except WatchFileError as e:
+        watches, file_err = None, e
+    if watches is not None and not watches:
+        print("[cve_watch] no watches configured; nothing to do")
         return 0
     conn = pg_connect(cfg)
     cur = conn.cursor()
@@ -885,16 +945,20 @@ def run(cfg) -> int:
               file=sys.stderr)
         return 2
     started = dt.datetime.now(dt.timezone.utc)
-    cur.execute("SELECT status FROM collector_runs WHERE collector = %s AND status <> 'running' "
+    cur.execute("SELECT status, stats FROM collector_runs WHERE collector = %s AND status <> 'running' "
                 "ORDER BY started_at DESC LIMIT 1", (NAME,))
     prev = cur.fetchone()
+    prev_failed = set(((prev[1] or {}) if prev else {}).get("failed_watches") or [])
     cur.execute("INSERT INTO collector_runs (collector, started_at, status) VALUES (%s, %s, 'running') RETURNING id",
                 (NAME, started))
     run_id = cur.fetchone()[0]
     conn.commit()
 
     stats: Dict[str, Any] = {}
+    failed: Dict[str, str] = {}
     try:
+        if file_err:
+            raise file_err
         fc = FalconClient(cfg, wc)
         keys = HostKeys(cur)
         assets = load_assets(cur, keys)
@@ -917,9 +981,25 @@ def run(cfg) -> int:
             stats["falcon_exposure_error"] = f"{type(e).__name__}: {e}"[:300]
             print(f"[cve_watch] Falcon internet-exposure lookup failed, skipped: {stats['falcon_exposure_error']}")
         alerts = []
+        # Each watch stands alone (owner, 2026-12-17): one that fails (a bad regex, a role with no servers, a
+        # CVE Spotlight rejects) rolls back to its savepoint and keeps its last rows; the others still run.
         for wname, w in watches.items():
-            alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started, stats,
-                                    published))
+            cur.execute("SAVEPOINT watch")
+            try:
+                alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started,
+                                        stats, published))
+                cur.execute("RELEASE SAVEPOINT watch")
+            except Exception as e:
+                cur.execute("ROLLBACK TO SAVEPOINT watch")
+                failed[wname] = f"{type(e).__name__}: {e}"[:600]
+                stats[wname] = {"error": failed[wname]}
+                print(f"[cve_watch] watch {wname} FAILED (its last rows kept):", file=sys.stderr)
+                traceback.print_exc()
+        if failed:
+            stats["failed_watches"] = sorted(failed)
+            stats["partial"] = True
+            if len(failed) == len(watches):
+                raise RuntimeError("every watch failed: " + "; ".join(f"{k}: {v}" for k, v in failed.items()))
         # a watch taken out of the config (or disabled) leaves the dropdown instead of showing frozen numbers;
         # its history in cve_watch_counts stays, and re-adding it brings its rows back
         cur.execute("UPDATE cve_watch_hosts SET retired = TRUE, alerted_at = NULL "
@@ -929,6 +1009,13 @@ def run(cfg) -> int:
         for title, rows in alerts:
             if rows and not send_alert(cfg, title, rows, int(wc["alert_max_hosts"])):
                 print(f"[cve_watch] alert for {title} not sent (notify disabled or Pushover failed)")
+        # a watch failing alone: one alert when it starts failing (the whole run failing has its own, below)
+        new_fail = sorted(set(failed) - prev_failed)
+        if new_fail:
+            notify.send(cfg, f"CVE watch: {len(new_fail)} watch{'es' if len(new_fail) > 1 else ''} failing",
+                        "\n".join(f"{(watches[k] or {}).get('title') or k}: {failed[k][:300]}" for k in new_fail)
+                        + "\n\nThe other watches still run; the failing ones keep their last rows. "
+                          "See logs/cve_watch.log, or run cve_watch.py --check.", notify.HIGH)
         status, err = ("partial" if stats.get("partial") else "ok"), None
     except Exception as e:
         conn.rollback()
@@ -1008,6 +1095,7 @@ def scope_gap(cur, wname: str, w: Dict[str, Any], in_scope: Set[str], cfg: Optio
 def probe(cfg) -> int:
     """Read-only: what would a run see? Counts only (safe to paste back)."""
     wc = _cfg(cfg)
+    wc["watches"] = load_watches(cfg, wc)
     conn = pg_connect(cfg)
     cur = conn.cursor()
     cur.execute("SELECT max(collected_at), count(*) FROM lm_devices WHERE NOT retired")
@@ -1101,13 +1189,104 @@ def probe(cfg) -> int:
     return 0
 
 
+CVE_ID = re.compile(r"^CVE-\d{4}-\d{4,}$", re.I)
+WATCH_KEYS = {"title", "cves", "staged", "role", "lm_categories_regex", "fixed_by", "exposure", "enabled"}
+FIXED_BY_KEYS = {"min_build", "kbs", "absent_kb_is_missing", "no_fix_builds"}
+EXPOSURE_KEYS = {"public_hosts", "possible_hosts", "inference_tier", "wan_tier", "shared_nat_counts_as_possible",
+                 "dmz"}
+
+
+def check(cfg) -> int:
+    """Validate the watches without calling any vendor or writing anything: run after editing them, before
+    cron picks the edit up. The database is read (role scope) if it can be reached. Exit 1 on any error."""
+    wc = _cfg(cfg)
+    errors: List[str] = []
+    warns: List[str] = []
+    path = watches_path(cfg, wc)
+    print(f"watches from: {'config.yaml' + (' + ' + path if path else '')}")
+    try:
+        watches = load_watches(cfg, wc)
+    except WatchFileError as e:
+        print(f"ERROR {e}")
+        return 1
+    if not wc.get("enabled"):
+        warns.append("cve_watch.enabled is false: cron runs do nothing")
+    roles = load_roles(cfg)
+    cur = None
+    try:
+        cur = pg_connect(cfg).cursor()
+    except Exception as e:
+        warns.append(f"database not reachable ({type(e).__name__}): role scope not checked")
+    for wname, w in watches.items():
+        e, wn = [], []
+        unknown = sorted(set(w) - WATCH_KEYS)
+        if unknown:
+            e.append(f"unknown key(s) {', '.join(unknown)} (known: {', '.join(sorted(WATCH_KEYS))})")
+        raw = as_list(w.get("cves"))
+        cves = [str(c).strip().upper() for c in raw if str(c).strip()]
+        badc = [str(c) for c in cves if not CVE_ID.match(c)]
+        if badc:
+            e.append(f"not CVE IDs: {', '.join(badc)}")
+        if len(set(cves)) != len(cves):
+            wn.append("a CVE is listed twice")
+        if not cves and not w.get("staged"):
+            e.append("no cves: list them, or set `staged: true` until they're published")
+        if cves and w.get("staged"):
+            wn.append("staged: true with CVEs listed: it runs as a normal watch; drop `staged`")
+        rx = w.get("lm_categories_regex")
+        if rx:
+            try:
+                re.compile(rx)
+            except re.error as x:
+                e.append(f"lm_categories_regex doesn't compile: {x}")
+        role = str(w.get("role") or "").strip()
+        if role and role not in roles:
+            e.append(f"role {role!r} isn't defined (roles: {', '.join(sorted(roles))})")
+        elif role and cur is not None:
+            try:
+                n = len(role_hosts(cur, role))
+                if not n:
+                    e.append(f"role {role!r} has no servers in server_roles: run "
+                             "`collect.py --only server_roles` first, or the watch fails")
+                else:
+                    print(f"[{wname}] role {role!r}: {n} servers")
+            except Exception as x:
+                cur.connection.rollback()
+                wn.append(f"role scope not checked ({type(x).__name__}: {str(x)[:120]})")
+        if not role and not rx:
+            e.append("no scope: give `role:` or `lm_categories_regex:`")
+        fb = w.get("fixed_by") or {}
+        if not isinstance(fb, dict):
+            e.append("fixed_by must be a mapping of CVE -> rule")
+            fb = {}
+        for c, rule in fb.items():
+            if str(c).strip().upper() not in cves:
+                wn.append(f"fixed_by {c} isn't one of the watch's cves: ignored")
+            extra = sorted(set(rule or {}) - FIXED_BY_KEYS)
+            if extra:
+                e.append(f"fixed_by {c}: unknown key(s) {', '.join(extra)}")
+        ex = sorted(set(w.get("exposure") or {}) - EXPOSURE_KEYS)
+        if ex:
+            e.append(f"exposure: unknown key(s) {', '.join(ex)}")
+        state = "disabled" if not w.get("enabled", True) else "staged" if not cves else f"{len(cves)} CVE(s)"
+        print(f"[{wname}] {w.get('title') or wname}: {state}"
+              + "".join(f"\n  ERROR {x}" for x in e) + "".join(f"\n  warning {x}" for x in wn))
+        errors += [f"{wname}: {x}" for x in e]
+    for x in warns:
+        print(f"warning {x}")
+    print(f"\n{len(watches)} watch(es), {len(errors)} error(s)" + (": fix before the next cron run" if errors else ""))
+    return 1 if errors else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="CVE watch: vulnerable + exposed servers for urgent CVEs")
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--probe", action="store_true", help="read-only: print counts of what a run would see")
+    ap.add_argument("--check", action="store_true",
+                    help="validate the watches (no vendor calls, writes nothing); exit 1 on an error")
     args = ap.parse_args()
     cfg = config_mod.load_config(args.config)
-    return probe(cfg) if args.probe else run(cfg)
+    return check(cfg) if args.check else probe(cfg) if args.probe else run(cfg)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,56 @@
+# CVE watches (cve_watch.py, cron every 30 min). Copy to cve_watches.yaml (untracked, beside config.yaml,
+# named by config cve_watch.watches_file) and edit there. After every edit, before cron's next run:
+#
+#   venv/bin/python3 cve_watch.py --config config.yaml --check
+#
+# Settings shared by every watch (exposure rules, alert tiers, stale sensor days) stay in config.yaml under
+# cve_watch:. A watch that fails at run time keeps its last rows and the others carry on; a file that isn't
+# valid YAML fails the whole run but retires nothing.
+#
+# Keys per watch: title, cves, staged, role, lm_categories_regex, fixed_by, exposure (overrides the shared
+# exposure block), enabled. The key under `watches:` is the watch's identity (history, alert state): don't
+# rename it. Taking a watch out of this file retires its rows.
+watches:                         # each is its own entry in the dashboard's Watch list; the oldest opens first
+  nemesiis:                      # the key is the watch's identity (history, alert state): don't rename it
+    title: "NemesIIS"
+    # CVE-2026-142748: IIS / ASP.NET RCE (.NET Framework update).
+    # CVE-2026-145705: config / machine-key leak (Windows cumulative update). Both are needed.
+    # A server is Patched only when every CVE in the watch is fixed. Fixes shipped separately (here .NET
+    # vs Windows) are clearer as one watch per CVE. A watch taken out of this list has its rows retired.
+    cves: ["CVE-2026-142748", "CVE-2026-145705"]
+    lm_categories_regex: "(?i)iis"   # LogicMonitor system.categories that mark an IIS server
+    # role: IIS                      # scope by server role instead (collectors.server_roles): Falcon's IIS
+    #                                # servers (w3wp.exe seen, IIS installed) plus LogicMonitor's; the category
+    #                                # regex above still adds its own. Run the collector first.
+  cve-2026-105519:
+    title: "IIS CVE-2026-105519"
+    # IIS path-equivalence access bypass (out-of-band Windows update, 10 Dec 2026). Same servers, own watch.
+    cves: ["CVE-2026-105519"]
+    lm_categories_regex: "(?i)iis"
+    # Judge a CVE by installed KB / Windows build on every server Spotlight has no record of it for (open or
+    # closed); Spotlight's record wins where there is one. Remove once Spotlight has covered the estate.
+    # Evidence order (cve_watch.fixed_by_evidence): a listed KB active = fixed, pending = restart pending;
+    # build at or above min_build = fixed; Falcon's installed-patch list present without the KB = missing
+    # (absent_kb_is_missing); else can't tell. A build BELOW min_build proves nothing on its own: Falcon's
+    # kernel_version is the kernel file's version, which an IIS-only update doesn't replace.
+    fixed_by:
+      CVE-2026-105519:
+        # From each server KB page's title, "(OS Build <build>.<revision>)" (Microsoft, 10 Dec 2026).
+        # Server 2025 left out: its hotpatch KB5143588 lands on a lower build than KB5143580.
+        min_build: {"14393": 9784,    # Server 2016, KB5143581
+                    "17763": 9625,    # Server 2019, KB5143582
+                    "20348": 6019}    # Server 2022, KB5143584
+        kbs: ["KB5143581", "KB5143582", "KB5143584", "KB5143580", "KB5143588"]
+        absent_kb_is_missing: true   # Falcon's list for the server, without any of these KBs = missing
+        # Builds that get no update (out of support): Vulnerable, flagged "No fix" on the dashboard.
+        no_fix_builds: {"9600": "Server 2012 R2", "7601": "Server 2008 R2"}
+  php-2026-12:
+    title: "PHP security release (Dec 2026)"
+    # Announced ahead of time with no CVE IDs (critical, needing non-default config). `staged: true` runs
+    # the watch with no CVEs: scope and exposure now, every server "Not assessed", no Spotlight query and no
+    # alerts. When the advisories are out, list the CVEs here and drop `staged`. No fixed_by: Linux distros
+    # backport PHP fixes without changing the upstream version, so version numbers can't prove "fixed".
+    staged: true
+    cves: []
+    role: PHP                       # server_roles' PHP role: php-cgi.exe / php.exe seen running (Windows) or a
+                                    # PHP package installed (Discover); needs a server_roles collector run first

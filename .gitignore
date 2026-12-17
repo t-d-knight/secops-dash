@@ -1,5 +1,7 @@
 # Local config (real site names, API client IDs) -- see config.yaml.example
 /config.yaml
+# CVE watches (cve_watch.watches_file) -- see cve_watches.yaml.example
+/cve_watches.yaml
 # Credentials -- see secrets.yaml.example
 /secrets.yaml
 
