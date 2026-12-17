@@ -73,7 +73,10 @@ stage() {
     local name="$1" mark="$2" r; shift 2
     if [[ "$mode" == "--catch-up" ]] && stage_done "$name"; then return 0; fi
     "$@"; r=$?
-    if [[ $r -eq 0 || ( "$mark" == "done" && $r -lt 128 ) ]]; then echo "$today" > "logs/.stage-$name"; fi
+    # the day it FINISHED: a run started before midnight (by hand, or one that overran) whose stages end after it
+    # counts for the new day, so that morning's catch-up doesn't redo the lot (2026-12-18: an evening run's stages
+    # were stamped the 17th, and the 10:00 catch-up re-ran everything)
+    if [[ $r -eq 0 || ( "$mark" == "done" && $r -lt 128 ) ]]; then date +%F > "logs/.stage-$name"; fi
     [[ $r -eq 0 ]] || rc=1
 }
 
