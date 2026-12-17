@@ -457,7 +457,7 @@ server_roles:
   gap_exclude_falcon_groups: []    # regexes on assets.groups, e.g. ["(?i)vdi"]
   gap_exclude_falcon_tags: []      # regexes on assets.tags, e.g. ["(?i)/HSD$"]
   # Change or add roles (defaults in server_roles.py: IIS, SQL, Exchange, DC, DNS, DHCP, Print, Cluster,
-  # HyperV, CA, ADFS, RDBroker, WSUS, ConfigMgr, SSRS, SSAS). Keys: processes (image names), apps (regex over
+  # HyperV, CA, ADFS, RDBroker, WSUS, ConfigMgr, SSRS, SSAS, PHP). Keys: processes (image names), apps (regex over
   # Discover "vendor name"), lm_categories (regex), product_types, falcon_groups / falcon_tags (regexes).
   # The name becomes the Role- tag, so letters, digits, - and _ only. `Name: null` drops a default.
   roles: {}
@@ -535,6 +535,16 @@ cve_watch:
           absent_kb_is_missing: true   # Falcon's list for the server, without any of these KBs = missing
           # Builds that get no update (out of support): Vulnerable, flagged "No fix" on the dashboard.
           no_fix_builds: {"9600": "Server 2012 R2", "7601": "Server 2008 R2"}
+    php-2026-12:
+      title: "PHP security release (Dec 2026)"
+      # Announced ahead of time with no CVE IDs (critical, needing non-default config). `staged: true` runs
+      # the watch with no CVEs: scope and exposure now, every server "Not assessed", no Spotlight query and no
+      # alerts. When the advisories are out, list the CVEs here and drop `staged`. No fixed_by: Linux distros
+      # backport PHP fixes without changing the upstream version, so version numbers can't prove "fixed".
+      staged: true
+      cves: []
+      role: PHP                       # server_roles' PHP role: php-cgi.exe / php.exe seen running (Windows) or a
+                                      # PHP package installed (Discover); needs a server_roles collector run first
 
 # Copy finished reports (weekly/quarterly exec reports, monthly action packs)
 # to a file share, laid out <base>/<Site>/<Weekly|Quarterly|Monthly>/ -- e.g. a

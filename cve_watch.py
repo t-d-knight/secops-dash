@@ -32,7 +32,10 @@ Each run, per watch (config `cve_watch.watches`):
        Patched       findings exist and all are closed
        No finding    sensor current, Falcon has findings for these CVEs
                      elsewhere, none on this server
-       Not assessed  Falcon has no findings for any of the CVEs yet
+       Not assessed  Falcon has no findings for any of the CVEs yet, or the watch
+                     is `staged: true` with no CVEs listed: set up ahead of an
+                     announced release (scope and exposure only, no Spotlight
+                     query, no alerts) until the CVE IDs are published
        Sensor stale  sensor not seen in stale_sensor_days (and nothing open)
        No sensor     no Falcon sensor matched the LogicMonitor hostname
        Role unconfirmed  (a watch with `role:`) the server holds the role only from an
@@ -611,6 +614,8 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
         st, detail = NO_SENSOR, "no Falcon sensor matched this hostname"
     elif not seen or seen < now - dt.timedelta(days=stale_days):
         st, detail = STALE, f"sensor last seen {seen:%Y-%m-%d}" if seen else "sensor never seen"
+    elif not cves:
+        st, detail = NOT_ASSESSED, "staged watch: CVE IDs not published yet"
     elif not assessed and not fb_fixed:
         st, detail = NOT_ASSESSED, "Falcon has no findings for these CVEs anywhere yet"
     elif fixed_c:
@@ -629,8 +634,12 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
 # ---------------------------------------------------------------------------
 def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats, published=None):
     cves = [str(c).strip().upper() for c in as_list(w.get("cves")) if str(c).strip()]
-    if not cves:
-        raise RuntimeError(f"cve_watch.watches.{wname}: no cves listed")
+    # staged: a watch set up ahead of an announced release whose CVE IDs aren't out yet. It shows the scope and
+    # exposure now (every server "Not assessed"); add the CVEs to the config once they're published.
+    staged = not cves and bool(w.get("staged"))
+    if not cves and not staged:
+        raise RuntimeError(f"cve_watch.watches.{wname}: no cves listed (set `staged: true` to watch the "
+                           "scope before the CVE IDs are published)")
     cat_re = re.compile(w.get("lm_categories_regex") or "(?!)")
     by_key, by_aid, egress, keys = assets
     ecfg = dict(wc_all.get("exposure") or {})
@@ -656,7 +665,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             scope.setdefault(hk, "LogicMonitor")
         lm_all = load_lm(cur, None, keys)
         lm = {hk: lm_all[hk] for hk in scope if hk in lm_all}
-    recs = pull_spotlight(fc, cves, int(wc_all["page_size"]))
+    recs = pull_spotlight(fc, cves, int(wc_all["page_size"])) if cves else []
     per_aid: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
     cve_open, cve_fixed = collections.defaultdict(set), collections.defaultdict(set)
     host_info: Dict[str, Dict[str, Any]] = {}
@@ -820,6 +829,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
                        else (None, None, None)), now) for c in cves])
 
     stats[wname] = {"hosts": len(rows), "lm_hosts": len(lm), "spotlight_records": len(recs),
+                    **({"staged": True} if staged else {}),
                     **({"role": role, "role_hosts": len(scope),
                         "by_scope_evidence": dict(collections.Counter(scope.values()))} if role else {}),
                     "live_hosts": live_hosts_n, "live_patch_hosts": live_patch_n,
@@ -1048,6 +1058,10 @@ def probe(cfg) -> int:
         print(f"[{wname}] their Windows builds (for fixed_by.min_build): "
               + (", ".join(f"{b}={n}" for b, n in cur.fetchall()) or "none matched"))
         cves = [str(c).upper() for c in as_list(w.get("cves"))]
+        if not cves:
+            print(f"[{wname}] no CVEs listed" + (" (staged): Spotlight not queried" if w.get("staged") else
+                                               ": the run would fail; set `staged: true` or list the CVEs"))
+            continue
         try:
             recs = pull_spotlight(fc, cves, int(wc["page_size"]))
             by = collections.Counter(((r.get("cve") or {}).get("id"), r.get("status")) for r in recs)

@@ -1103,6 +1103,45 @@ def main() -> int:
     st = q(cur, "SELECT status FROM collector_runs WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1")
     check(r.returncode == 0 and st == [("ok",)], f"recovers on the next run ({st})")
 
+    # A staged watch: set up before an announced release's CVE IDs are out (scope + exposure, nothing assessed)
+    cfg_st = os.path.join(tmp, "config-staged.yaml")
+    open(cfg_st, "w").write(open(cfgp).read().replace(
+        '    nemesiis: {title: NemesIIS,',
+        '    php-staged: {title: PHP staged, staged: true, cves: [], lm_categories_regex: "(?i)iis"}\n'
+        '    nemesiis: {title: NemesIIS,'))
+    n0 = len(pushes_now())
+    calls0 = len(mock_vendors.CALLS)
+    r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_st], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    staged = dict(q(cur, """SELECT status, count(*) FROM cve_watch_hosts
+                            WHERE watch = 'php-staged' AND NOT retired GROUP BY 1"""))
+    details = {d for (d,) in q(cur, """SELECT status_detail FROM cve_watch_hosts
+                                       WHERE watch = 'php-staged' AND status = 'Not assessed'""")}
+    st = q(cur, """SELECT status, stats->'php-staged'->>'staged', stats->'php-staged'->>'spotlight_records'
+                   FROM collector_runs WHERE collector = 'cve_watch' ORDER BY started_at DESC LIMIT 1""")
+    spot = [c for c in mock_vendors.CALLS[calls0:] if c[1].endswith("/vulnerabilities/v1") and "cve.id:[]" in str(c[2])]
+    check(r.returncode == 0 and set(staged) <= {"Not assessed", "No sensor", "Sensor stale"}
+          and staged.get("Not assessed", 0) >= 1 and details == {"staged watch: CVE IDs not published yet"}
+          and st == [("ok", "true", "0")] and len(pushes_now()) == n0 and not spot
+          and not q(cur, "SELECT 1 FROM cve_watch_cves WHERE watch = 'php-staged'"),
+          f"staged watch with no CVEs: scope and exposure only, all Not assessed, no alert, no empty Spotlight "
+          f"query ({r.returncode}, {staged}, {details}, {st}, {r.stderr[-300:]})")
+    rp = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_st, "--probe"], cwd=ROOT,
+                        capture_output=True, text=True)
+    check(rp.returncode == 0 and "[php-staged] no CVEs listed (staged): Spotlight not queried" in rp.stdout,
+          f"--probe on a staged watch: says so, no Spotlight query ({rp.stdout[-400:]})")
+    open(cfg_st, "w").write(open(cfgp).read().replace(
+        '    nemesiis: {title: NemesIIS,', '    php-unstaged: {title: PHP, cves: []}\n    nemesiis: {title: NemesIIS,'))
+    r = subprocess.run([sys.executable, "cve_watch.py", "--config", cfg_st], cwd=ROOT, capture_output=True, text=True)
+    conn.commit()
+    check(r.returncode == 1 and "set `staged: true`" in (r.stdout + r.stderr),
+          f"no CVEs and not staged: still an error, naming the fix ({r.returncode})")
+    pushes_now()  # the failing-watch alert above is expected; recover before carrying on
+    r, p = watch()
+    check(r.returncode == 0 and q(cur, "SELECT count(*) FROM cve_watch_hosts WHERE watch = 'php-staged' "
+                                       "AND NOT retired") == [(0,)],
+          "back on the normal config: the staged watch's rows are retired")
+
     # A third CVE Spotlight doesn't assess yet, judged by Windows build / installed KB (fixed_by)
     cfg_fb = os.path.join(tmp, "config-fixed-by.yaml")
     open(cfg_fb, "w").write(open(cfgp).read().replace(

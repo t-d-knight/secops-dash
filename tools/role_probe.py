@@ -245,11 +245,12 @@ ROLE_PROCESSES = {
     "wsusservice.exe": "WSUS", "smsexec.exe": "Configuration Manager site server",
     "ccmexec.exe": "(Configuration Manager client: on most machines)", "spoolsv.exe": "(Print spooler: on most machines)",
     "microsoft.identityserver.servicehost.exe": "AD FS", "dhcpserver.exe": "DHCP server",
+    "php-cgi.exe": "PHP (FastCGI, e.g. under IIS)", "php.exe": "PHP (CLI)", "php-win.exe": "PHP (CLI, no console)",
 }
 APP_HINT = re.compile(r"(?i)(sql server|exchange|internet information|\biis\b|web deploy|url rewrite|hyper-v|"
                       r"certificate|dhcp|\bdns\b|wsus|update services|configuration manager|remote desktop|"
                       r"print|file server|backup|identity|federation|sharepoint|biztalk|reporting services|"
-                      r"analysis services|integration services|\.net core|asp\.net)")
+                      r"analysis services|integration services|\.net core|asp\.net|php)")
 
 
 def _servers(cur):

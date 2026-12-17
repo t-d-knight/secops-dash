@@ -63,6 +63,15 @@ DEFAULT_ROLES: Dict[str, Dict[str, Any]] = {
     "ConfigMgr": {"label": "Configuration Manager site server", "processes": ["smsexec.exe"]},
     "SSRS": {"label": "SQL Reporting Services", "processes": ["reportingservicesservice.exe"]},
     "SSAS": {"label": "SQL Analysis Services", "processes": ["msmdsrv.exe"]},
+    # PHP (2026-12-17, staged ahead of a PHP security release). Windows: the FastCGI worker IIS starts, or the
+    # CLI; a zip-extracted PHP has no installed-app record, so the process is the main Windows evidence.
+    # Linux: the process search is Windows-only, so distro packages (Discover) are the evidence: php, php-fpm,
+    # php8.3-cli, libapache2-mod-php8.2, SCL rh-php73-php-fpm, remi php81-php-fpm. ASSUMED app names, unverified
+    # against Discover: check with tools/role_probe.py. Linux distros backport fixes, so a package's version
+    # number doesn't say whether it's fixed: leave patch status to Spotlight.
+    "PHP": {"label": "PHP runtime", "processes": ["php-cgi.exe", "php.exe", "php-win.exe"],
+            "apps": r"(?i)(^|\s)((rh-)?php\d*(\.\d+)?(-php)?(-(fpm|cli|cgi|common))?"
+                    r"|libapache2-mod-php\d*(\.\d+)?)$"},
 }
 ROLE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")   # it becomes a Falcon tag (Role-<name>)
 
