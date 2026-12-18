@@ -92,8 +92,9 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
     cs_targets: Dict[str, set] = collections.defaultdict(set)
     for b in _get(session, base, "csvserver_lbvserver_binding?bulkbindings=yes", "csvserver_lbvserver_binding"):
         cs_targets[b.get("name")].add(b.get("lbvserver"))
-    # 2026-12-18, first live run: an ADC with 79 lb vservers and 4 cs vservers kept only 38 -- address-less lb
-    # vservers behind cs policies whose target is on a cs action, which the binding doesn't carry (suspected)
+    # A cs policy's target lb vserver is on the binding (targetlbvserver) or, on newer configs, on the policy's
+    # cs action. Address-less lb vservers a cs vserver reaches are listed as that cs vserver's backends, not as
+    # vservers of their own, so "vservers" counts lb vservers with an address plus cs vservers.
     policy_action = {p.get("policyname"): p.get("action") for p in _get(session, base, "cspolicy", "cspolicy")}
     actions = {a.get("name"): a for a in _get(session, base, "csaction", "csaction")}
     by_expr = 0
