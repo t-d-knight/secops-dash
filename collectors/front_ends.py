@@ -14,7 +14,11 @@ Adapters (ADAPTERS below), read-only:
                 /nitro/v1/config/servicegroup_servicegroupmember_binding?bulkbindings=yes  group -> members
                 /nitro/v1/config/csvserver_lbvserver_binding?bulkbindings=yes      cs default lb vserver
                 /nitro/v1/config/csvserver_cspolicy_binding?bulkbindings=yes       cs policy -> target lb vserver
-              A content-switching vserver's backends are those of every lb vserver it can send to. Gateway
+                /nitro/v1/config/cspolicy, /nitro/v1/config/csaction             policy -> action -> target lb
+                                                               vserver (current firmware puts the target on a
+                                                               cs action, not on the binding)
+              A content-switching vserver's backends are those of every lb vserver it can send to; an action
+              that picks its target by expression (targetvserverexpr) can't be followed, and is counted. Gateway
               (vpnvserver) and GSLB vservers aren't read. Auth: X-NITRO-USER / X-NITRO-PASS headers on each
               request (no session to log out of); use a read-only system user (command policy read-only).
 
@@ -88,11 +92,24 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
     cs_targets: Dict[str, set] = collections.defaultdict(set)
     for b in _get(session, base, "csvserver_lbvserver_binding?bulkbindings=yes", "csvserver_lbvserver_binding"):
         cs_targets[b.get("name")].add(b.get("lbvserver"))
+    # 2026-12-18, first live run: an ADC with 79 lb vservers and 4 cs vservers kept only 38 -- address-less lb
+    # vservers behind cs policies whose target is on a cs action, which the binding doesn't carry (suspected)
+    policy_action = {p.get("policyname"): p.get("action") for p in _get(session, base, "cspolicy", "cspolicy")}
+    actions = {a.get("name"): a for a in _get(session, base, "csaction", "csaction")}
+    by_expr = 0
     for b in _get(session, base, "csvserver_cspolicy_binding?bulkbindings=yes", "csvserver_cspolicy_binding"):
-        if b.get("targetlbvserver"):
-            cs_targets[b.get("name")].add(b.get("targetlbvserver"))
+        act = actions.get(policy_action.get(b.get("policyname"))) or {}
+        target = b.get("targetlbvserver") or act.get("targetlbvserver")
+        if target:
+            cs_targets[b.get("name")].add(target)
+        elif act.get("targetvserverexpr"):
+            by_expr += 1
+    reached = set().union(*cs_targets.values()) if cs_targets else set()
+    orphans = sum(1 for n, v in lbs.items() if str(v.get("ipv46") or "") in ("", "0.0.0.0") and n not in reached)
     log(f"{len(lbs)} lb vservers, {len(css)} cs vservers, {len(members)} service groups, "
-        f"{sum(len(v) for v in lb_services.values())} directly bound services")
+        f"{sum(len(v) for v in lb_services.values())} directly bound services; {len(actions)} cs actions "
+        f"({by_expr} bound with an expression target, not followed); {orphans} address-less lb vservers no cs "
+        f"vserver reaches (not listed: Gateway / AAA / GSLB use, or unused)")
 
     def backends(lb_name: str) -> List[Tuple[str, str, str, str]]:
         out = list(lb_services.get(lb_name, []))

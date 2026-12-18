@@ -184,6 +184,8 @@ DISCOVER_APPS = [
 #   app-lb   10.1.5.51:8080 UP (the firewall forwards 443: port not on the front end)
 #   api-lb   10.1.5.70:8443 UP, group api-sg: 10.1.7.30:8443 DOWN (no live backend)
 #   cs-front 10.1.5.80:443  DOWN, -> inner-lb (no address) service 10.1.7.20:8443 UP
+#            and via policy pol2 -> cs action act2 -> inner2-lb (no address) service 10.1.7.21:8443 UP;
+#            policy pol3 -> act3 picks its target by expression (not followed); orphan-lb (no address) unreached
 #   spare-lb 10.1.8.1:443   UP, nothing bound, no firewall rule
 NITRO = {
     "lbvserver": [
@@ -191,18 +193,28 @@ NITRO = {
         {"name": "app-lb", "ipv46": "10.1.5.51", "port": 8080, "servicetype": "HTTP", "curstate": "UP"},
         {"name": "api-lb", "ipv46": "10.1.5.70", "port": 8443, "servicetype": "SSL", "curstate": "UP"},
         {"name": "inner-lb", "ipv46": "0.0.0.0", "port": 0, "servicetype": "HTTP", "curstate": "UP"},
-        {"name": "spare-lb", "ipv46": "10.1.8.1", "port": 443, "servicetype": "SSL", "curstate": "UP"}],
+        {"name": "spare-lb", "ipv46": "10.1.8.1", "port": 443, "servicetype": "SSL", "curstate": "UP"},
+        {"name": "inner2-lb", "ipv46": "0.0.0.0", "port": 0, "servicetype": "HTTP", "curstate": "UP"},
+        {"name": "orphan-lb", "ipv46": "", "port": 0, "servicetype": "HTTP", "curstate": "DOWN"}],
     "csvserver": [{"name": "cs-front", "ipv46": "10.1.5.80", "port": 443, "servicetype": "SSL",
                    "curstate": "DOWN"}],
     "lbvserver_servicegroup_binding": [{"name": "web-lb", "servicegroupname": "web-sg"},
                                        {"name": "api-lb", "servicegroupname": "api-sg"}],
     "lbvserver_service_binding": [{"name": "inner-lb", "servicename": "svc-inner", "ipv46": "10.1.7.20",
+                                   "port": 8443, "curstate": "UP"},
+                                  {"name": "inner2-lb", "servicename": "svc-inner2", "ipv46": "10.1.7.21",
                                    "port": 8443, "curstate": "UP"}],
     "servicegroup_servicegroupmember_binding": [
         {"servicegroupname": "web-sg", "ip": "10.1.5.40", "port": 443, "svrstate": "UP"},
         {"servicegroupname": "web-sg", "ip": "10.1.7.11", "port": 443, "svrstate": "DOWN"},
         {"servicegroupname": "api-sg", "ip": "10.1.7.30", "port": 8443, "svrstate": "DOWN"}],
-    "csvserver_cspolicy_binding": [{"name": "cs-front", "policyname": "pol1", "targetlbvserver": "inner-lb"}],
+    "csvserver_cspolicy_binding": [{"name": "cs-front", "policyname": "pol1", "targetlbvserver": "inner-lb"},
+                                   {"name": "cs-front", "policyname": "pol2", "priority": 110},
+                                   {"name": "cs-front", "policyname": "pol3", "priority": 120}],
+    "cspolicy": [{"policyname": "pol1", "rule": "true"}, {"policyname": "pol2", "action": "act2"},
+                 {"policyname": "pol3", "action": "act3"}],
+    "csaction": [{"name": "act2", "targetlbvserver": "inner2-lb"},
+                 {"name": "act3", "targetvserverexpr": "HTTP.REQ.HOSTNAME"}],
 }
 # collectors/listening_ports.py: grouped NetworkListen / NetworkAccept rows (fields as the query groups them)
 LISTEN_EVENTS = [

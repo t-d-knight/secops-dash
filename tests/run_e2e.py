@@ -1640,16 +1640,18 @@ def main() -> int:
                                                                                  '10.1.5.80')"""))
     conn.commit()
     check(fe == [("cs cs-front", "10.1.5.80:443", "DOWN", "10.1.7.20:8443", "UP"),
+                 ("cs cs-front", "10.1.5.80:443", "DOWN", "10.1.7.21:8443", "UP"),
                  ("lb api-lb", "10.1.5.70:8443", "UP", "10.1.7.30:8443", "DOWN"),
                  ("lb app-lb", "10.1.5.51:8080", "UP", "-", "-"),
                  ("lb spare-lb", "10.1.8.1:443", "UP", "-", "-"),
                  ("lb web-lb", "10.1.5.50:443", "UP", "10.1.5.40:443", "UP"),
                  ("lb web-lb", "10.1.5.50:443", "UP", "10.1.7.11:443", "DOWN")]
           and fst[0] == "ok" and fst[1]["vservers"] == 5 and fst[1]["backends_not_up"] == 2,
-          f"NetScaler: lb vservers through service groups and bound services, cs through its policy's target lb, "
-          f"an addressless lb only via cs, nothing bound kept as one row: {fe} {fst}")
+          f"NetScaler: lb vservers through service groups and bound services, cs through its policy's target lb "
+          f"(on the binding, or on the policy's cs action), an addressless lb only via cs, nothing bound kept as "
+          f"one row: {fe} {fst}")
     check(chk == {"10.1.5.50": "OK 1/2", "10.1.5.51": "Port not on front end 0/0",
-                  "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 1/1"},
+                  "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 2/2"},
           f"rules into the load balancer: served and a backend up; port the vserver doesn't serve; no backend up; "
           f"vserver down: {chk}")
     sec_path = os.path.join(tmp, "secrets.yaml")
@@ -1662,7 +1664,7 @@ def main() -> int:
     n = q(cur, "SELECT count(*) FROM front_end_services WHERE NOT retired")[0][0]
     fst = q(cur, "SELECT status FROM collector_runs WHERE collector = 'front_ends' ORDER BY started_at DESC LIMIT 1")
     conn.commit()
-    check(rc == 1 and fst == [("error",)] and n == 6, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
+    check(rc == 1 and fst == [("error",)] and n == 7, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
 
     print("== asset exposure (per host, nightly: the dashboards' Exposure filter)")
     # a server behind the NetScaler's web-lb (10.1.5.50:443 -> 10.1.7.11:443), which the firewall publishes
