@@ -466,11 +466,15 @@ def _regex_hit(patterns: List[str], values: List[Any]) -> Optional[str]:
     return None
 
 
+FE_MAX_HOPS = 4    # load balancer chains followed (external ADC -> internal ADC VIP -> servers)
+
+
 def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
     """Internal address -> the published services that reach it (published_services, any source).
     A rule into a load balancer's virtual server (front_end_services, e.g. NetScaler) also reaches every backend
     behind that vserver on a port the rule serves (owner, 2026-12-18: a server behind a published VIP is
-    published), as an extra row keyed by the backend's address with `front_end` naming the vserver."""
+    published), as an extra row keyed by the backend's address with `front_end` naming the vserver; a backend
+    that is another vserver's address is followed on, `front_end` naming each vserver in turn."""
     cur.execute("""SELECT to_regclass('published_services') IS NOT NULL, to_regclass('published_exposure') IS NOT NULL,
                           to_regclass('front_end_services') IS NOT NULL""")
     has_table, has_view, has_fe = cur.fetchone()
@@ -485,26 +489,38 @@ def load_published(cur) -> Dict[str, List[Dict[str, Any]]]:
         sel.append(f"coalesce({a}src_scope, CASE WHEN {a}src_any THEN 'unrestricted' ELSE 'strict' END) AS src_scope")
         # the view (made by the nightly schema step) decides WAN vs internet; before it exists, the old meaning
         sel += ([a + "exposure_reach", a + "fw_reach", a + "seen_externally"] if has_view else
-                ["'internet' AS exposure_reach", "'internet' AS fw_reach", "FALSE AS seen_externally"])
+                ["'internet'::text AS exposure_reach", "'internet'::text AS fw_reach", "FALSE AS seen_externally"])
         return ", ".join(sel)
-    sql = f"""SELECT int_ip, int_port, {base('')}, NULL::text AS front_end
-              FROM {'published_exposure' if has_view else 'published_services'} WHERE NOT retired"""
+    src = 'published_exposure' if has_view else 'published_services'
+    sql = f"""SELECT int_ip, int_port, {base('')}, NULL::text AS front_end FROM {src} WHERE NOT retired"""
     if has_fe:
-        # same port rule as published_checks: the vserver serves one of the rule's ports (or either side is "any")
-        sql += f"""
+        # same port rule as published_checks: the vserver serves one of the rule's ports (or either side is "any").
+        # A backend that is itself a vserver's address (owner, 2026-12-18: the external ADC hands most published
+        # VIPs to the internal ADC's VIPs) is followed on, up to FE_MAX_HOPS deep, its port matching that vserver's.
+        out_cols = list(cols) + ["src_scope", "exposure_reach", "fw_reach", "seen_externally"]
+        label = ("s.source_name || ' ' || s.vserver_type || ' vserver ' || coalesce(s.vserver, '?') || ' (' "
+                 "|| s.vip || coalesce(':' || s.vport, '') || ')'")
+        sql = f"""WITH RECURSIVE hop AS (
+                  SELECT s.backend_ip, s.backend_port, {base('p.')}, ({label})::text AS front_end, 1 AS depth
+                  FROM {src} p
+                  JOIN front_end_services s ON NOT s.retired AND s.vip = p.int_ip AND s.backend_ip IS NOT NULL
+                   AND (s.vport IS NULL OR cardinality(p.ports) = 0 OR 'all' = ANY(p.ports)
+                        OR EXISTS (SELECT 1 FROM unnest(p.ports) sp
+                                   WHERE sp ~ '^(tcp|udp|sctp)/\\d+(-\\d+)?$' AND s.vport ~ '^\\d+$'
+                                     AND s.vport::int BETWEEN split_part(split_part(sp, '/', 2), '-', 1)::int
+                                         AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
+                                                      split_part(split_part(sp, '/', 2), '-', 1))::int))
+                  WHERE NOT p.retired
+                  UNION ALL
+                  SELECT s.backend_ip, s.backend_port, {', '.join('h.' + c for c in out_cols)},
+                         h.front_end || ' -> ' || {label}, h.depth + 1
+                  FROM hop h
+                  JOIN front_end_services s ON NOT s.retired AND s.vip = h.backend_ip AND s.backend_ip IS NOT NULL
+                   AND (s.vport IS NULL OR h.backend_port IS NULL OR s.vport = h.backend_port)
+                  WHERE h.depth < {FE_MAX_HOPS})
+              {sql}
               UNION ALL
-              SELECT s.backend_ip, s.backend_port, {base('p.')},
-                     s.source_name || ' ' || s.vserver_type || ' vserver ' || coalesce(s.vserver, '?') || ' ('
-                         || s.vip || coalesce(':' || s.vport, '') || ')'
-              FROM {'published_exposure' if has_view else 'published_services'} p
-              JOIN front_end_services s ON NOT s.retired AND s.vip = p.int_ip AND s.backend_ip IS NOT NULL
-               AND (s.vport IS NULL OR cardinality(p.ports) = 0 OR 'all' = ANY(p.ports)
-                    OR EXISTS (SELECT 1 FROM unnest(p.ports) sp
-                               WHERE sp ~ '^(tcp|udp|sctp)/\\d+(-\\d+)?$' AND s.vport ~ '^\\d+$'
-                                 AND s.vport::int BETWEEN split_part(split_part(sp, '/', 2), '-', 1)::int
-                                     AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
-                                                  split_part(split_part(sp, '/', 2), '-', 1))::int))
-              WHERE NOT p.retired"""
+              SELECT backend_ip, backend_port, {', '.join(out_cols)}, front_end FROM hop"""
     cur.execute(sql)
     cols = [c[0] for c in cur.description]
     out: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)

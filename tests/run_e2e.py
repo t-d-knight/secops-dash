@@ -1694,12 +1694,37 @@ def main() -> int:
           f"published: {app}")
     old_reach = q(cur, "SELECT reach FROM published_services WHERE int_ip = '10.1.5.50' AND NOT retired")[0][0]
     cur.execute("UPDATE published_services SET reach = 'internet' WHERE int_ip = '10.1.5.50'")
+    # chained ADCs: web-lb's backend 10.1.7.11:443 is also a second ADC's vserver, in front of RVH-APP12
+    cur.execute("""INSERT INTO front_end_services (source, source_name, row_key, vserver, vserver_type, vip, vport,
+                                                   vserver_state, backend_ip, backend_port, backend_state, via,
+                                                   collected_at)
+                   VALUES ('netscaler', 'adc2', 'e2e-chain', 'inner-web', 'lb', '10.1.7.11', '443', 'UP',
+                           '10.1.9.11', '443', 'UP', 'group inner-sg', now()),
+                          ('netscaler', 'adc2', 'e2e-chain-port', 'inner-other', 'lb', '10.1.7.11', '8443', 'UP',
+                           '10.1.9.12', '8443', 'UP', 'group other-sg', now())""")
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags,
+                                       site_label, retired)
+                   VALUES ('falcon', 'aid93', 'RVH-APP12', 'server', now(), '{10.1.9.11}', '{}', 'Riverside Health',
+                           FALSE),
+                          ('falcon', 'aid94', 'RVH-APP13', 'server', now(), '{10.1.9.12}', '{}', 'Riverside Health',
+                           FALSE)""")
     conn.commit()
     rc = run("collect.py", "--only", "asset_exposure")
     app = q(cur, """SELECT tier, published, published_via, published_scope, reason FROM asset_exposure
                     WHERE hostname = 'RVH-APP11'""")[0]
+    chain = {r[0]: r[1:] for r in q(cur, """SELECT hostname, tier, published, published_via, reason FROM asset_exposure
+                                            WHERE hostname IN ('RVH-APP12', 'RVH-APP13')""")}
     cur.execute("UPDATE published_services SET reach = %s WHERE int_ip = '10.1.5.50'", (old_reach,))
+    cur.execute("DELETE FROM front_end_services WHERE source_name = 'adc2'")
+    cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid93', 'aid94')")
     conn.commit()
+    c12, c13 = chain.get("RVH-APP12"), chain.get("RVH-APP13")
+    check(bool(c12) and c12[:3] == ("Public", True, ["front end"])
+          and "-> adc lb vserver web-lb (10.1.5.50:443) -> adc2 lb vserver inner-web (10.1.7.11:443) -> "
+              "10.1.9.11:443" in c12[3]
+          and bool(c13) and c13[1] is False,
+          f"chained load balancers: the server behind the second ADC's vserver is published (and not the one "
+          f"behind its vserver on a port the first hop doesn't send): {c12} / {c13}")
     check(rc == 0 and app[:4] == ("Public", True, ["front end"], "geo")
           and "-> adc lb vserver web-lb (10.1.5.50:443) -> 10.1.7.11:443" in app[4],
           f"from an internet interface: the server behind the vserver is Public, published via the front end: {app}")
