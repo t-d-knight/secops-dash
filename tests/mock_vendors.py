@@ -467,6 +467,32 @@ USB_EVENTS = [
     _usb(_local_ms(2, 9), "aid2", "LKH-SRV01", "--", "backup.zip", "\\Device\\HarddiskVolume3\\", 900000,
          "Zip File", make="NA", model="NA", serial="--"),
 ]
+def _local_ms_at(days_ago, hour, minute, second=0):
+    d = (dt.datetime.now().astimezone() - dt.timedelta(days=days_ago)).replace(hour=hour, minute=minute,
+                                                                                second=second, microsecond=0)
+    return str(int(d.timestamp() * 1000))
+
+
+def _blk(ts, name, aid, instance, user=None, make="SanDisk", model="Cruzer Blade"):
+    e = {"@timestamp": ts, "EventName": name, "aid": aid, "DeviceInstanceId": instance,
+         "DeviceManufacturer": make, "DeviceProduct": model, "event_platform": "Win"}
+    if user is not None:
+        e["UserName"] = user
+    return e
+
+
+# Device Control events (usb_blocks.cql). jnurse's stick: two interface events in one minute, then a second
+# plug-in -> 3 events, 2 attempts. A serial-less device (Windows-made instance id) on the same PC, monitor-only.
+USB_BLOCK_EVENTS = [
+    _blk(_local_ms_at(1, 9, 15, 5), "DcUsbDeviceBlocked", "aid1", "USB\\VID_0781&PID_5567\\BLK0001", "RVH\\jnurse"),
+    _blk(_local_ms_at(1, 9, 15, 40), "DcUsbDeviceBlocked", "aid1", "USB\\VID_0781&PID_5567\\BLK0001", "RVH\\jnurse"),
+    _blk(_local_ms_at(1, 9, 40), "DcUsbDeviceBlocked", "aid1", "USB\\VID_0781&PID_5567\\BLK0001", "jnurse"),
+    _blk(_local_ms_at(1, 11, 0), "DcUsbDevicePolicyViolation", "aid1", "USB\\VID_1234&PID_ABCD&MI_00\\7&2a1b&0&0000",
+         make="NA", model="NA"),
+    _blk(_local_ms_at(2, 14, 0), "DcUsbDeviceBlocked", "aid2", "USB\\VID_0951&PID_1666\\BLK0002", "LKH\\bsmith",
+         make="Kingston", model="DataTraveler"),
+    _blk(_local_ms_at(2, 14, 1), "DcUsbDeviceConnected", "aid2", "USB\\VID_0951&PID_1666\\BLK0002"),  # not a block
+]
 USB_JOBS = {}
 USER_LOOKUP_CSV = ("user.active_directory.samaccountname,user.full_name,user.title,user.department,"
                    "user.active_directory.is_enabled\n"
@@ -707,9 +733,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send({"done": True, "cancelled": False, "metaData": {}, "events": PROC_EVENTS})
             if USB_JOBS[p.rsplit("/", 1)[1]] == "listen":
                 return self._send({"done": True, "cancelled": False, "metaData": {}, "events": LISTEN_EVENTS})
-            lo, hi = USB_JOBS[p.rsplit("/", 1)[1]]
+            job = USB_JOBS[p.rsplit("/", 1)[1]]
+            src = USB_BLOCK_EVENTS if job[0] == "blocks" else USB_EVENTS
+            lo, hi = job[1:]
             return self._send({"done": True, "cancelled": False, "metaData": {},
-                               "events": [e for e in USB_EVENTS if lo <= int(e["@timestamp"]) < hi]})
+                               "events": [e for e in src if lo <= int(e["@timestamp"]) < hi]})
         if p == "/falcon/humio/api/v1/repositories/search-all/files/falconUserIdentityContext.csv":
             assert self.headers.get("Accept") == "application/octet-stream"
             return self._send_text(USER_LOOKUP_CSV)
@@ -899,8 +927,12 @@ class H(BaseHTTPRequestHandler):
                 assert "groupBy([aid, FileName]" in body["queryString"] and '"w3wp.exe"' in body["queryString"], body
                 USB_JOBS[jid] = "proc"
                 return self._send({"id": jid})
+            if "DcUsbDeviceBlocked" in body["queryString"] and "IsOnRemovableDisk" not in body["queryString"]:
+                assert "DcUsbDevicePolicyViolation" in body["queryString"] and "//" not in body["queryString"], body
+                USB_JOBS[jid] = ("blocks", body["start"], body["end"])
+                return self._send({"id": jid})
             assert "IsOnRemovableDisk=1" in body["queryString"] and "//" not in body["queryString"], body
-            USB_JOBS[jid] = (body["start"], body["end"])
+            USB_JOBS[jid] = ("writes", body["start"], body["end"])
             return self._send({"id": jid})
         if p == "/falcon/identity-protection/combined/graphql/v1":
             assert "entities(" in body["query"] and "__TYPES__" not in body["query"], body

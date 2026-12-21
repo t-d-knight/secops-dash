@@ -787,6 +787,18 @@ def main() -> int:
     det = q(cur, """SELECT a.file_name, a.quarantined FROM security_alerts a
                     JOIN usb_scans u ON u.scan_id = a.scan_id""")
     check(det == [("setup.exe", True)], f"ODS detection linked to its USB scan: {det}")
+    blk = {(r[0], r[1]): r[2:] for r in q(cur, """SELECT user_key, outcome, events, attempts, device_id, site_label,
+                                                          display_name, device_make, vendor_id FROM usb_blocks_daily""")}
+    check(len(blk) == 3, f"3 block rows (a Connected event isn't a block): {blk}")
+    jb = blk.get(("jnurse", "blocked"))
+    check(jb and jb[:4] == (3, 2, "BLK0001", "Riverside Health") and jb[4] == "Jo Nurse",
+          f"two interface events in one minute + a second plug-in = 3 events, 2 attempts; serial, site, name: {jb}")
+    nv = blk.get(("", "violation"))
+    check(nv and nv[2] == "VID_1234&PID_ABCD" and nv[5] is None and nv[6] == "1234",
+          f"no user / Windows-made serial: keyed by VID&PID, NA make dropped: {nv}")
+    check(blk.get(("bsmith", "blocked"), (0,) * 4)[3] == "Lakeside Health", "second site by aid")
+    runs = q(cur, "SELECT stats->>'block_rows' FROM collector_runs WHERE collector = 'falcon_usb' ORDER BY started_at")
+    check(len(runs) == 2 and runs[0] == runs[1] == ("3",), f"block re-pull replaces days rather than doubling: {runs}")
 
     print("== mail-flow funnel")
     fl = {(r[0], r[1]): int(r[2]) for r in q(cur, "SELECT site_label, metric, sum(value) FROM daily_email_flow_metrics "

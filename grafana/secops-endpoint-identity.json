@@ -1326,7 +1326,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Files written to USB and other removable drives, and the scan Falcon runs when a drive is plugged in. **File-write history starts 5 Oct 2026** (Falcon keeps raw events about 7 days), so ranges reaching further back undercount; scan history goes back to 5 Sep."
+        "content": "Files written to USB and other removable drives, and the scan Falcon runs when a drive is plugged in. **File-write history starts 5 Oct 2026** (Falcon keeps raw events about 7 days), so ranges reaching further back undercount; scan history goes back to 5 Sep. **Blocked devices** are Device Control's own events: *blocked* where the policy enforces, *policy violation* where it only monitors. One plug-in can raise several events, so attempts count distinct minutes per PC and device; history starts the day the blocks feed was deployed."
       }
     },
     {
@@ -2323,24 +2323,381 @@
     },
     {
       "id": 41,
+      "type": "stat",
+      "title": "Blocked USB attempts",
+      "gridPos": {
+        "x": 0,
+        "y": 93,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COALESCE(sum(attempts), 0) FROM usb_blocks_daily WHERE outcome = 'blocked' AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
+        }
+      ],
+      "description": "Plug-ins of a USB device that Device Control blocked (distinct minutes per PC and device)."
+    },
+    {
+      "id": 42,
+      "type": "stat",
+      "title": "Policy violations (monitor only)",
+      "gridPos": {
+        "x": 6,
+        "y": 93,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COALESCE(sum(attempts), 0) FROM usb_blocks_daily WHERE outcome = 'violation' AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
+        }
+      ],
+      "description": "Devices that broke a Device Control policy that only monitors: these would be blocked if the policy enforced."
+    },
+    {
+      "id": 43,
+      "type": "stat",
+      "title": "PCs with a blocked device",
+      "gridPos": {
+        "x": 12,
+        "y": 93,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT aid) FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "type": "stat",
+      "title": "People blocked",
+      "gridPos": {
+        "x": 18,
+        "y": 93,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT user_key) FILTER (WHERE user_key <> '') FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
+        }
+      ],
+      "description": "Distinct users on the blocked or violation events. Events without a user aren't counted."
+    },
+    {
+      "id": 45,
+      "type": "timeseries",
+      "title": "Blocked USB attempts per day",
+      "gridPos": {
+        "x": 0,
+        "y": 97,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT day::timestamp AS time, CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END || ' -- ' || site_label AS metric, sum(attempts) AS value FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "type": "bargauge",
+      "title": "Blocked devices by make",
+      "gridPos": {
+        "x": 16,
+        "y": 97,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COALESCE(device_make, CASE WHEN vendor_id IS NOT NULL THEN 'VID ' || vendor_id END, '(unknown)') AS \"Make\", sum(attempts) AS \"Attempts\" FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "type": "table",
+      "title": "Blocked USB devices",
+      "gridPos": {
+        "x": 0,
+        "y": 105,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attempts"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user on event)') AS \"User\", max(department) AS \"Department\", max(hostname) AS \"PC\", max(site_label) AS \"Site\", CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END AS \"Outcome\", COALESCE(NULLIF(concat_ws(' ', max(device_make), max(device_model)), ''), CASE WHEN max(vendor_id) IS NOT NULL THEN 'VID ' || max(vendor_id) || ' PID ' || max(product_id) END) AS \"Device\", max(device_serial) AS \"Serial\", sum(attempts) AS \"Attempts\", count(DISTINCT day) AS \"Days\", min(first_seen) AS \"First\", max(last_seen) AS \"Last\" FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY user_key, aid, device_id, outcome ORDER BY 8 DESC, 11 DESC LIMIT 200"
+        }
+      ]
+    },
+    {
+      "id": 48,
       "type": "row",
       "title": "Identity risk (Falcon Identity Protection)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 114,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 42,
+      "id": 49,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 115,
         "w": 24,
         "h": 2
       },
@@ -2350,12 +2707,12 @@
       }
     },
     {
-      "id": 43,
+      "id": 50,
       "type": "stat",
       "title": "High-risk accounts",
       "gridPos": {
         "x": 0,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2410,12 +2767,12 @@
       "description": "Accounts Falcon Identity Protection currently rates high risk."
     },
     {
-      "id": 44,
+      "id": 51,
       "type": "stat",
       "title": "Medium-risk accounts",
       "gridPos": {
         "x": 4,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2462,12 +2819,12 @@
       "description": "Accounts Falcon Identity Protection currently rates medium risk."
     },
     {
-      "id": 45,
+      "id": 52,
       "type": "stat",
       "title": "Enabled, password > 1 year",
       "gridPos": {
         "x": 8,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2522,12 +2879,12 @@
       "description": "Enabled accounts whose password was last changed over a year ago."
     },
     {
-      "id": 46,
+      "id": 53,
       "type": "stat",
       "title": "Enabled accounts",
       "gridPos": {
         "x": 12,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2574,12 +2931,12 @@
       "description": "Enabled (or unknown-status) accounts, all kinds: people, service, mailbox, generic, VPN / remote-app. The denominator for the stale percentages."
     },
     {
-      "id": 47,
+      "id": 54,
       "type": "stat",
       "title": "Stale: all enabled accounts",
       "gridPos": {
         "x": 16,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2635,12 +2992,12 @@
       "description": "Enabled accounts Falcon Identity flags STALE_ACCOUNT (no recent activity). Disable or confirm still needed."
     },
     {
-      "id": 48,
+      "id": 55,
       "type": "stat",
       "title": "Stale: people's main accounts",
       "gridPos": {
         "x": 20,
-        "y": 96,
+        "y": 117,
         "w": 4,
         "h": 4
       },
@@ -2696,12 +3053,12 @@
       "description": "As left, for human accounts only, excluding service / mailbox / generic accounts and shared-domain VPN / remote-app second accounts: roughly, staff who've left or moved on."
     },
     {
-      "id": 49,
+      "id": 56,
       "type": "bargauge",
       "title": "Accounts by risk factor",
       "gridPos": {
         "x": 0,
-        "y": 100,
+        "y": 121,
         "w": 12,
         "h": 8
       },
@@ -2749,12 +3106,12 @@
       "description": "Accounts carrying each Falcon Identity risk factor right now (one account can have several)."
     },
     {
-      "id": 50,
+      "id": 57,
       "type": "timeseries",
       "title": "Risk factor trend",
       "gridPos": {
         "x": 12,
-        "y": 100,
+        "y": 121,
         "w": 12,
         "h": 8
       },
@@ -2789,12 +3146,12 @@
       "description": "Accounts per risk factor per day, from the nightly snapshot."
     },
     {
-      "id": 51,
+      "id": 58,
       "type": "timeseries",
       "title": "Stale accounts, % of enabled",
       "gridPos": {
         "x": 0,
-        "y": 108,
+        "y": 129,
         "w": 24,
         "h": 7
       },
@@ -2860,12 +3217,12 @@
       "description": "From the nightly identity snapshot (history from 14 Oct 2026, when the enabled-account totals started being recorded)."
     },
     {
-      "id": 52,
+      "id": 59,
       "type": "table",
       "title": "Identity remediation list",
       "gridPos": {
         "x": 0,
-        "y": 115,
+        "y": 136,
         "w": 24,
         "h": 10
       },
@@ -2976,25 +3333,25 @@
       "description": "Work list for the service desk (users) and cyber/systems (privileged/service accounts)."
     },
     {
-      "id": 53,
+      "id": 60,
       "type": "row",
       "title": "Entra ID",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 125,
+        "y": 146,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 54,
+      "id": 61,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 126,
+        "y": 147,
         "w": 24,
         "h": 2
       },
@@ -3004,12 +3361,12 @@
       }
     },
     {
-      "id": 55,
+      "id": 62,
       "type": "stat",
       "title": "Users at risk",
       "gridPos": {
         "x": 0,
-        "y": 128,
+        "y": 149,
         "w": 4,
         "h": 4
       },
@@ -3064,12 +3421,12 @@
       "description": "Users Entra ID Protection currently flags at risk."
     },
     {
-      "id": 56,
+      "id": 63,
       "type": "stat",
       "title": "Confirmed compromised",
       "gridPos": {
         "x": 4,
-        "y": 128,
+        "y": 149,
         "w": 4,
         "h": 4
       },
@@ -3124,12 +3481,12 @@
       "description": "Users an admin marked confirmed compromised in Entra ID Protection."
     },
     {
-      "id": 57,
+      "id": 64,
       "type": "stat",
       "title": "Risk detections (range)",
       "gridPos": {
         "x": 8,
-        "y": 128,
+        "y": 149,
         "w": 4,
         "h": 4
       },
@@ -3176,12 +3533,12 @@
       "description": "Entra ID Protection risk detections (unfamiliar sign-in, leaked credentials, ...) in the range."
     },
     {
-      "id": 58,
+      "id": 65,
       "type": "stat",
       "title": "MFA registered",
       "gridPos": {
         "x": 12,
-        "y": 128,
+        "y": 149,
         "w": 4,
         "h": 4
       },
@@ -3237,12 +3594,12 @@
       "description": "Share of member users with an MFA method registered (guests excluded)."
     },
     {
-      "id": 59,
+      "id": 66,
       "type": "stat",
       "title": "Admins without MFA",
       "gridPos": {
         "x": 16,
-        "y": 128,
+        "y": 149,
         "w": 8,
         "h": 4
       },
@@ -3293,12 +3650,12 @@
       "description": "Users holding an admin role with no MFA method registered. Should be zero."
     },
     {
-      "id": 60,
+      "id": 67,
       "type": "bargauge",
       "title": "MFA registration by site",
       "gridPos": {
         "x": 0,
-        "y": 132,
+        "y": 153,
         "w": 8,
         "h": 8
       },
@@ -3356,12 +3713,12 @@
       "description": "Share of member users with MFA registered, per site."
     },
     {
-      "id": 61,
+      "id": 68,
       "type": "table",
       "title": "Risky users",
       "gridPos": {
         "x": 8,
-        "y": 132,
+        "y": 153,
         "w": 16,
         "h": 8
       },
@@ -3452,12 +3809,12 @@
       "description": "Entra ID Protection's current risky-user list."
     },
     {
-      "id": 62,
+      "id": 69,
       "type": "table",
       "title": "Recent risk detections",
       "gridPos": {
         "x": 0,
-        "y": 140,
+        "y": 161,
         "w": 24,
         "h": 8
       },
@@ -3548,24 +3905,24 @@
       "description": "Entra ID Protection risk detections in the range, newest first."
     },
     {
-      "id": 63,
+      "id": 70,
       "type": "row",
       "title": "Sign-in activity",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 148,
+        "y": 169,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 64,
+          "id": 71,
           "type": "timeseries",
           "title": "Sign-ins: success vs failure",
           "gridPos": {
             "x": 0,
-            "y": 149,
+            "y": 170,
             "w": 12,
             "h": 8
           },
@@ -3661,12 +4018,12 @@
           "description": "Entra sign-ins per day from Log Analytics."
         },
         {
-          "id": 65,
+          "id": 72,
           "type": "timeseries",
           "title": "MFA denied",
           "gridPos": {
             "x": 12,
-            "y": 149,
+            "y": 170,
             "w": 12,
             "h": 8
           },
@@ -3762,12 +4119,12 @@
           "description": "Sign-ins where the user denied or failed the MFA prompt, per day."
         },
         {
-          "id": 66,
+          "id": 73,
           "type": "timeseries",
           "title": "Legacy authentication by client",
           "gridPos": {
             "x": 0,
-            "y": 157,
+            "y": 178,
             "w": 12,
             "h": 8
           },
@@ -3863,12 +4220,12 @@
           "description": "Sign-ins using legacy protocols (IMAP, POP, SMTP auth, ...) that can't do MFA, per day."
         },
         {
-          "id": 67,
+          "id": 74,
           "type": "timeseries",
           "title": "Risky sign-ins",
           "gridPos": {
             "x": 12,
-            "y": 157,
+            "y": 178,
             "w": 12,
             "h": 8
           },
@@ -3964,12 +4321,12 @@
           "description": "Sign-ins Entra rated risky, per day by risk level."
         },
         {
-          "id": 68,
+          "id": 75,
           "type": "timeseries",
           "title": "Conditional Access blocks",
           "gridPos": {
             "x": 0,
-            "y": 165,
+            "y": 186,
             "w": 12,
             "h": 8
           },

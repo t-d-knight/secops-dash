@@ -65,6 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-21, Claude for TK: blocked USB devices (Device Control) rollup
+- **Status:** pushed to `main`; needs `./deploy.sh` (schema + dashboard), then
+  `collect.py --only falcon_usb --full` once to backfill what NG-SIEM still holds. No new API scopes.
+- **Changed:** `falcon_usb` gains a third part (`blocks: true`, default on): `collectors/queries/usb_blocks.cql`
+  (DcUsbDeviceBlocked, DcUsbDevicePolicyViolation) -> `usb_blocks_daily` per day x PC x user x device x outcome;
+  attempts = distinct minutes (one plug-in raises one event per interface). Device = serial from
+  DeviceInstanceId, else VID&PID (Windows-made serials with `&` dropped). Retention in maintenance.sh.
+  Panels at the end of the "Removable media (Falcon)" row (Endpoint & Identity dashboard).
+- **Verified:** e2e all passed (304, 5 new): interface events folded to attempts, serial-less device keyed by
+  VID&PID, sites by aid, a Connected event ignored, re-pull replaces days; every dashboard query runs.
+- **Not verified:** live NG-SIEM field names on Dc events (UserName and ComputerName may be absent; the query
+  tolerates it), whether PolicyViolation means "would block" in monitor mode on this tenant, and whether a
+  read-only (not blocked) policy logs per-write attempts. Not in the exec report or action pack yet.
+
 ### 2026-12-15, Claude for TK: CVE watch: pick several watches to overlay them
 - **Status:** pushed to `main`; needs `./deploy.sh` (dashboard only, no schema or collector change).
 - **Changed:** the Watch variable is multi-select with All. In-scope panels read a per-server merge of the

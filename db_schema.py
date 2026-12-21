@@ -571,6 +571,37 @@ DDL_STATEMENTS = [
     );
     """,
     "CREATE INDEX IF NOT EXISTS idx_usb_scans_site_created ON usb_scans (site_label, created_on);",
+    # USB devices Device Control stopped (collectors/falcon_usb.py, usb_blocks.cql)
+    """
+    CREATE TABLE IF NOT EXISTS usb_blocks_daily (
+        day              DATE NOT NULL,
+        aid              TEXT NOT NULL,
+        user_key         TEXT NOT NULL,       -- lower(user_name); '' when the event has no user
+        device_id        TEXT NOT NULL,       -- serial, else VID_xxxx&PID_yyyy, else ''
+        outcome          TEXT NOT NULL,       -- blocked (enforced) | violation (broke policy; monitor-only "would block")
+        user_name        TEXT,
+        display_name     TEXT,                -- from Falcon's user identity lookup
+        title            TEXT,
+        department       TEXT,
+        hostname         TEXT,
+        device_serial    TEXT,
+        vendor_id        TEXT,                -- USB VID / PID, hex
+        product_id       TEXT,
+        device_make      TEXT,
+        device_model     TEXT,
+        platform         TEXT,
+        events           INTEGER NOT NULL,    -- raw events (one plug-in can raise several, one per interface)
+        attempts         INTEGER NOT NULL,    -- distinct minutes with an event: roughly, plug-ins
+        first_seen       TIMESTAMPTZ,
+        last_seen        TIMESTAMPTZ,
+        site_label       TEXT NOT NULL,
+        site_tag         TEXT,
+        site_matched_by  TEXT,
+        collected_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (day, aid, user_key, device_id, outcome)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_usb_blocks_site_day ON usb_blocks_daily (site_label, day);",
     # --- identity --------------------------------------------------------
     """
     CREATE TABLE IF NOT EXISTS identity_entities (

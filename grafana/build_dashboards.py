@@ -679,7 +679,10 @@ def endpoint_identity():
     as_bytes = lambda col: {"matcher": {"id": "byName", "options": col}, "properties": [{"id": "unit", "value": "bytes"}]}
     b.row("Removable media (Falcon)", note="Files written to USB and other removable drives, and the scan Falcon "
           "runs when a drive is plugged in. **File-write history starts 5 Oct 2026** (Falcon keeps raw events "
-          "about 7 days), so ranges reaching further back undercount; scan history goes back to 5 Sep.")
+          "about 7 days), so ranges reaching further back undercount; scan history goes back to 5 Sep. "
+          "**Blocked devices** are Device Control's own events: *blocked* where the policy enforces, *policy "
+          "violation* where it only monitors. One plug-in can raise several events, so attempts count distinct "
+          "minutes per PC and device; history starts the day the blocks feed was deployed.")
     b.stat("Files to removable media", f"SELECT COALESCE(sum(files), 0) FROM usb_file_writes_daily WHERE {usb_where}",
            thresholds=NEUTRAL)
     b.stat("Business-data files", f"SELECT COALESCE(sum(files) FILTER (WHERE {usb_biz}), 0) FROM usb_file_writes_daily "
@@ -734,6 +737,41 @@ def endpoint_identity():
         FROM usb_scans WHERE site_label IN ($site) AND {rng_ts('created_on')}
         ORDER BY files_malicious DESC NULLS LAST, created_on DESC LIMIT 200""", h=8,
             overrides=[thresh_bg("Malicious", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+
+    blk_where = f"site_label IN ($site) AND {rng_d('day')}"
+    blk_outcome = "CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END"
+    b.stat("Blocked USB attempts", "SELECT COALESCE(sum(attempts), 0) FROM usb_blocks_daily "
+           f"WHERE outcome = 'blocked' AND {blk_where}", w=6, thresholds=NEUTRAL,
+           description="Plug-ins of a USB device that Device Control blocked (distinct minutes per PC and device).")
+    b.stat("Policy violations (monitor only)", "SELECT COALESCE(sum(attempts), 0) FROM usb_blocks_daily "
+           f"WHERE outcome = 'violation' AND {blk_where}", w=6, thresholds=NEUTRAL,
+           description="Devices that broke a Device Control policy that only monitors: these would be blocked "
+                       "if the policy enforced.")
+    b.stat("PCs with a blocked device", f"SELECT count(DISTINCT aid) FROM usb_blocks_daily WHERE {blk_where}",
+           w=6, thresholds=NEUTRAL)
+    b.stat("People blocked", "SELECT count(DISTINCT user_key) FILTER (WHERE user_key <> '') "
+           f"FROM usb_blocks_daily WHERE {blk_where}", w=6, thresholds=NEUTRAL,
+           description="Distinct users on the blocked or violation events. Events without a user aren't counted.")
+    b.ts("Blocked USB attempts per day", f"""
+        SELECT day::timestamp AS time, {blk_outcome} || ' -- ' || site_label AS metric, sum(attempts) AS value
+        FROM usb_blocks_daily WHERE {blk_where} GROUP BY 1, 2 ORDER BY 1""", w=16, stack=True, bars=True)
+    b.bars("Blocked devices by make", f"""
+        SELECT COALESCE(device_make, CASE WHEN vendor_id IS NOT NULL THEN 'VID ' || vendor_id END, '(unknown)')
+               AS "Make", sum(attempts) AS "Attempts"
+        FROM usb_blocks_daily WHERE {blk_where} GROUP BY 1 ORDER BY 2 DESC LIMIT 15""",
+           w=8, h=8, thresholds=[{"color": "blue", "value": None}])
+    b.table("Blocked USB devices", f"""
+        SELECT COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user on event)') AS "User",
+               max(department) AS "Department", max(hostname) AS "PC", max(site_label) AS "Site",
+               {blk_outcome} AS "Outcome",
+               COALESCE(NULLIF(concat_ws(' ', max(device_make), max(device_model)), ''),
+                        CASE WHEN max(vendor_id) IS NOT NULL THEN 'VID ' || max(vendor_id) || ' PID ' || max(product_id) END)
+                   AS "Device",
+               max(device_serial) AS "Serial", sum(attempts) AS "Attempts", count(DISTINCT day) AS "Days",
+               min(first_seen) AS "First", max(last_seen) AS "Last"
+        FROM usb_blocks_daily WHERE {blk_where}
+        GROUP BY user_key, aid, device_id, outcome ORDER BY 8 DESC, 11 DESC LIMIT 200""", h=9,
+            overrides=[bg("Attempts")])
 
     b.row("Identity risk (Falcon Identity Protection)", note="Current state from the latest Identity "
           "Protection pull; trends from the nightly snapshot. **Enabled** includes accounts whose status is unknown.")

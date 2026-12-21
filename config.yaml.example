@@ -175,6 +175,7 @@ collectors:
     overlap_days: 2               # whole days re-pulled every run (late events from PCs that were offline)
     search_timeout_s: 600
     scans: true                   # USB-insertion scans; independent of the file-write half
+    blocks: true                  # USB devices Device Control blocked / flagged (usb_blocks.cql)
     identity_lookup: "falconUserIdentityContext.csv"   # full name / title / department; null to skip
     # mode: csv loads console exports of the query instead of searching (whole
     # days only -- each day found in the files replaces that day):

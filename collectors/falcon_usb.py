@@ -10,6 +10,11 @@ Removable media (USB) activity from Falcon, per site:
   usb_scans              on-demand scans Falcon starts when a USB drive is
                          plugged in (ODS initiated_from = auto_usb): what was
                          scanned, what was malicious, what was quarantined.
+  usb_blocks_daily       USB devices Device Control blocked (DcUsbDeviceBlocked)
+                         or flagged as breaking policy (DcUsbDevicePolicyViolation,
+                         the monitor-only "would block"), per day x PC x user x
+                         device x outcome. Source: collectors/queries/usb_blocks.cql.
+                         Off with `blocks: false`.
 
 Detections from those scans are Falcon alerts (type 'ods') and land in
 security_alerts via falcon_alerts, which keeps their scan_id -- reports join
@@ -34,6 +39,7 @@ import datetime as dt
 import glob
 import io
 import os
+import re
 import time
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
@@ -44,14 +50,16 @@ from collectors.falcon_hosts import host_site_map
 from site_resolver import SiteContext
 
 NAME = "falcon_usb"
-QUERY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "queries", "usb_file_writes.cql")
+QUERY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "queries")
+QUERY_FILE = os.path.join(QUERY_DIR, "usb_file_writes.cql")
+BLOCKS_QUERY_FILE = os.path.join(QUERY_DIR, "usb_blocks.cql")
 SAMPLES = 10            # file names kept per rolled-up row
 ODS_PAGE_CAP = 9000     # ODS offset paging errors out near 10k; busier windows are split
 
 
 # ------------------------------------------------------------ file writes
-def _query() -> str:
-    with open(QUERY_FILE) as f:
+def _query(path: str = QUERY_FILE) -> str:
+    with open(path) as f:
         return "\n".join(line for line in f if not line.lstrip().startswith("//"))
 
 
@@ -188,9 +196,9 @@ def _replace_days(ctx: RunContext, days: List[dt.date], rows: List[Dict[str, Any
                 ["day", "aid", "user_key", "device_serial", "folder", "category"])
 
 
-def collect_writes(ctx: RunContext, fc: Optional[FalconClient], hosts: Dict[str, Tuple]) -> Dict[str, Any]:
+def collect_writes(ctx: RunContext, fc: Optional[FalconClient], hosts: Dict[str, Tuple],
+                   people: Dict[str, Tuple[str, str, str]]) -> Dict[str, Any]:
     repo = ctx.ccfg.get("repository", "search-all")
-    people = _identity_lookup(fc, ctx, repo) if fc else {}
     stats: Dict[str, Any] = {}
     if ctx.ccfg.get("mode", "api") == "csv":
         paths = as_list((ctx.ccfg.get("csv") or {}).get("paths"))
@@ -225,6 +233,101 @@ def collect_writes(ctx: RunContext, fc: Optional[FalconClient], hosts: Dict[str,
         day += dt.timedelta(days=1)
     stats.update(write_events=total_seen, write_rows=total_rows, write_days=(today - start).days + 1)
     return stats
+
+
+# ------------------------------------------------------------ device blocks
+OUTCOME = {"dcusbdeviceblocked": "blocked", "dcusbdevicepolicyviolation": "violation"}
+_INSTANCE = re.compile(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})(?:[^\\]*)\\(.+)$", re.I)
+
+
+def _device_ids(instance: str) -> Tuple[str, str, str]:
+    r"""(vendor id, product id, serial) from a USB DeviceInstanceId like USB\VID_0951&PID_1666\SERIAL.
+    Windows makes up a serial with '&' in it (e.g. 6&1a2b3c&0&1) for devices that don't report one:
+    that's per-port, not per-device, so it's dropped."""
+    m = _INSTANCE.search(instance or "")
+    if not m:
+        return "", "", ""
+    serial = m.group(3).strip()
+    return m.group(1).upper(), m.group(2).upper(), "" if "&" in serial else serial
+
+
+def _rollup_blocks(ctx: RunContext, events: Iterable[Dict[str, Any]], hosts: Dict[str, Tuple],
+                   people: Dict[str, Tuple[str, str, str]]) -> Tuple[List[Dict[str, Any]], int]:
+    groups: Dict[Tuple, Dict[str, Any]] = {}
+    seen = 0
+    for e in events:
+        outcome = OUTCOME.get((e.get("EventName") or e.get("#event_simpleName") or "").lower())
+        ts = parse_ts(e.get("@timestamp"))
+        if outcome is None or ts is None:
+            continue
+        seen += 1
+        aid = (e.get("aid") or "").strip()
+        user = _bare_user(e.get("UserName"))
+        instance = (e.get("DeviceInstanceId") or "").strip()
+        vid, pid, serial = _device_ids(instance)
+        serial = (e.get("DeviceSerialNumber") or "").strip() or serial
+        serial = "" if serial in ("--", "NA") else serial
+        # the device as people would name it: its serial; without one, the make/model IDs (same model = same row)
+        device_id = serial or (f"VID_{vid}&PID_{pid}" if vid else "")
+        key = (ts.astimezone().date(), aid, user.lower(), device_id, outcome)
+        g = groups.get(key)
+        if g is None:
+            host = (e.get("ComputerName") or "").strip()
+            if aid in hosts:
+                label, tag, by, extra = hosts[aid]
+                host = host or (extra or {}).get("hostname") or ""
+            else:
+                m = ctx.resolver.resolve(SiteContext(hostnames=as_list(host or None)))
+                label, tag, by = m.label, m.key, m.matched_by
+            full, title, dept = people.get(user.lower(), ("", "", ""))
+            make = (e.get("DeviceManufacturer") or "").strip()
+            model = (e.get("DeviceProduct") or "").strip()
+            g = groups[key] = {
+                "day": key[0], "aid": aid, "user_key": key[2], "device_id": device_id, "outcome": outcome,
+                "user_name": user or None, "display_name": full or None, "title": title or None,
+                "department": dept or None, "hostname": host or None, "device_serial": serial or None,
+                "vendor_id": vid or None, "product_id": pid or None,
+                "device_make": None if make in ("", "NA") else make,
+                "device_model": None if model in ("", "NA") else model,
+                "platform": e.get("event_platform") or None, "events": 0, "_minutes": set(),
+                "first_seen": ts, "last_seen": ts, "site_label": label, "site_tag": tag, "site_matched_by": by,
+            }
+        g["events"] += 1
+        g["_minutes"].add(ts.replace(second=0, microsecond=0))
+        g["first_seen"] = min(g["first_seen"], ts)
+        g["last_seen"] = max(g["last_seen"], ts)
+    rows = []
+    for g in groups.values():
+        g["attempts"] = len(g.pop("_minutes"))
+        rows.append(g)
+    return rows, seen
+
+
+def collect_blocks(ctx: RunContext, fc: FalconClient, hosts: Dict[str, Tuple],
+                   people: Dict[str, Tuple[str, str, str]]) -> Dict[str, Any]:
+    repo = ctx.ccfg.get("repository", "search-all")
+    query = _query(BLOCKS_QUERY_FILE)
+    timeout_s = int(ctx.ccfg.get("search_timeout_s", 600))
+    today = ctx.run_started.astimezone().date()
+    overlap = int(ctx.ccfg.get("overlap_days", 2))
+    day = ctx.since(NAME, default_days=int(ctx.ccfg.get("lookback_days", 30)),
+                    overlap_hours=24 * overlap).astimezone().date()
+    seen_all = rows_all = 0
+    cur = ctx.conn.cursor()
+    while day <= today:
+        lo = dt.datetime.combine(day, dt.time.min).astimezone()
+        hi = min(dt.datetime.combine(day + dt.timedelta(days=1), dt.time.min).astimezone(),
+                 ctx.run_started.astimezone())
+        rows, seen = _rollup_blocks(ctx, _search_day(fc, repo, query, lo, hi, timeout_s), hosts, people)
+        rows = [r for r in rows if r["day"] == day]
+        cur.execute("DELETE FROM usb_blocks_daily WHERE day = %s", (day,))
+        ctx.conn.commit()
+        upsert_rows(ctx.conn, "usb_blocks_daily", rows, ["day", "aid", "user_key", "device_id", "outcome"])
+        ctx.log(f"{day}: {seen} device-control events -> {len(rows)} rows")
+        seen_all += seen
+        rows_all += len(rows)
+        day += dt.timedelta(days=1)
+    return {"block_events": seen_all, "block_rows": rows_all}
 
 
 # ------------------------------------------------------------- USB scans
@@ -276,11 +379,16 @@ def run(ctx: RunContext) -> Dict[str, Any]:
     fc = None if csv_only else FalconClient(ctx.cfg, ctx.ccfg)
     stats: Dict[str, Any] = {}
     errors = []
-    # each half is independent: a missing NG-SIEM scope mustn't stop the scan feed
-    for part, fn in (("file writes", lambda: collect_writes(ctx, fc, hosts)),
-                     ("USB scans", lambda: collect_scans(ctx, fc, hosts) if fc else {})):
-        if part == "USB scans" and not ctx.ccfg.get("scans", True):
-            continue
+    people: Dict[str, Tuple[str, str, str]] = {}
+    if fc:
+        people = _identity_lookup(fc, ctx, ctx.ccfg.get("repository", "search-all"))
+    # each part is independent: a missing NG-SIEM scope mustn't stop the scan feed
+    parts = [("file writes", lambda: collect_writes(ctx, fc, hosts, people))]
+    if fc and ctx.ccfg.get("blocks", True):
+        parts.append(("device blocks", lambda: collect_blocks(ctx, fc, hosts, people)))
+    if fc and ctx.ccfg.get("scans", True):
+        parts.append(("USB scans", lambda: collect_scans(ctx, fc, hosts)))
+    for part, fn in parts:
         try:
             stats.update(fn())
         except Exception as e:
