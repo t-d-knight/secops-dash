@@ -1248,6 +1248,59 @@ def main() -> int:
     r, p = watch()
     check(r.returncode == 0 and live("php-file") == 0, "back on config.yaml alone: the file's watch is retired")
 
+    # A lost indent (live 2026-12-17: watches_file at the top level, so the file was never read) and no
+    # watches at all used to exit 0 quietly: no run recorded, dashboard frozen, no alert.
+    def last_run():
+        conn.commit()
+        return q(cur, "SELECT status, error, stats FROM collector_runs WHERE collector = 'cve_watch' "
+                      "ORDER BY started_at DESC LIMIT 1")[0]
+
+    def cfg_run(path, *extra):
+        n0 = len(pushes_now())
+        r = subprocess.run([sys.executable, "cve_watch.py", "--config", path, *extra], cwd=ROOT,
+                           capture_output=True, text=True)
+        conn.commit()
+        return r, pushes_now()[n0:]
+
+    base = open(cfgp).read()
+    open(wf, "w").write(good)
+    cfg_lost = os.path.join(tmp, "config-lost-indent.yaml")
+    open(cfg_lost, "w").write(base.replace("  watches:\n", "  old_watches:\n", 1) + "\nwatches_file: watches.yaml\n")
+    r, p = cfg_run(cfg_lost)
+    st, err, _ = last_run()
+    check(r.returncode == 1 and st == "error" and "found no watches" in (err or "") and "top level" in (err or "")
+          and live("nemesiis") >= 1 and len(p) == 1 and "CVE watch failing" in p[0]["title"]
+          and "indent it under cve_watch" in p[0]["message"],
+          f"enabled, no watches, watches_file at the top level: run fails naming it, rows kept, one alert "
+          f"({r.returncode}, {st}, {err}, {p})")
+    r, p = cfg_run(cfg_lost)
+    check(r.returncode == 1 and not p, f"still no watches: no repeat alert ({len(p)} pushes)")
+    rc, _ = cfg_run(cfg_lost, "--check")
+    check(rc.returncode == 1 and "ERROR `watches_file` is at the top level of config.yaml" in rc.stdout
+          and "found no watches" in rc.stdout, f"--check: lost indent is an error, exit 1 ({rc.stdout[-500:]})")
+
+    cfg_half = os.path.join(tmp, "config-half.yaml")
+    open(cfg_half, "w").write(base + "\nwatches_file: watches.yaml\n")
+    r, p = cfg_run(cfg_half)
+    st, err, stt = last_run()
+    check(r.returncode == 0 and st == "partial" and stt.get("misplaced_settings") and live("nemesiis") >= 1
+          and len(p) == 1 and "wrong place" in p[0]["title"],
+          f"misplaced watches_file beside inline watches: those run, 'partial', one alert ({r.returncode}, {st}, {p})")
+    r, p = cfg_run(cfg_half)
+    check(r.returncode == 0 and not p, f"still misplaced: no repeat alert ({len(p)} pushes)")
+
+    cfg_off = os.path.join(tmp, "config-all-disabled.yaml")
+    open(cfg_off, "w").write(base.replace("  watches:\n", "  watches_file: watches.yaml\n  old_watches:\n", 1))
+    open(wf, "w").write('watches:\n  php-file: {title: PHP, staged: true, cves: [], lm_categories_regex: "(?i)iis", enabled: false}\n')
+    r, p = cfg_run(cfg_off)
+    st, err, stt = last_run()
+    check(r.returncode == 0 and st == "ok" and stt.get("enabled_watches") == 0 and live("nemesiis") == 0 and not p,
+          f"every watch disabled: ok run recorded, rows retired, no alert ({r.returncode}, {st}, {stt}, {p})")
+    rc, _ = cfg_run(cfg_off, "--check")
+    check(rc.returncode == 0, f"--check: every watch disabled isn't an error ({rc.stdout[-300:]})")
+    r, p = watch()
+    check(r.returncode == 0 and live("nemesiis") >= 1, "back on config.yaml: rows return")
+
     # Hadrian probe (read-only): technologies per asset, CVE -> assets; counts and catalogue names only
     rh = subprocess.run([sys.executable, "tools/hadrian_probe.py", "--config", cfgp, "--sample", "10"], cwd=ROOT,
                         capture_output=True, text=True)

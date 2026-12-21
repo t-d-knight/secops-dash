@@ -65,6 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-22, Claude for TK: CVE watch no longer goes quiet on a misplaced watches_file
+- **Status:** pushed to `main`; needs `./deploy.sh` (cve_watch.py only, no schema or dashboard change).
+- **Why:** live, 2026-12-17: `watches_file` at the top level of config.yaml (lost indent) meant the file was
+  never read. Every run printed "no watches configured" and exited 0 without a collector_runs row or an alert,
+  so the dashboard sat on 17 Dec figures for four days. `--check` said "0 watch(es), 0 error(s)".
+- **Changed:** enabled with no watches anywhere -> run recorded as `error`, last rows kept, one alert (the
+  existing failing-run alert), message names the misplaced key. A watch setting outside `cve_watch:` beside
+  working watches -> `partial`, one alert when it first appears. Every watch disabled -> `ok` run, rows
+  retired, no vendor calls. `--check` errors (exit 1) on both config problems.
+- **Verified:** e2e: the 7 new checks pass. 3 date-dependent checks fail (stale sensor, sensors not reporting,
+  action outcomes) on the same run of unchanged `4782d9d` too, past midnight AEDT: pre-existing, the morning
+  failures noted 2026-12-18.
+- **Not verified:** on the server. The owner is fixing the indent in config.yaml by hand.
+
 ### 2026-12-21, Claude for TK: blocked USB devices (Device Control) rollup
 - **Status:** pushed to `main`; needs `./deploy.sh` (schema + dashboard), then
   `collect.py --only falcon_usb --full` once to backfill what NG-SIEM still holds. No new API scopes.

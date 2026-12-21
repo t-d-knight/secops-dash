@@ -233,6 +233,33 @@ def load_watches(cfg: Dict[str, Any], wc: Dict[str, Any]) -> Dict[str, Dict[str,
     return {**inline, **fw}
 
 
+class NoWatches(WatchFileError):
+    """cve_watch is enabled but no watch was found anywhere."""
+
+
+WATCH_SETTINGS = ("watches_file", "watches")
+
+
+def misplaced_settings(cfg: Dict[str, Any]) -> List[str]:
+    """CVE watch settings sitting outside `cve_watch:`, i.e. a lost indent. Live, 2026-12-17: `watches_file` at
+    the top level of config.yaml meant the watches file was never read, and every run found no watches and
+    exited quietly for four days."""
+    out = [f"`{k}` is at the top level of config.yaml: indent it under cve_watch:" for k in WATCH_SETTINGS if k in cfg]
+    for sec, v in cfg.items():
+        if sec != "cve_watch" and not sec.startswith("_") and isinstance(v, dict) and "watches_file" in v:
+            out.append(f"`watches_file` is under {sec}: move it under cve_watch:")
+    return out
+
+
+def no_watches_message(cfg: Dict[str, Any], wc: Dict[str, Any]) -> str:
+    path = watches_path(cfg, wc)
+    where = "cve_watch.watches in config.yaml" + (f" or {path}" if path else ", and cve_watch.watches_file isn't set")
+    hints = misplaced_settings(cfg)
+    return (f"cve_watch is enabled but found no watches (looked in {where})"
+            + "".join(f"; {h}" for h in hints)
+            + ". Set cve_watch.enabled: false if that's intended.")
+
+
 # ---------------------------------------------------------------------------
 #  Inputs
 # ---------------------------------------------------------------------------
@@ -993,15 +1020,15 @@ def run(cfg) -> int:
         return 0
     # A broken watches file fails the run below, inside the error path: nothing is retired (every watch would
     # look removed), the dashboard keeps the last good rows, and one alert goes out.
+    # No watches at all while enabled fails the same way (owner, 2026-12-22): it used to exit quietly, so a
+    # misplaced watches_file froze the dashboard on its last rows with no run recorded and no alert.
     try:
-        watches: Optional[Dict[str, Any]] = {k: v for k, v in load_watches(cfg, wc).items()
-                                             if (v or {}).get("enabled", True)}
-        file_err = None
+        all_watches = load_watches(cfg, wc)
+        watches: Optional[Dict[str, Any]] = {k: v for k, v in all_watches.items() if (v or {}).get("enabled", True)}
+        file_err: Optional[WatchFileError] = None if all_watches else NoWatches(no_watches_message(cfg, wc))
     except WatchFileError as e:
         watches, file_err = None, e
-    if watches is not None and not watches:
-        print("[cve_watch] no watches configured; nothing to do")
-        return 0
+    misplaced = misplaced_settings(cfg)
     conn = pg_connect(cfg)
     cur = conn.cursor()
     cur.execute("SET lock_timeout = %s", (str(wc["lock_timeout"]),))
@@ -1019,6 +1046,17 @@ def run(cfg) -> int:
                 (NAME, started))
     run_id = cur.fetchone()[0]
     conn.commit()
+
+    if file_err is None and not watches:
+        # every watch disabled: a deliberate state. Their rows leave the dropdown; no vendor calls.
+        cur.execute("UPDATE cve_watch_hosts SET retired = TRUE, alerted_at = NULL WHERE NOT retired")
+        stats0 = {"enabled_watches": 0, "retired_watch_rows": cur.rowcount}
+        cur.execute("UPDATE collector_runs SET finished_at = now(), status = 'ok', stats = %s WHERE id = %s",
+                    (Json(stats0), run_id))
+        conn.commit()
+        conn.close()
+        print(f"[cve_watch] every watch is disabled; nothing to check {json.dumps(stats0)}", flush=True)
+        return 0
 
     stats: Dict[str, Any] = {}
     failed: Dict[str, str] = {}
@@ -1082,6 +1120,14 @@ def run(cfg) -> int:
                         "\n".join(f"{(watches[k] or {}).get('title') or k}: {failed[k][:300]}" for k in new_fail)
                         + "\n\nThe other watches still run; the failing ones keep their last rows. "
                           "See logs/cve_watch.log, or run cve_watch.py --check.", notify.HIGH)
+        if misplaced:
+            stats["misplaced_settings"] = misplaced
+            stats["partial"] = True
+            print("[cve_watch] config: " + "; ".join(misplaced), file=sys.stderr)
+            if not ((prev[1] or {}) if prev else {}).get("misplaced_settings"):
+                notify.send(cfg, "CVE watch: a setting is in the wrong place",
+                            "\n".join(misplaced) + "\n\nThe watches found still run; any others aren't being "
+                            "checked. Run cve_watch.py --check after fixing config.yaml.", notify.HIGH)
         status, err = ("partial" if stats.get("partial") else "ok"), None
     except Exception as e:
         conn.rollback()
@@ -1277,6 +1323,9 @@ def check(cfg) -> int:
         return 1
     if not wc.get("enabled"):
         warns.append("cve_watch.enabled is false: cron runs do nothing")
+    errors += [f"config: {m}" for m in misplaced_settings(cfg)]
+    if wc.get("enabled") and not watches:
+        errors.append("config: " + no_watches_message(cfg, wc))
     roles = load_roles(cfg)
     cur = None
     try:
@@ -1340,6 +1389,9 @@ def check(cfg) -> int:
         errors += [f"{wname}: {x}" for x in e]
     for x in warns:
         print(f"warning {x}")
+    for x in errors:
+        if x.startswith("config: "):
+            print(f"ERROR {x[8:]}")
     print(f"\n{len(watches)} watch(es), {len(errors)} error(s)" + (": fix before the next cron run" if errors else ""))
     return 1 if errors else 0
 
