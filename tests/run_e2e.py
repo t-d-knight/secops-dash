@@ -513,6 +513,32 @@ def main() -> int:
           and "sccm.updateGroup=3" in out and "\n  : " not in out and "wmi.pass" not in out and "snmp.community" not in out
           and "lkh-srv01" not in out.lower() and "10.9.0.4" not in out and "FAILED" not in out,
           f"role probe: names and counts only, no hostnames, IPs or credential names ({out}{r.stderr[-400:]})")
+    def cand(extra=""):
+        cfg_c = os.path.join(tmp, "config-cand.yaml")
+        open(cfg_c, "w").write(open(cfgp).read() + "\nrole_probe:\n  candidates: {min_servers: 2, max_share: 1.0%s}\n" % extra)
+        r = subprocess.run([sys.executable, "tools/role_probe.py", "--config", cfg_c, "--candidates", "--no-api"],
+                           cwd=ROOT, capture_output=True, text=True)
+        secs = {}
+        for blk in r.stdout.split("\n== ")[1:]:
+            head, _, body = blk.partition("\n")
+            secs[head.split(" (")[0].split(",")[0]] = body
+        return r, secs
+    r, secs = cand()
+    apps, procs, cats = (secs.get("Installed applications", ""), secs.get("Process starts on servers in the last 7 days", ""),
+                         secs.get("LogicMonitor categories on Falcon servers that no role matches", ""))
+    check(r.returncode == 0 and "  Example Corp Example Vault Server: 2 servers" in apps
+          and "Rare Tool" not in apps and "Desk App" not in apps and "Visual C++" not in apps and "SQL Server" not in apps
+          and "2 on fewer than 2" in apps
+          and "  examplevault.exe: 2 servers" in procs and "w3wp" not in procs
+          and "Server Endpoints" not in cats and "MSSQL" not in cats
+          and "aid2" not in r.stdout and "lkh-srv01" not in r.stdout.lower(),
+          f"role candidates: products grouped across versions, role-matched / noise / rare / workstation-only left "
+          f"out; process starts minus role processes; categories no role matches; counts only: {r.stdout[-1500:]} "
+          f"{r.stderr[-400:]}")
+    r, secs = cand(", max_share: 0.6")
+    check(r.returncode == 0 and "Example Vault" not in secs.get("Installed applications", "x")
+          and "on more than 60% of servers" in r.stdout,
+          f"role candidates: something on most servers (an agent, a runtime) is left out: {r.stdout[-800:]}")
     base_cfg = open(cfgp).read()
     open(cfgp, "w").write(base_cfg + '\nserver_roles:\n  gap_exclude_falcon_tags: ["(?i)/lkh$"]\n')
     try:

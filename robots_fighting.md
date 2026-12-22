@@ -881,3 +881,18 @@ follows falcon_tag_sync.risk_nopatch_days, so changing the days doesn't orphan t
   are planned up front, spelt as the role is. AGENTS.md rule 4, readme, config example.
 - **Verified:** e2e 329 checks pass (5 new). Identifier check clean.
 - **Not verified:** live server_roles data quality per role; Falcon tag case sensitivity in group rules.
+
+## 2026-12-22 — role_probe.py --candidates: find roles not defined yet
+
+- **Why:** TK: detect things that might be a role, assess, then add from a short list.
+- **Changed:** `tools/role_probe.py --candidates` (read-only, names and counts only): installed apps (Discover,
+  grouped by product with version numbers dropped), process starts on servers over `--days` (NG-SIEM
+  ProcessRollup2, searched in chunks of server aids), and LogicMonitor categories, each minus whatever a
+  defined role already matches, anything on more than `max_share` / fewer than `min_servers` servers, and a
+  generic noise list. Each row: servers, how many have no role yet, and the role they most often have (a
+  component of a known role vs a gap). Config `role_probe.candidates`. Noise list kept generic (no
+  hypervisor / product names); site-specific noise goes in `ignore`.
+- **Verified:** e2e 331 pass (2 new): grouping across versions, role-matched / noise / rare / workstation-only
+  left out, role processes left out, max_share. Identifier check clean.
+- **Not verified:** live NG-SIEM query size with 200 aids per `in()`, and result volume; Discover record count
+  on the live tenant (the probe stops at 500000).

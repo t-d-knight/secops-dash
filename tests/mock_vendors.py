@@ -178,6 +178,12 @@ DISCOVER_APPS = [
     {"id": "app4", "vendor": "Microsoft Corporation", "name": "Microsoft SQL Server 2019", "host": {"aid": "aid1"}},
     # collectors/server_roles.py: IIS installed on a server LogicMonitor doesn't give the IIS category
     {"id": "app5", "vendor": "Microsoft Corporation", "name": "Internet Information Services", "host": {"aid": "aid4"}},
+    # tools/role_probe.py --candidates: one product in two versions on two servers (one candidate), one on a
+    # single server (too rare), one on a workstation only (not a server)
+    {"id": "app6", "vendor": "Example Corp", "name": "Example Vault Server 12.1 (x64)", "host": {"aid": "aid2"}},
+    {"id": "app7", "vendor": "Example Corp", "name": "Example Vault Server 11", "host": {"aid": "aid4"}},
+    {"id": "app8", "vendor": "Example Corp", "name": "Example Rare Tool", "host": {"aid": "aid2"}},
+    {"id": "app9", "vendor": "Example Corp", "name": "Example Desk App", "host": {"aid": "aid1"}},
 ]
 # collectors/front_ends.py: NetScaler NITRO (/adc/nitro/v1/config/..., headers X-NITRO-USER u / X-NITRO-PASS p).
 #   web-lb   10.1.5.50:443  UP, group web-sg: 10.1.5.40:443 UP (RVH-WEB04), 10.1.7.11:443 DOWN
@@ -225,6 +231,10 @@ LISTEN_EVENTS = [
     {"aid": "aid1", "#event_simpleName": "NetworkListenIP4", "LocalPort": "80", "Protocol": "6", "events": "1"},
     {"aid": "aid13", "#event_simpleName": "NetworkListenIP4", "LocalPort": "", "Protocol": "1", "events": "1"},
 ]
+# tools/role_probe.py --candidates: aid x FileName rows from the chunked process search
+PROC_CAND_EVENTS = [{"aid": "aid2", "FileName": "examplevault.exe"}, {"aid": "aid4", "FileName": "examplevault.exe"},
+                    {"aid": "aid2", "FileName": "w3wp.exe"}, {"aid": "aid4", "FileName": "w3wp.exe"},
+                    {"aid": "aid1", "FileName": "examplevault.exe"}]   # aid1 is a workstation
 PROC_EVENTS = [{"aid": "aid2", "FileName": "w3wp.exe", "_count": "12"},
                {"aid": "aid2", "FileName": "sqlservr.exe", "_count": "1"},
                {"aid": "aid1", "FileName": "w3wp.exe", "_count": "3"}]   # aid1 is a workstation: not counted
@@ -738,6 +748,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/falcon/alerts/queries/alerts/v2":
             return self._send({"resources": ["al1", "al2", "al3"], "meta": {"pagination": {"total": 3}}})
         if p.startswith("/falcon/humio/api/v1/repositories/search-all/queryjobs/"):
+            if USB_JOBS[p.rsplit("/", 1)[1]] == "proccand":
+                return self._send({"done": True, "cancelled": False, "metaData": {}, "events": PROC_CAND_EVENTS})
             if USB_JOBS[p.rsplit("/", 1)[1]] == "proc":
                 return self._send({"done": True, "cancelled": False, "metaData": {}, "events": PROC_EVENTS})
             if USB_JOBS[p.rsplit("/", 1)[1]] == "listen":
@@ -935,6 +947,11 @@ class H(BaseHTTPRequestHandler):
                 assert "in(field=aid" in body["queryString"] and "groupBy([aid, #event_simpleName, LocalPort, " \
                     "Protocol]" in body["queryString"], body
                 USB_JOBS[jid] = "listen"
+                return self._send({"id": jid})
+            if "ProcessRollup2" in body["queryString"] and "in(field=aid" in body["queryString"]:   # --candidates
+                assert "groupBy([aid, FileName]" in body["queryString"] and '"aid2"' in body["queryString"] \
+                    and '"aid1"' not in body["queryString"], body
+                USB_JOBS[jid] = "proccand"
                 return self._send({"id": jid})
             if "ProcessRollup2" in body["queryString"]:   # tools/role_probe.py: role processes
                 assert "groupBy([aid, FileName]" in body["queryString"] and '"w3wp.exe"' in body["queryString"], body

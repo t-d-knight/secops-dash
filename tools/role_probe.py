@@ -25,6 +25,22 @@ chat, but it is organisation detail, so it never goes into the repo.
 
   venv/bin/python3 tools/role_probe.py --config config.yaml
   venv/bin/python3 tools/role_probe.py --config config.yaml --no-api --no-falcon
+  venv/bin/python3 tools/role_probe.py --config config.yaml --candidates
+
+--candidates: what servers run that NO defined role explains (server_roles.py defaults plus
+server_roles.roles), to pick new roles from. Three lists, each ranked by servers:
+  installed applications  Discover, grouped by product (version numbers dropped)
+  process starts          NG-SIEM ProcessRollup2 on servers over --days (default 7), searched in
+                          chunks of server aids; a service that hasn't started in the window won't show
+  LogicMonitor categories on Falcon servers that no role's lm_categories matches
+Left out: anything a role already matches, anything on more than max_share of servers (agents,
+runtimes), anything on fewer than min_servers, and names matching the ignore regexes (updates,
+redistributables, drivers...). Each row says how many of its servers have no role yet and which
+role they most often have: "40 servers, 2 with no role; most also SQL (38)" reads as a SQL
+component, "12 servers, 12 with no role" as a gap. Config (role_probe.candidates):
+  min_servers: 2, max_share: 0.5, days: 7, aid_chunk: 200, top: 60,
+  ignore: []              # extra regexes over the name
+  ignore_defaults: true   # false drops the built-in noise list
 
 UNVERIFIED against the live API (2026-12-12): the Discover applications filter
 and fields (the probe prints the field names it got), and the NG-SIEM process
@@ -44,7 +60,7 @@ from collectors import logicmonitor as lmc  # noqa: E402
 from collectors.falcon_client import FalconClient  # noqa: E402
 from collectors.falcon_usb import _search_day  # noqa: E402
 from db import pg_connect  # noqa: E402
-from server_roles import excluded_count, gap_exclusion_sql  # noqa: E402
+from server_roles import excluded_count, gap_exclusion_sql, load_roles  # noqa: E402
 from http_client import raise_for_status  # noqa: E402
 
 # active managed Falcon servers, one per short hostname (the join every LM tool uses)
@@ -316,13 +332,169 @@ def falcon_section(cfg, cur, top: int):
         print(f"process search FAILED: {type(e).__name__}: {str(e)[:300]}")
 
 
+# installed software that says nothing about what a server does
+NOISE = [r"(?i)visual c\+\+|redistributable|vcredist|\bruntime\b|\.net (framework|core|desktop)|webview2",
+         r"(?i)\b(update|hotfix|service pack|language pack|security update)\b( for|\b)|\bkb\d{6,}",
+         r"(?i)\bdrivers?\b|chipset|firmware|\bbios\b|windows (sdk|driver kit|management framework|assessment)",
+         r"(?i)microsoft (edge|onedrive|teams|office|policy platform|system clr|report viewer|odbc|ole db)",
+         r"(?i)powershell|java\b.*\bupdate|\bodbc driver|native client|clr types|management objects",
+         r"(?i)falcon sensor|crowdstrike|guest (agent|additions|tools)|integration (services|components)"]
+CAND_DEFAULTS = {"min_servers": 2, "max_share": 0.5, "days": 7, "aid_chunk": 200, "top": 60,
+                 "ignore": [], "ignore_defaults": True}
+VERSIONISH = re.compile(r"(?i)(\s+(\(?(x64|x86|64-bit|32-bit|amd64)\)?|v?\d[\w.\-]*|r\d|sp\d+|cu\d+|"
+                        r"update \d+|version \S+))+\s*$")
+
+
+def product_family(name: str) -> str:
+    """'Microsoft SQL Server 2019 (64-bit)' and '... 2022' -> 'Microsoft SQL Server'. Never empty."""
+    return VERSIONISH.sub("", name).strip() or name.strip()
+
+
+def _cand_cfg(cfg) -> dict:
+    c = dict(CAND_DEFAULTS)
+    c.update({k: v for k, v in (((cfg.get("role_probe") or {}).get("candidates")) or {}).items() if v is not None})
+    pats = (NOISE if c["ignore_defaults"] else []) + [str(x) for x in c["ignore"] or []]
+    # one case-blind pattern; a leading (?i) on a part would be an error mid-expression, so it's dropped
+    c["_ignore"] = re.compile("|".join(f"(?:{x[4:] if x.startswith('(?i)') else x})" for x in pats),
+                              re.IGNORECASE) if pats else None
+    return c
+
+
+def rank(found: dict, servers: dict, has_role: dict, c: dict, top: int, label):
+    """found: name -> set of aids. Prints the candidates that pass the filters; returns how many were left out
+    as (too common, too rare)."""
+    n_srv = max(len(servers), 1)
+    common = rare = 0
+    rows = []
+    for name, aids in found.items():
+        aids = aids & servers.keys()
+        if not aids:
+            continue
+        if len(aids) > c["max_share"] * n_srv:
+            common += 1
+            continue
+        if len(aids) < int(c["min_servers"]):
+            rare += 1
+            continue
+        roles = collections.Counter(r for a in aids for r in has_role.get(a, ()))
+        rows.append((-len(aids), name, len(aids), sum(1 for a in aids if not has_role.get(a)), roles.most_common(1)))
+    for _, name, n, bare, most in sorted(rows)[:top]:
+        print(f"  {label(name)}: {n} servers, {bare} with no role" + (f"; most also {most[0][0]} ({most[0][1]})"
+                                                                     if most else ""))
+    if not rows:
+        print("  none")
+    print(f"  (left out: {common} on more than {c['max_share']:.0%} of servers, {rare} on fewer than "
+          f"{c['min_servers']}; {max(len(rows) - top, 0)} more past --top)")
+
+
+def candidates(cfg, cur, args) -> int:
+    """New-role candidates: what servers run that no defined role explains. Names and counts only."""
+    c = _cand_cfg(cfg)
+    top = args.top if args.top_given else int(c["top"])
+    days = int(args.days or c["days"])
+    roles = load_roles(cfg)
+    cur.execute(f"SELECT aid, host_key FROM ({SERVERS_SQL}) s")
+    servers = dict(cur.fetchall())
+    cur.execute("SELECT aid, array_agg(DISTINCT role) FROM server_roles WHERE NOT retired AND aid IS NOT NULL GROUP BY 1")
+    has_role = {a: list(r) for a, r in cur.fetchall()}
+    print(f"== Role candidates: what {len(servers)} active servers run that no defined role explains")
+    print(f"defined roles: {', '.join(sorted(roles))}")
+    if not has_role:
+        print("server_roles is empty: 'with no role' counts every server (enable collectors.server_roles)")
+    n_ex = excluded_count(cur, cfg)
+    if n_ex:
+        print(f"left out (server_roles.gap_exclude_falcon_groups / _tags): {n_ex} servers")
+    ign = c["_ignore"]
+    failed = 0
+
+    print(f"\n== Installed applications (Discover), grouped by product, top {top}")
+    if args.no_falcon:
+        print("  skipped (--no-falcon)")
+    else:
+        try:
+            fc = FalconClient(cfg)
+            found, ignored, matched, n = collections.defaultdict(set), set(), set(), 0
+            for a in fc.iter_after("/discover/combined/applications/v1",
+                                   {"filter": "host.product_type_desc:['Server','Domain Controller']",
+                                    "facet": ["host_info"], "limit": 1000}):
+                n += 1
+                if n > 500000:
+                    print("  stopped at 500000 records")
+                    break
+                aid = (a.get("host") or {}).get("aid") or a.get("aid")
+                name = " ".join(x for x in (a.get("vendor"), a.get("name")) if x)
+                if aid not in servers or not name:
+                    continue
+                fam = product_family(name)
+                if any(sp["apps"] and sp["apps"].search(name) for sp in roles.values()):
+                    matched.add(fam)
+                elif ign and ign.search(name):
+                    ignored.add(fam)
+                else:
+                    found[fam].add(aid)
+            print(f"  records read: {n}; products a role already matches: {len(matched)}, ignored as noise: "
+                  f"{len(ignored)}")
+            rank(found, servers, has_role, c, top, str)
+        except Exception as e:
+            failed += 1
+            print(f"  installed applications FAILED: {type(e).__name__}: {str(e)[:300]}")
+
+    print(f"\n== Process starts on servers in the last {days} days (NG-SIEM), top {top}")
+    if args.no_falcon:
+        print("  skipped (--no-falcon)")
+    else:
+        try:
+            ucfg = ((cfg.get("collectors") or {}).get("falcon_usb") or {})
+            fc = FalconClient(cfg, ucfg)
+            known = {p for sp in roles.values() for p in sp["processes"]} | set(ROLE_PROCESSES)
+            found = collections.defaultdict(set)
+            aids = sorted(servers)
+            now = dt.datetime.now(dt.timezone.utc)
+            step = max(int(c["aid_chunk"]), 1)
+            for i in range(0, len(aids), step):
+                vals = ", ".join(f'"{a}"' for a in aids[i:i + step])
+                query = ("#repo=base_sensor #event_simpleName=ProcessRollup2 event_platform=Win\n"
+                         f"| in(field=aid, values=[{vals}])\n"
+                         "| FileName := lower(FileName)\n"
+                         "| groupBy([aid, FileName], function=[], limit=max)")
+                for e in _search_day(fc, ucfg.get("repository", "search-all"), query, now - dt.timedelta(days=days),
+                                     now, int(ucfg.get("search_timeout_s", 600))):
+                    f = str(e.get("FileName") or "").lower()
+                    if f and f not in known and not (ign and ign.search(f)):
+                        found[f].add(e.get("aid"))
+            print(f"  searched {len(aids)} servers in {-(-len(aids) // step)} chunk(s); role processes "
+                  f"({len(known)}) left out")
+            rank(found, servers, has_role, c, top, str)
+        except Exception as e:
+            failed += 1
+            print(f"  process search FAILED: {type(e).__name__}: {str(e)[:300]}")
+
+    print(f"\n== LogicMonitor categories on Falcon servers that no role matches, top {top}")
+    cur.execute(f"""WITH s AS ({SERVERS_SQL})
+                    SELECT c, array_agg(DISTINCT s.aid) FROM lm_devices l CROSS JOIN LATERAL unnest(l.categories) c
+                    JOIN s ON s.host_key = l.host_key WHERE NOT l.retired GROUP BY c""")
+    found = {}
+    for cat, aids in cur.fetchall():
+        if cat and not any(sp["lm_categories"] and sp["lm_categories"].search(cat) for sp in roles.values()):
+            found[cat] = set(aids)
+    rank(found, servers, has_role, c, top, str)
+    print("\nNames and counts only. This output names your software and categories: fine for a chat, never the repo."
+          "\nA chosen role goes in config server_roles.roles (processes / apps / lm_categories), then role_tags.")
+    return 1 if failed else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--no-api", action="store_true", help="no LogicMonitor API calls")
     ap.add_argument("--no-falcon", action="store_true", help="no Falcon API calls (Discover, NG-SIEM)")
-    ap.add_argument("--top", type=int, default=60, help="rows per list where a list is capped")
+    ap.add_argument("--top", type=int, help="rows per list where a list is capped (default 60)")
+    ap.add_argument("--candidates", action="store_true",
+                    help="list what servers run that no defined role explains, to pick new roles from")
+    ap.add_argument("--days", type=int, help="--candidates: days of process starts to search (default 7)")
     args = ap.parse_args()
+    args.top_given = args.top is not None
+    args.top = args.top if args.top_given else 60
     cfg = config_mod.load_config(args.config)
     conn = pg_connect(cfg)
     try:
@@ -332,6 +504,11 @@ def main() -> int:
     cur = conn.cursor()
     global SERVERS_SQL
     SERVERS_SQL = SERVERS_TEMPLATE.format(excl=gap_exclusion_sql(cur, cfg))
+    if args.candidates:
+        rc = candidates(cfg, cur, args)
+        conn.rollback()
+        conn.close()
+        return rc
     db_section(cur, cfg, args.top)
     if not args.no_falcon:
         falcon_section(cfg, cur, args.top)

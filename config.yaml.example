@@ -498,6 +498,17 @@ server_roles:
   roles: {}
   #   VDI: {falcon_groups: ["(?i)vdi"], falcon_tags: ["(?i)/HSD$"]}
   #   Backup: {processes: ["backupservice.exe"], apps: "(?i)backup server$"}
+# tools/role_probe.py --candidates: what servers run that no role above explains (names and counts only),
+# to pick new roles from. Defaults shown.
+role_probe:
+  candidates:
+    min_servers: 2        # leave out anything on fewer servers
+    max_share: 0.5        # ...or on more than this share of servers (agents, runtimes)
+    days: 7               # process starts searched (--days overrides)
+    aid_chunk: 200        # server aids per NG-SIEM search
+    top: 60
+    ignore: []            # extra regexes over the name, e.g. your hypervisor's guest tools
+    ignore_defaults: true # built-in noise list (updates, redistributables, drivers, ...)
 
 # cve_watch.py (cron, every 30 min): for an urgent CVE, which servers running the
 # affected service are still vulnerable, and how exposed each is (Public / Possibly
