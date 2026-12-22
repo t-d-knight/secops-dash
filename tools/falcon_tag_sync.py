@@ -78,7 +78,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as config_mod  # noqa: E402
 import os_lifecycle  # noqa: E402
 from hostkeys import HostKeys  # noqa: E402
-from collectors.falcon_client import FalconClient  # noqa: E402
+from collectors.falcon_client import FalconClient, access_problem  # noqa: E402
 from db import pg_connect  # noqa: E402
 
 PREFIX = "FalconGroupingTags/"
@@ -374,7 +374,16 @@ def main() -> int:
               "(a separate API client with Hosts: Write; the collectors' client stays read-only)")
         return 2
     fc = FalconClient(cfg, {k: tcfg[k] for k in ("client_id", "client_secret", "base_url") if k in tcfg})
-    errors = apply_plan(fc, plan)
+    try:
+        errors = apply_plan(fc, plan)
+    except Exception as e:
+        why = access_problem(e, "falcon_tag_sync (secrets.yaml)", "Hosts: Read and Write")
+        if not why:
+            raise
+        print(why)
+        print("stopped at the first refusal: earlier tag batches may have been sent. A rerun after the fix "
+              "sends the whole plan again (it's built from last night's host pull), including those batches.")
+        return 2
     for e in errors:
         print("  ERROR", e)
     print(f"applied: {len(plan)} hosts, {sum(adds.values())} adds, {sum(rems.values())} removes, {len(errors)} errors")

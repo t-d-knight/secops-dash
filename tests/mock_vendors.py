@@ -568,6 +568,7 @@ def lm_signature_ok(header, method, resource, body=""):
 
 
 CALLS = []
+DENY = set()   # paths that get Falcon's 403 'scope not permitted' (an API client missing a scope)
 HEC_EDGE_BLOCK = False   # True: answer HEC API calls the way Check Point's CDN does when it blocks an IP
 # Spotlight cursor drops: a cursor page (`after=`) for a created_timestamp window wider than this many
 # hours answers 404 "Search context expired" the way Falcon does part-way through a long pull. None = never.
@@ -615,6 +616,12 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             return parse_qs(raw.decode())
 
+    def _deny(self, p):
+        if p not in DENY:
+            return False
+        self._send({"meta": {"trace_id": "t"}, "errors": [{"code": 403, "message": "access denied, scope not permitted"}]}, 403)
+        return True
+
     def _auth_ok(self):
         if (self.headers.get("Authorization") or "").startswith(("Bearer ", "ApiKey ", "Basic ")):
             return True
@@ -655,6 +662,8 @@ class H(BaseHTTPRequestHandler):
             return self._send({"errorMessage": "not found"}, 404)
         if not self._auth_ok():
             return self._send({"error": "no auth"}, 401)
+        if self._deny(p):
+            return
         # ---- Falcon
         if p == "/falcon/devices/queries/devices-scroll/v1":
             if "offset" not in q:
@@ -834,6 +843,8 @@ class H(BaseHTTPRequestHandler):
         CALLS.append(("PATCH", p, body))
         if not self._auth_ok():
             return self._send({"error": "no auth"}, 401)
+        if self._deny(p):
+            return
         if p == "/falcon/devices/entities/devices/tags/v1":
             assert body["action"] in ("add", "remove") and body["device_ids"] and body["tags"], body
             return self._send({"resources": [{"device_id": d, "code": 200, "updated": True}
@@ -852,6 +863,8 @@ class H(BaseHTTPRequestHandler):
         p = u.path
         body = self._body()
         CALLS.append(("POST", p, body))
+        if self._deny(p):
+            return
         if p == "/falcon/oauth2/token":
             return self._send({"access_token": "tok", "expires_in": 1799})
         if p == "/falcon/devices/entities/host-groups/v1":

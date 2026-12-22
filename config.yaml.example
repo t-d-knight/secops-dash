@@ -457,7 +457,7 @@ falcon_group_sync:
   names: {}                              # display names for single-tag groups, instead of name_prefix + tag, e.g.
   #  Risk-Unsupported: "Unsupported Software"
   #  Risk-KEV: "KEV Flagged"
-  #  Risk-NoPatch90: "No patch in 90+ days"
+  #  Risk-NoPatch90: "No patch in 90+ days"     # the 90 follows falcon_tag_sync.risk_nopatch_days
   combos: []                             # hosts carrying EVERY listed tag, or ANY with `any: true`, e.g.
   #  - {name: "IIS internet-facing", tags: [Role-IIS, Exposure-Unrestricted]}
   #  - {name: public, group_name: "Public Exposure", any: true,     # group_name: used as-is, no name_prefix

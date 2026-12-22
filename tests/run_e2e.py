@@ -628,6 +628,14 @@ def main() -> int:
                                          ("add", "FalconGroupingTags/Team-Systems", ("aid2",)),
                                          ("remove", "FalconGroupingTags/Patch-T9", ("aid4",))],
           f"--apply sends one call per tag change: {sent} (rc {r.returncode}) {r.stdout[-300:]}")
+    mock_vendors.DENY.add("/falcon/devices/entities/devices/tags/v1")
+    r = subprocess.run([sys.executable, "tools/falcon_tag_sync.py", "--config", cfgp, "--apply"], cwd=ROOT,
+                       capture_output=True, text=True)
+    mock_vendors.DENY.clear()
+    check(r.returncode == 2 and "Traceback" not in r.stderr
+          and "HTTP 403" in r.stdout and "falcon_tag_sync (secrets.yaml)" in r.stdout and "Hosts: Read and Write" in r.stdout,
+          f"tag sync, writer client missing Hosts: Write: says which client and scope, no traceback "
+          f"(rc {r.returncode}): {r.stdout[-400:]} {r.stderr[-300:]}")
     cur.execute("UPDATE lm_devices SET collected_at = now() - interval '3 days'")
     conn.commit()
     r = subprocess.run([sys.executable, "tools/falcon_tag_sync.py", "--config", cfgp], cwd=ROOT,
@@ -700,6 +708,34 @@ def main() -> int:
           and "Auto Risk-KEV" not in gp,
           f"Risk- groups exist before any host is tagged, under their display names; Public Exposure = any of four "
           f"Exposure- tags: {gp} {r.stderr[-300:]}")
+    cfg_np = os.path.join(tmp, "config-groups-np.yaml")
+    open(cfg_np, "w").write(open(cfg_gr).read().replace("falcon_tag_sync: {max_changes: 5}",
+                                                        "falcon_tag_sync: {max_changes: 5, risk_nopatch_days: 60}")
+                            .replace("Risk-NoPatch90: ", "Risk-NoPatch60: "))
+    r = subprocess.run([sys.executable, "tools/falcon_group_sync.py", "--config", cfg_np, "--out",
+                        os.path.join(tmp, "reports", "falcon-group-plan-np.csv")], cwd=ROOT, capture_output=True, text=True)
+    gp = {row["group"]: row["assignment_rule"] for row in
+          csv.DictReader(open(os.path.join(tmp, "reports", "falcon-group-plan-np.csv")))}
+    check(r.returncode == 0 and gp.get("No patch in 90+ days") == "tags:'FalconGroupingTags/Risk-NoPatch60'"
+          and not any("NoPatch90" in v for v in gp.values()),
+          f"NoPatch group follows falcon_tag_sync.risk_nopatch_days: {gp} {r.stderr[-300:]}")
+    mock_vendors.DENY.add("/falcon/devices/combined/host-groups/v1")
+    r, writes = group_sync("--rules")
+    check(r.returncode == 2 and "Traceback" not in r.stderr and not writes
+          and "HTTP 403" in r.stdout and "falcon_tag_sync (secrets.yaml)" in r.stdout and "Host groups: Read" in r.stdout,
+          f"group sync, client missing Host groups: Read: says which client and scope, no traceback "
+          f"(rc {r.returncode}): {r.stdout[-400:]} {r.stderr[-300:]}")
+    mock_vendors.DENY.clear()
+    mock_vendors.DENY.add("/falcon/devices/entities/host-groups/v1")
+    del mock_vendors.CALLS[:]
+    r = subprocess.run([sys.executable, "tools/falcon_group_sync.py", "--config", cfg_gr, "--apply", "--out",
+                        os.path.join(tmp, "reports", "falcon-group-plan-deny.csv")], cwd=ROOT, capture_output=True, text=True)
+    mock_vendors.DENY.clear()
+    posts = [c for c in mock_vendors.CALLS if c[0] == "POST" and c[1].endswith("/host-groups/v1")]
+    check(r.returncode == 2 and "Traceback" not in r.stderr and len(posts) == 1
+          and "Host groups: Write" in r.stdout and "stopped at the first refusal" in r.stdout,
+          f"group sync --apply refused: stops after the first group with the scope to add (rc {r.returncode}, "
+          f"{len(posts)} create calls): {r.stdout[-400:]} {r.stderr[-300:]}")
     cur.execute("UPDATE assets SET tags = array_remove(tags, 'FalconGroupingTags/Role-SQL') WHERE source_asset_id = 'aid2'")
     conn.commit()
     srv.shutdown()

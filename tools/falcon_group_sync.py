@@ -48,7 +48,7 @@ from typing import Any, Dict, List, Optional, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
-from collectors.falcon_client import FalconClient  # noqa: E402
+from collectors.falcon_client import FalconClient, access_problem  # noqa: E402
 from db import pg_connect  # noqa: E402
 
 PREFIX = "FalconGroupingTags/"
@@ -95,6 +95,9 @@ def wanted(conn, g: Dict[str, Any]) -> Dict[str, Tuple[List[str], str, str]]:
     tags = set(tags_in_use(conn, g["tag_prefixes"]))
     for p in g["tag_prefixes"]:
         tags.update(KNOWN.get(p, []))
+    if g.get("_nopatch_tag") and "Risk-NoPatch90" in tags and g["_nopatch_tag"] != "Risk-NoPatch90":
+        tags.discard("Risk-NoPatch90")   # the known value follows falcon_tag_sync.risk_nopatch_days
+        tags.add(g["_nopatch_tag"])
     tags.update(str(t).replace(PREFIX, "") for t in g["extra_tags"] or [])
     names = {str(k).replace(PREFIX, "").lower(): str(v) for k, v in (g.get("names") or {}).items()}
     out = {}
@@ -165,24 +168,31 @@ def apply_plan(fc: FalconClient, creates, updates) -> List[str]:
                                                      "assignment_rule": rule}]})
             errors += [f"create {name}: {e}" for e in j.get("errors") or []]
         except Exception as e:   # keep going: one bad group shouldn't stop the rest
+            if access_problem(e, "", ""):
+                raise            # ...but a missing scope fails every one: stop at the first
             errors.append(f"create {name}: {type(e).__name__}: {str(e)[:300]}")
     for name, rule, desc, gid in updates:
         try:
             j = fc.patch(GROUPS_PATH, {"resources": [{"id": gid, "description": desc, "assignment_rule": rule}]})
             errors += [f"update {name}: {e}" for e in j.get("errors") or []]
         except Exception as e:
+            if access_problem(e, "", ""):
+                raise
             errors.append(f"update {name}: {type(e).__name__}: {str(e)[:300]}")
     return errors
 
 
-def client(cfg: Dict[str, Any], need_write: bool) -> Optional[FalconClient]:
+def client(cfg: Dict[str, Any], need_write: bool) -> Tuple[Optional[FalconClient], str]:
+    """-> (client, which one: named in access errors)."""
     for block in ("falcon_group_sync", "falcon_tag_sync"):
         b = cfg.get(block) or {}
         if b.get("client_id") and b.get("client_secret"):
-            return FalconClient(cfg, {k: b[k] for k in ("client_id", "client_secret", "base_url") if k in b})
+            return (FalconClient(cfg, {k: b[k] for k in ("client_id", "client_secret", "base_url") if k in b}),
+                    f"{block} (secrets.yaml)")
     if need_write:
-        return None
-    return FalconClient(cfg)   # reading groups for a plan: the read-only client will do (Host groups: Read)
+        return None, ""
+    # reading groups for a plan: the read-only client will do if it has Host groups: Read
+    return FalconClient(cfg), "collectors' read-only (secrets.yaml crowdstrike; no writer client is set)"
 
 
 def main() -> int:
@@ -196,13 +206,21 @@ def main() -> int:
     args = ap.parse_args()
     cfg = config_mod.load_config(args.config)
     g = _cfg(cfg)
+    g["_nopatch_tag"] = f"Risk-NoPatch{int((cfg.get('falcon_tag_sync') or {}).get('risk_nopatch_days', 90))}"
 
-    fc = client(cfg, need_write=args.apply)
+    fc, which = client(cfg, need_write=args.apply)
     if fc is None:
         print("falcon_group_sync (or falcon_tag_sync) client_id / client_secret missing from secrets.yaml "
               "(a writer client with Host groups: Write; the collectors' client stays read-only)")
         return 2
-    groups = existing_groups(fc)
+    try:
+        groups = existing_groups(fc)
+    except Exception as e:
+        why = access_problem(e, which, "Host groups: Read (and Write, for --apply)")
+        if not why:
+            raise
+        print(why)
+        return 2
     if args.rules:
         rows = [gr for gr in groups if "tags" in (gr.get("assignment_rule") or "").lower()]
         print(f"host groups: {len(groups)}; dynamic groups with a tag rule: {len(rows)}")
@@ -236,7 +254,15 @@ def main() -> int:
     if n_changes > max_changes:
         print(f"refusing: {n_changes} groups would change, over --max-changes {max_changes}.")
         return 3
-    errors = apply_plan(fc, creates, updates)
+    try:
+        errors = apply_plan(fc, creates, updates)
+    except Exception as e:
+        why = access_problem(e, which, "Host groups: Write")
+        if not why:
+            raise
+        print(why)
+        print("stopped at the first refusal: any groups listed before it were sent; a rerun picks up the rest.")
+        return 2
     for e in errors:
         print("  ERROR", e)
     print(f"applied: {len(creates)} created, {len(updates)} updated, {len(errors)} errors")

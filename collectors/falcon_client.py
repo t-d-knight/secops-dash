@@ -19,9 +19,27 @@ Scopes (API client, READ unless noted):
 """
 import time
 import requests
+from urllib.parse import urlparse
 from typing import Any, Dict, Iterator, List, Optional
 
 from http_client import TokenCache, make_session, raise_for_status
+
+
+def access_problem(e: BaseException, client: str, scopes: str) -> Optional[str]:
+    """A plain-English line for a Falcon 401 / 403 (bad credentials, missing API scope), naming which API
+    client was used and the scope it needs; None for any other error. For the writer tools."""
+    r = getattr(e, "response", None)
+    if not isinstance(e, requests.HTTPError) or r is None or r.status_code not in (401, 403):
+        return None
+    where = f"{r.request.method} {urlparse(r.url).path}" if r.request is not None else urlparse(r.url).path
+    if "/oauth2/token" in where:
+        return (f"Falcon rejected the {client} API client's credentials (HTTP {r.status_code} getting a token): "
+                f"check its client_id / client_secret in secrets.yaml, and base_url for the right cloud.")
+    if r.status_code == 401:
+        return f"Falcon said HTTP 401 (not authorised) to {where} using the {client} API client."
+    return (f"Falcon refused {where} (HTTP 403, scope not permitted) using the {client} API client. "
+            f"It needs {scopes}: add that in the Falcon console (Support and resources > API clients and "
+            f"keys > edit the client), then run this again.")
 
 
 class CursorExpired(RuntimeError):

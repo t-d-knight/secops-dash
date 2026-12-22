@@ -858,3 +858,13 @@ older than a month to `docs/robots_fighting-archive.md`.
 - **Verified:** identifier check clean.
 - **Open:** the sample-report comparison in rule 5 hasn't been tried as a before/after check yet.
   Confirm it's practical the first time a report change needs it.
+
+## 2026-12-22 — Falcon writer tools: say which API client and scope on a 401/403
+
+First live `falcon_group_sync.py --rules` died with a raw traceback on a 403 ("scope not permitted"), which
+didn't say which API client it had used or what scope to add. `collectors/falcon_client.access_problem()`
+turns a 401/403 into one line naming the client (which secrets.yaml block, or the collectors' read-only
+fallback) and the scope needed. Group sync: on the read (exit 2) and on --apply (stops at the first
+refusal rather than failing every group). Tag sync: on --apply. The known Risk-NoPatch group value now
+follows falcon_tag_sync.risk_nopatch_days, so changing the days doesn't orphan the group. e2e: mock
+`DENY` set returns Falcon's 403 body; four new checks.
