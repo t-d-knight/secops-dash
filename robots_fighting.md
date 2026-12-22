@@ -868,3 +868,16 @@ fallback) and the scope needed. Group sync: on the read (exit 2) and on --apply 
 refusal rather than failing every group). Tag sync: on --apply. The known Risk-NoPatch group value now
 follows falcon_tag_sync.risk_nopatch_days, so changing the days doesn't orphan the group. e2e: mock
 `DENY` set returns Falcon's 403 body; four new checks.
+
+## 2026-12-22 — Role- tags from an allow-list
+
+- **Why:** TK approved the `Role-` prefix on 2026-12-12; today: build it, allow-list only, for Falcon host groups.
+- **Changed:** `tools/falcon_tag_sync.py`: `role_tags: [..]` (empty = off). Tags come from current `server_roles`
+  rows on servers / DCs with a sensor; a server can carry several. Only the listed `Role-<Name>` values are
+  managed (`is_managed(..., exact=)`), so hand-made Role- tags and roles taken off the list are never touched.
+  Refuses on an unknown role name (typo) or a failed / stale `server_roles` run (ok or partial within
+  `max_roles_age_hours`; partial retires nothing). Prints per-role counts and how many rest on LogicMonitor
+  evidence alone. `tools/falcon_group_sync.py`: with `Role-` in `tag_prefixes`, groups for the allow-listed roles
+  are planned up front, spelt as the role is. AGENTS.md rule 4, readme, config example.
+- **Verified:** e2e 329 checks pass (5 new). Identifier check clean.
+- **Not verified:** live server_roles data quality per role; Falcon tag case sensitivity in group rules.

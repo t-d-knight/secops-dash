@@ -14,8 +14,8 @@ policies on them) without building each group and its rule by hand.
 
 Which tags get a group: every value under `tag_prefixes` (default Exposure-
 and Role-) that a Falcon host carries now (assets.tags, last night's pull),
-plus the known Exposure- values (so their groups exist before the first host
-is tagged), plus `extra_tags`. Combos are listed in config.
+plus the known Exposure- / Risk- values and the roles in falcon_tag_sync.role_tags
+(so their groups exist before the first host is tagged), plus `extra_tags`. Combos are listed in config.
 
 A VENDOR WRITER (AGENTS.md rule 4; owner asked for it 2026-12-12). Limits:
   - Only host groups this tool created: it marks them with MARKER in the
@@ -50,6 +50,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as config_mod  # noqa: E402
 from collectors.falcon_client import FalconClient, access_problem  # noqa: E402
 from db import pg_connect  # noqa: E402
+import server_roles  # noqa: E402
 
 PREFIX = "FalconGroupingTags/"
 MARKER = "[secops-dash]"
@@ -98,6 +99,8 @@ def wanted(conn, g: Dict[str, Any]) -> Dict[str, Tuple[List[str], str, str]]:
     if g.get("_nopatch_tag") and "Risk-NoPatch90" in tags and g["_nopatch_tag"] != "Risk-NoPatch90":
         tags.discard("Risk-NoPatch90")   # the known value follows falcon_tag_sync.risk_nopatch_days
         tags.add(g["_nopatch_tag"])
+    if any(p.lower() == "role-" for p in g["tag_prefixes"]):
+        tags.update(f"Role-{r}" for r in g.get("_role_tags") or [])   # falcon_tag_sync.role_tags, made up front
     tags.update(str(t).replace(PREFIX, "") for t in g["extra_tags"] or [])
     names = {str(k).replace(PREFIX, "").lower(): str(v) for k, v in (g.get("names") or {}).items()}
     out = {}
@@ -206,6 +209,10 @@ def main() -> int:
     args = ap.parse_args()
     cfg = config_mod.load_config(args.config)
     g = _cfg(cfg)
+    known = {k.lower(): k for k in server_roles.load_roles(cfg)}   # spelt as the tag sync writes them
+    g["_role_tags"] = [known.get(n.lower(), n) for n in
+                       (str(r)[5:] if str(r).lower().startswith("role-") else str(r)
+                        for r in (cfg.get("falcon_tag_sync") or {}).get("role_tags") or [])]
     g["_nopatch_tag"] = f"Risk-NoPatch{int((cfg.get('falcon_tag_sync') or {}).get('risk_nopatch_days', 90))}"
 
     fc, which = client(cfg, need_write=args.apply)

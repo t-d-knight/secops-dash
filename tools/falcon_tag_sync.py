@@ -29,6 +29,14 @@ patch group a server is in, and which team manages it.
                                 tag carries the number). No patch data at all is not tagged: unknown
                                 isn't unpatched.
 
+    FalconGroupingTags/Role-<Name>   what the server does, only for the roles listed in role_tags
+                                     (owner approved the prefix 2026-12-12, allow-list 2026-12-22): from
+                                     the server_roles table (collectors/server_roles.py: Falcon process,
+                                     installed app, product type, groups / tags; LogicMonitor category as
+                                     fallback). A server can carry several. Only the listed Role- values are
+                                     managed: a Role- tag for a role not in the list (made by hand, or a role
+                                     taken off the list) is never added or removed.
+
 Exposure- tags are for Falcon host groups (and the policies on them). They come
 only from the edge's own config, never from inference (Hadrian, DNS), so a
 tag means the server IS published. Managed only when falcon_tag_sync.exposure_tags
@@ -38,7 +46,8 @@ stale one would strip tags from servers still published).
 THE ONE PLACE THIS REPO WRITES TO A VENDOR (see AGENTS.md rule 4). Limits:
   - Only managed Falcon hosts whose type is server or domain controller.
   - Only tags under the managed prefixes (Patch-, Team-, Exposure- when
-    enabled, owner approved 2026-12-11; Risk- when enabled, 2026-12-22) are ever added or removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
+    enabled, owner approved 2026-12-11; Risk- when enabled, 2026-12-22; Role-<Name> for the
+    allow-listed roles, 2026-12-22) are ever added or removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
   - Dry run by default: prints the plan and writes it to a CSV. --apply sends it.
   - Refuses to run on stale LogicMonitor data, and stops if the plan changes
     more hosts than --max-changes (a mass change is more likely a bug or a bad
@@ -77,6 +86,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
 import os_lifecycle  # noqa: E402
+import server_roles  # noqa: E402
 from hostkeys import HostKeys  # noqa: E402
 from collectors.falcon_client import FalconClient, access_problem  # noqa: E402
 from db import pg_connect  # noqa: E402
@@ -87,6 +97,7 @@ EXPOSURE = "Exposure-"
 RISK = "Risk-"
 # Risk- tags rest on these feeds: a failed or stale one would strip tags from servers that still earn them
 RISK_FEEDS = {"falcon_hosts": ("ok", "partial"), "falcon_spotlight": ("ok", "partial"), "falcon_patches": ("ok",)}
+ROLE = "Role-"
 TAG_PATH = "/devices/entities/devices/tags/v1"
 BATCH = 100
 
@@ -116,9 +127,11 @@ def team_tags(v: Optional[str]) -> Set[str]:
     return {f"Team-{s}" for s in (slug(p) for p in re.split(r"[,;/&]", v or "")) if s}
 
 
-def is_managed(tag: str, managed=MANAGED) -> bool:
+def is_managed(tag: str, managed=MANAGED, exact=()) -> bool:
+    """Under a managed prefix, or one of the `exact` tag values (the allow-listed Role- tags)."""
     t = tag[len(PREFIX):] if tag.lower().startswith(PREFIX.lower()) else None
-    return bool(t) and any(t.lower().startswith(m.lower()) for m in managed)
+    return bool(t) and (any(t.lower().startswith(m.lower()) for m in managed)
+                        or t.lower() in {e.lower() for e in exact})
 
 
 SCOPE_TAG = {"unrestricted": "Exposure-Unrestricted", "geo": "Exposure-Geo", "broad": "Exposure-Broad",
@@ -214,10 +227,56 @@ def risk_tags(conn, cfg: dict, tcfg: dict) -> Dict[str, Set[str]]:
     return dict(out)
 
 
+def role_names(cfg: dict, allow) -> Tuple[List[str], List[str]]:
+    """-> (allow-listed role names as server_roles spells them, names that aren't a known role)."""
+    known = {k.lower(): k for k in server_roles.load_roles(cfg)}
+    names, unknown = [], []
+    for a in allow or []:
+        a = str(a).strip()
+        if a.lower().startswith(ROLE.lower()):
+            a = a[len(ROLE):]
+        (names.append(known[a.lower()]) if a.lower() in known else unknown.append(a))
+    return sorted(set(names)), unknown
+
+
+def role_blocker(conn, max_h: float) -> Optional[str]:
+    """Why Role- tags can't be managed now, or None. A partial server_roles run keeps every row (it retires
+    nothing), so ok or partial will do; a failed or stale one might not reflect what servers do now."""
+    status, finished = published_freshness(conn, "server_roles")
+    if status not in ("ok", "partial") or not finished or \
+            dt.datetime.now(dt.timezone.utc) - finished > dt.timedelta(hours=max_h):
+        return (f"the last server_roles run is {status or 'missing'} (finished {finished}); Role- tags need ok or "
+                f"partial within {max_h:g}h (collectors.server_roles.enabled: true, then a nightly run)")
+    return None
+
+
+def role_tags(conn, names: List[str]) -> Tuple[Dict[str, Set[str]], Dict[str, Tuple[int, int]]]:
+    """-> (aid -> Role- tags, role -> (servers tagged, of which LogicMonitor-only evidence)). Only servers with
+    a Falcon sensor (a LogicMonitor-only row has no aid to tag); build_plan keeps servers / DCs only."""
+    out: Dict[str, Set[str]] = collections.defaultdict(set)
+    counts: Dict[str, List[int]] = {n: [0, 0] for n in names}
+    cur = conn.cursor()
+    cur.execute("""SELECT r.aid, r.role, r.sources FROM server_roles r
+                   JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = r.aid
+                    AND a.product_type IN ('server', 'domain_controller')
+                   WHERE NOT r.retired AND r.role = ANY(%s)""", (names,))
+    srcs: Dict[Tuple[str, str], Set[str]] = collections.defaultdict(set)   # one server can have two host keys
+    for aid, role, sources in cur.fetchall():
+        srcs[(aid, role)].update(sources or [])
+    for (aid, role), src in srcs.items():
+        out[aid].add(f"{ROLE}{role}")
+        counts[role][0] += 1
+        counts[role][1] += src == {"lm"}
+    return dict(out), {k: (v[0], v[1]) for k, v in counts.items()}
+
+
 def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, str]] = None,
-               risk: Optional[Dict[str, Set[str]]] = None):
-    """`exposure`: aid -> Exposure- tag; `risk`: aid -> Risk- tags. None leaves that prefix alone (not managed)."""
+               risk: Optional[Dict[str, Set[str]]] = None, roles: Optional[Dict[str, Set[str]]] = None,
+               role_list: List[str] = ()):
+    """`exposure`: aid -> Exposure- tag; `risk`: aid -> Risk- tags; `roles`: aid -> Role- tags, managing only
+    the Role- values in `role_list`. None leaves that prefix alone (not managed)."""
     managed = MANAGED + ((EXPOSURE,) if exposure is not None else ()) + ((RISK,) if risk is not None else ())
+    exact = [f"{ROLE}{n}" for n in role_list] if roles is not None else []
     cur = conn.cursor()
     # a short name two domains share (hostkeys.py): the LogicMonitor device must share an address with the sensor,
     # or each server would take both devices' patch groups and teams
@@ -255,7 +314,9 @@ def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, 
             want.add(PREFIX + exposure[aid])
         if risk is not None:
             want.update(PREFIX + t for t in risk.get(aid, ()))
-        have = {t for t in h["tags"] if is_managed(t, managed)}
+        if roles is not None:
+            want.update(PREFIX + t for t in roles.get(aid, ()))
+        have = {t for t in h["tags"] if is_managed(t, managed, exact)}
         have_l = {t.lower() for t in have}
         add = sorted(t for t in want if t.lower() not in have_l)
         want_l = {t.lower() for t in want}
@@ -343,7 +404,21 @@ def main() -> int:
         risk = risk_tags(conn, cfg, tcfg)
         counts = collections.Counter(t for ts in risk.values() for t in ts)
         print("Risk- tags on: " + (", ".join(f"{t} {n}" for t, n in sorted(counts.items())) or "no server earns one"))
-    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"), exposure, risk)
+    roles, role_list = None, []
+    if tcfg.get("role_tags"):
+        role_list, unknown = role_names(cfg, tcfg.get("role_tags"))
+        if unknown:
+            print(f"role_tags lists roles that aren't defined (server_roles.py defaults or server_roles.roles): "
+                  f"{', '.join(unknown)}. Fix the spelling or define the role.")
+            return 2
+        why = role_blocker(conn, float(tcfg.get("max_roles_age_hours", 36)))
+        if why:
+            print(f"role_tags is set, but {why} (or empty role_tags to sync the other tags).")
+            return 2
+        roles, rcounts = role_tags(conn, role_list)
+        print("Role- tags on: " + ", ".join(
+            f"{r} {n}" + (f" ({lm} on LogicMonitor evidence alone)" if lm else "") for r, (n, lm) in rcounts.items()))
+    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"), exposure, risk, roles, role_list)
     if args.host:
         only = {h.strip().lower().split(".")[0] for h in args.host if h.strip()}
         keep = lambda host: (host or "").lower().split(".")[0] in only  # noqa: E731

@@ -719,6 +719,18 @@ def main() -> int:
     check(r.returncode == 0 and gp.get("No patch in 90+ days") == "tags:'FalconGroupingTags/Risk-NoPatch60'"
           and not any("NoPatch90" in v for v in gp.values()),
           f"NoPatch group follows falcon_tag_sync.risk_nopatch_days: {gp} {r.stderr[-300:]}")
+    cfg_rg = os.path.join(tmp, "config-role-groups.yaml")
+    open(cfg_rg, "w").write(open(cfgp).read().replace("falcon_tag_sync: {max_changes: 5}",
+                                                      "falcon_tag_sync: {max_changes: 5, role_tags: [iis, Exchange]}")
+                            + "falcon_group_sync: {tag_prefixes: [Role-]}\n")
+    r = subprocess.run([sys.executable, "tools/falcon_group_sync.py", "--config", cfg_rg, "--out",
+                        os.path.join(tmp, "reports", "falcon-group-plan-role.csv")], cwd=ROOT, capture_output=True, text=True)
+    gp = {row["group"]: (row["action"], row["assignment_rule"]) for row in
+          csv.DictReader(open(os.path.join(tmp, "reports", "falcon-group-plan-role.csv")))}
+    check(r.returncode == 0 and gp.get("Auto Role-IIS", ("",))[0] == "create"
+          and gp.get("Auto Role-Exchange") == ("create", "tags:'FalconGroupingTags/Role-Exchange'")
+          and "Auto Role-iis" not in gp,
+          f"role groups made up front for falcon_tag_sync.role_tags, spelt as the role: {gp} {r.stderr[-300:]}")
     mock_vendors.DENY.add("/falcon/devices/combined/host-groups/v1")
     r, writes = group_sync("--rules")
     check(r.returncode == 2 and "Traceback" not in r.stderr and not writes
@@ -1712,6 +1724,57 @@ def main() -> int:
     cur.execute("DELETE FROM vuln_findings WHERE source_rule_id IN ('kev-srv', 'kev-ws')")
     cur.execute("DELETE FROM collector_runs WHERE collector IN ('falcon_hosts', 'falcon_spotlight', 'falcon_patches') "
                 "AND started_at = finished_at")
+    conn.commit()
+
+    # Role- tags (owner, 2026-12-22): allow-listed roles only, from server_roles; servers with a sensor
+    cur.execute("""INSERT INTO server_roles (host_key, role, aid, hostname, evidence, sources, last_seen) VALUES
+                   ('rt-a', 'IIS', 'aid2', 'RT-A', '{process:w3wp.exe}', '{falcon}', now()),
+                   ('rt-a', 'Print', 'aid2', 'RT-A', '{lm:PrintServer}', '{lm}', now()),
+                   ('rt-b', 'SQL', 'aid4', 'RT-B', '{lm:MSSQL}', '{lm}', now()),
+                   ('rt-e', 'Exchange', 'aid13', 'RT-E', '{lm:MSExchange}', '{lm}', now()),
+                   ('rt-c', 'IIS', NULL, 'RT-C', '{lm:MicrosoftIIS}', '{lm}', now()),
+                   ('rt-d', 'IIS', 'aid1', 'RT-D', '{process:w3wp.exe}', '{falcon}', now())""")
+    cur.execute("UPDATE assets SET tags = tags || '{FalconGroupingTags/Role-Legacy}'::text[] WHERE source_asset_id = 'aid2'")
+    cur.execute("UPDATE assets SET tags = tags || '{FalconGroupingTags/Role-Exchange}'::text[] WHERE source_asset_id = 'aid4'")
+    cur.execute("INSERT INTO collector_runs (collector, started_at, finished_at, status) "
+                "VALUES ('server_roles', now(), now(), 'partial')")
+    conn.commit()
+    earned = {aid: {f"FalconGroupingTags/Role-{r}" for (r,) in q(cur, """SELECT DISTINCT role FROM server_roles
+              WHERE aid = %s AND NOT retired AND role IN ('IIS', 'SQL', 'Exchange')""", aid)}
+              for aid in ("aid1", "aid2", "aid4")}
+    conn.commit()
+    def role_plan(r_extra):
+        r, plan = tag_plan(r_extra)
+        return r, {aid: tuple(sorted(x for x in v.split() if "Role-" in x) for v in pv) for aid, pv in plan.items()
+                   if any("Role-" in x for x in pv)}
+    r, rp = role_plan(", role_tags: [iis, Role-SQL, Exchange]")
+    check(r.returncode == 0
+          and set(rp.get("aid2", ((), ()))[0]) <= earned["aid2"] and set(rp.get("aid4", ((), ()))[0]) <= earned["aid4"]
+          and "FalconGroupingTags/Role-IIS" in rp.get("aid2", ((), ()))[0]
+          and "FalconGroupingTags/Role-SQL" in rp.get("aid4", ((), ()))[0]
+          and rp.get("aid4", ((), ()))[1] == ["FalconGroupingTags/Role-Exchange"]
+          and not any("Role-Print" in x or "Role-Legacy" in x for v in rp.values() for pv in v for x in pv)
+          and "aid1" not in rp
+          and "FalconGroupingTags/Role-Exchange" in rp.get("aid13", ((), ()))[0]
+          and "Exchange 1 (1 on LogicMonitor evidence alone)" in r.stdout,
+          f"Role- tags: allow-listed roles added (names normalised), one no longer earned removed; an unlisted role "
+          f"(Print), a hand-made Role- tag and a workstation untouched: {rp} "
+          f"{[x for x in r.stdout.splitlines() if x.startswith('Role- tags on')]}")
+    conn.commit()
+    r, rp = role_plan("")
+    check(r.returncode == 0 and not rp, f"role_tags empty: Role- tags neither added nor removed: {rp}")
+    r, _ = role_plan(", role_tags: [IIS, Webserver]")
+    check(r.returncode == 2 and "Webserver" in r.stdout, f"a role_tags name that isn't a role: refuses (rc {r.returncode})")
+    cur.execute("INSERT INTO collector_runs (collector, started_at, finished_at, status) "
+                "VALUES ('server_roles', now(), now(), 'error')")
+    conn.commit()
+    r, _ = role_plan(", role_tags: [IIS]")
+    check(r.returncode == 2 and "server_roles run is error" in r.stdout,
+          f"last server_roles run failed: refuses Role- tags rather than strip them (rc {r.returncode})")
+    cur.execute("DELETE FROM server_roles WHERE host_key LIKE 'rt-_'")
+    cur.execute("UPDATE assets SET tags = array_remove(array_remove(tags, 'FalconGroupingTags/Role-Legacy'), "
+                "'FalconGroupingTags/Role-Exchange') WHERE source_asset_id IN ('aid2', 'aid4')")
+    cur.execute("DELETE FROM collector_runs WHERE collector = 'server_roles' AND started_at = finished_at")
     conn.commit()
 
     def published_run(cfg_path=cfgp):

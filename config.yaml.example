@@ -441,6 +441,11 @@ falcon_tag_sync:
                                    # (last confirmed patch older than risk_nopatch_days; no patch data = no tag)
   risk_nopatch_days: 90
   max_risk_age_hours: 36           # Risk- tags need ok runs of falcon_hosts, falcon_spotlight, falcon_patches
+  role_tags: []                    # owner approved 2026-12-22: Role-<Name> for these roles only (allow-list;
+                                   # empty = off), from the server_roles table, e.g. [IIS, SQL, Exchange, DC].
+                                   # Names as in server_roles.py / server_roles.roles. A server can carry several.
+                                   # Role- tags for roles not listed are never touched.
+  max_roles_age_hours: 36          # Role- tags need an ok / partial server_roles run this recent
   # plan_out: "reports/falcon-tag-plan.csv"
 # tools/falcon_group_sync.py: a Falcon DYNAMIC host group per managed tag value (rule: hosts carrying the tag),
 # plus combos, so tagged servers land in groups without building them by hand. Creates / updates only groups it
@@ -448,7 +453,8 @@ falcon_tag_sync:
 # Credentials: falcon_group_sync.client_id / client_secret in secrets.yaml (Host groups: Read + Write), else the
 # falcon_tag_sync writer client (add Host groups: Write to it).
 falcon_group_sync:
-  tag_prefixes: ["Exposure-", "Role-"]   # tag values under these get a group (add "Risk-", "Team-" / "Patch-" if wanted)
+  tag_prefixes: ["Exposure-", "Role-"]   # tag values under these get a group (add "Risk-", "Team-" / "Patch-" if wanted);
+                                         # with Role-, the falcon_tag_sync.role_tags roles get theirs up front
   name_prefix: "Auto "                   # group name = prefix + tag value, e.g. "Auto Exposure-WAN"
   max_changes: 50                        # ASSUMED safety cap: refuse a plan changing more groups than this
   rule_template: "tags:'{tag}'"          # UNVERIFIED rule syntax: compare with --rules on a group built by hand
