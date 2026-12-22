@@ -958,3 +958,9 @@ and a regular sweep for leftover tags. Docs-only.
 Owner: Cyber Security has standing approval to judge and act on clinically or business-urgent requests; routine
 requests go through the approval path. Review periods are not set yet, so the page is marked interim and the
 removal date says "shortest period that covers the need" until a standard is confirmed. Docs-only.
+
+## 2026-12-23 — USB one-pager: AllowUSB has approved standing uses as well as emergencies
+
+Owner: route B is not emergency only; media ingest workstations and technician laptops that deliver firmware are
+genuine standing cases. Split into B1 (approved standing use, review date) and B2 (emergency, removal date), both
+Highest risk; leftover-tag sweep checks for a B1 record or open B2 ticket. Docs-only.

@@ -27,12 +27,14 @@ Choose the **lowest-risk route that meets the need**. Risk is how much unknown s
 | **Low** | **A2. Issued batch** (serial pattern) | Units whose serials match the pattern | A batch of drives the organisation bought and issued |
 | **Medium** | **A1. One model** (Vendor ID + Product ID) | Every unit of that model, on any PC, including one bought privately | Medical devices that show up as storage (to export readings or images), other specialist equipment |
 | **High** | **A1. Whole vendor** (Vendor ID only) | Everything that vendor makes, on any PC | Only a specialist vendor that makes no general-purpose storage |
-| **Highest: emergency only** | **B. Tag the host `AllowUSB`** | Any storage device, from any source, on that PC | An urgent clinical or operational need that can't wait for route A, such as images from a third party that must be loaded now |
+| **Highest** | **B1. Tag the host `AllowUSB`: approved standing use** | Any storage device, from any source, on that PC | A dedicated machine whose job needs it: a media ingest workstation (third-party images on USB or DVD), a technician laptop that delivers firmware |
+| **Highest** | **B2. Tag the host `AllowUSB`: emergency** | As B1, for a short time | An urgent clinical or business need that can't wait for route A |
 
 - **A1 for a common model:** treat it as **High**. Allowing a popular consumer stick or drive model by Vendor ID +
   Product ID opens it to anyone who owns one.
-- **Route B is the last resort.** It turns off the storage block for that PC entirely. Use it only in an emergency,
-  for as short a time as possible, and only when no route A option can work in time.
+- **Route B turns off the storage block for that PC entirely.** Use it only for a named machine whose job
+  genuinely needs it (B1, through the approval path), or in an emergency (B2, as short as possible). It's never for
+  general-use desks or for convenience.
 - **Not used:** user-based exceptions (allowing a person or AD group). Every request goes down route A or B.
 
 ## 1. Get the device details (route A)
@@ -73,22 +75,29 @@ Choose the **lowest-risk route that meets the need**. Risk is how much unknown s
 6. Click **Add exception**, then **Save**, then **Save** again.
 7. Allow about 5 minutes for the change to reach PCs, then unplug the device and plug it back in.
 
-## 2B. Tag the host (emergency only)
+## 2B. Tag the host (B1 standing use, B2 emergency)
 
 1. In Falcon host management, add the grouping tag **`AllowUSB`** to the workstation. Falcon stores it as
    `FalconGroupingTags/AllowUSB`.
 2. The PC joins the AllowUSB dynamic group on its own, and that group's policy permits USB devices.
 3. Allow about 5 minutes for the change to reach the PC, then reconnect the device.
-4. **Remove the tag when the emergency is over,** or by the removal date in the ticket, whichever comes first.
+4. **Remove the tag:**
+   - **B1:** when the machine's role changes, or at review if it's no longer needed.
+   - **B2:** when the emergency is over, or by the removal date in the ticket, whichever comes first.
 
 **Keep it accountable:**
-- Record in the ticket: the PC, the reason it couldn't wait, the requester, who approved (or that it was an urgent
-  call by Cyber Security) and a **removal date**. The standard period is to be confirmed; until then, set the
-  shortest period that covers the need.
-- Keep the ticket open until the tag is removed.
-- If the need turns out to be ongoing, move it to a route A exception and remove the tag.
-- Check for leftovers regularly by searching hosts for the tag. Any PC still tagged without an open ticket gets
-  the tag removed.
+- **Record in the ticket:**
+  - the PC;
+  - the reason (for B1, the machine's role; for B2, why it couldn't wait);
+  - the requester;
+  - who approved, or that it was an urgent call by Cyber Security;
+  - for B1, a **review date**; for B2, a **removal date**.
+
+  Standard periods are to be confirmed. Until then, set the shortest period that covers the need.
+- **B2:** keep the ticket open until the tag is removed. If the need turns out to be ongoing, either move it to a
+  route A exception or put it through approval as B1.
+- **Leftover tags:** search hosts for the tag regularly. Any PC still tagged without an approved B1 record or an
+  open B2 ticket gets the tag removed.
 
 ## If it still doesn't work
 
