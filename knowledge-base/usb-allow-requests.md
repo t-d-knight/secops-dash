@@ -3,8 +3,13 @@
 How a request to let a blocked USB storage device work is approved and actioned.
 
 - **Who:** Cyber Security does every step, and all changes are made in CrowdStrike Falcon.
-- **Approval first:** a request needs sign-off from both approvers in the current approval path, recorded in the
-  ticket, before any change is made.
+- **Approval:**
+  - **Routine requests** need sign-off from both approvers in the current approval path, recorded in the ticket,
+    before any change is made.
+  - **Clinically or business-urgent requests:** Cyber Security has standing approval to make the call and act
+    straight away. Examples: legal needs files from a drive now; temperature sensor data can't otherwise be loaded.
+    Record the reason in the ticket.
+- **Status:** interim process. Review periods are still to be set.
 
 **Only mass storage is restricted.** USB sticks, external drives, card readers and optical drives are blocked.
 Every other device type (keyboards, mice, printers, cameras, audio, phones, most medical equipment) is allowed and
@@ -77,7 +82,9 @@ Choose the **lowest-risk route that meets the need**. Risk is how much unknown s
 4. **Remove the tag when the emergency is over,** or by the removal date in the ticket, whichever comes first.
 
 **Keep it accountable:**
-- Record in the ticket: the PC, the reason it couldn't wait, the requester, the approvals and a **removal date**.
+- Record in the ticket: the PC, the reason it couldn't wait, the requester, who approved (or that it was an urgent
+  call by Cyber Security) and a **removal date**. The standard period is to be confirmed; until then, set the
+  shortest period that covers the need.
 - Keep the ticket open until the tag is removed.
 - If the need turns out to be ongoing, move it to a route A exception and remove the tag.
 - Check for leftovers regularly by searching hosts for the tag. Any PC still tagged without an open ticket gets

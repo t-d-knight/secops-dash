@@ -952,3 +952,9 @@ lowest-risk route that meets the need". Docs-only.
 Owner: route B is the nuclear option, emergency only. Table row now "Highest: emergency only" with an urgent-need
 example; 2B requires a removal date in the ticket, removal when the emergency ends, moving ongoing needs to route A,
 and a regular sweep for leftover tags. Docs-only.
+
+## 2026-12-23 — USB one-pager: urgent requests and interim status
+
+Owner: Cyber Security has standing approval to judge and act on clinically or business-urgent requests; routine
+requests go through the approval path. Review periods are not set yet, so the page is marked interim and the
+removal date says "shortest period that covers the need" until a standard is confirmed. Docs-only.
