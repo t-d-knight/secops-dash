@@ -921,3 +921,9 @@ dynamic group permitting USB, e.g. PCs ingesting radiology images from third par
 broad (medical devices, known vendors: VID + PID or vendor only, no serial) and particular (organisation-issued
 devices: Combined ID with serial, or a serial pattern). Placeholder tag name and setup steps removed. e2e: 328 pass,
 the 3 known date-dependent failures only; docs-only.
+
+## 2026-12-23 — USB one-pager: only mass storage is restricted
+
+Owner: Device Control restricts mass storage only; other device types are allowed. One-pager says so up front,
+always puts exceptions under Mass storage, and narrows the medical example to devices that present as storage.
+Docs-only; e2e as before (328 pass, 3 known date-dependent failures).

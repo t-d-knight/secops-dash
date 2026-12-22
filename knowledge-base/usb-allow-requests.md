@@ -3,11 +3,17 @@
 For ICT staff handling a request to let a USB device work where Falcon Device Control blocks it. Background and
 detail are in [falcon-device-control.md](falcon-device-control.md).
 
+**Only mass storage is restricted.** USB sticks, external drives, card readers and optical drives are blocked.
+Every other device type (keyboards, mice, printers, cameras, audio, phones, most medical equipment) is allowed and
+needs no exception. A device that combines storage with something else, such as a printer with a card slot, keeps
+working; only its storage part is blocked. If the block event shows a class other than Mass storage, the policy
+has changed: check with the Device Control owner before adding anything.
+
 ## Pick the route
 
 | Request | Route | Example |
 | --- | --- | --- |
-| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model or vendor** | Medical devices, a scanner or label printer model |
+| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model or vendor** | Medical devices that show up as storage (to export readings or images), a known vendor's drives |
 | One particular device the organisation has issued | **A2. Allow that device (with serial)** | A sanctioned drive, such as one issued for learning and development |
 | A workstation that must take media from many different, unknown sources | **B. Tag the host `AllowUSB`** | A PC ingesting radiology images from third parties on USB or DVD |
 
@@ -33,8 +39,8 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 
 1. **Where:** in each CID where the device is used, go to **Device control > Device policies > CID-wide exceptions**.
    An exception only applies in the CID it's made in.
-2. **Class:** expand the **same class as the block event**, usually **Mass storage**, and click **Add exception**.
-   Don't use **Any class** unless the event says Any class. An Any class exception doesn't unblock a USB stick.
+2. **Class:** expand **Mass storage** and click **Add exception**. Don't use **Any class**: an Any class exception
+   doesn't unblock a USB stick.
 3. **Fill in** with **Manual entry** for A1, or **Combined ID** for A2:
 
    | Route | Vendor ID | Product ID | Serial | Covers |
@@ -69,7 +75,7 @@ secops-dash's tag sync never adds or removes `AllowUSB`, because it's outside th
 ## If it still doesn't work
 
 - **Too soon:** wait longer, then re-plug.
-- **Wrong class:** the exception has to be in the class the event shows.
+- **Wrong class:** the exception has to be under Mass storage, not Any class.
 - **Wrong CID:** the exception has to be in the CID the PC is in.
 - **Hex ID:** Vendor and Product IDs must be decimal.
 - **Wildcard:** `*` only works with *Allow wildcards* ticked.
