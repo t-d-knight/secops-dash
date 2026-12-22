@@ -15,8 +15,8 @@ one-pager: [usb-allow-requests.md](usb-allow-requests.md).
   Analyst can view device activity. A custom role needs the whole Device Control permission group.
 - **When a change applies:** on Windows, a policy or exception applies the next time a device is connected, or at
   reboot. A device already plugged in isn't affected until then. On macOS it applies straight away.
-- **Delay:** changes take a while to reach hosts. Wait before testing, then unplug and re-plug. In our testing, a
-  test made straight after saving looked like a failure.
+- **Delay:** changes take about 5 minutes or less to reach an online host (tested 2026-12-23). Wait before testing,
+  then unplug and re-plug. A test made straight after saving can look like a failure.
 
 ## Policies
 

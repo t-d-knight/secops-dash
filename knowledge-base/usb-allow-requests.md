@@ -1,7 +1,6 @@
-# Allowing a blocked USB device: one-pager
+# Allowing a blocked USB storage device
 
-For ICT staff handling a request to let a USB device work where Falcon Device Control blocks it. Background and
-detail are in [falcon-device-control.md](falcon-device-control.md).
+For ICT staff handling a request to let a USB device work where Falcon Device Control blocks it.
 
 **Only mass storage is restricted.** USB sticks, external drives, card readers and optical drives are blocked.
 Every other device type (keyboards, mice, printers, cameras, audio, phones, most medical equipment) is allowed and
@@ -13,7 +12,7 @@ has changed: check with the Device Control owner before adding anything.
 
 | Request | Route | Example |
 | --- | --- | --- |
-| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model or vendor** | Medical devices that show up as storage (to export readings or images), a known vendor's drives |
+| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model and vendor** | Medical devices that show up as storage (to export readings or images), a known vendor's drives |
 | One particular device the organisation has issued | **A2. Allow that device (with serial)** | A sanctioned drive, such as one issued for learning and development |
 | A workstation that must take media from many different, unknown sources | **B. Tag the host `AllowUSB`** | A PC ingesting radiology images from third parties on USB or DVD |
 
@@ -26,14 +25,12 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 2. In Falcon, go to **Endpoint security > Device control > Activity** (or **Device blocks**) and open the event.
    Note down:
    - the **device class** (Mass storage, Imaging and so on);
-   - **Vendor ID** and **Product ID**;
+   - **Vendor ID** and **Product ID**. Device Manager also has them (device > Properties > Details > Hardware Ids),
+     but in hex (`VID_0781`). Falcon wants decimal: in PowerShell, `[Convert]::ToInt32('0781',16)` gives `1921`;
    - the **serial**;
    - the **Combined ID**.
 
    The event already shows these in the format the exception form wants.
-3. You can also use the SecOps Dashboard: Endpoint Identity > "Blocked USB devices". It updates overnight, and its
-   IDs are **hex**. Falcon wants **decimal**: `0781` becomes `1921`. In PowerShell:
-   `[Convert]::ToInt32('0781',16)`.
 
 ## 2A. Add a device exception
 
@@ -55,14 +52,14 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 5. **Description:** what the device is, who asked, and the ticket number. It's the only record of why the exception
    exists.
 6. Click **Add exception**, then **Save**, then **Save** again.
-7. Wait a while for the change to reach PCs, then unplug the device and plug it back in.
+7. Allow about 5 minutes for the change to reach PCs, then unplug the device and plug it back in.
 
 ## 2B. Tag the host
 
 1. In Falcon host management, add the grouping tag **`AllowUSB`** to the workstation. Falcon stores it as
    `FalconGroupingTags/AllowUSB`.
 2. The PC joins the AllowUSB dynamic group on its own, and that group's policy permits USB devices.
-3. Wait for the change to reach the PC, then reconnect the device.
+3. Allow about 5 minutes for the change to reach the PC, then reconnect the device.
 4. To end the access, remove the tag.
 
 **Keep it accountable:**
@@ -70,11 +67,9 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 - Review the list now and then: search hosts by the tag.
 - The tag allows every device on that PC, so use it only where route A can't work.
 
-secops-dash's tag sync never adds or removes `AllowUSB`, because it's outside the prefixes the sync manages.
-
 ## If it still doesn't work
 
-- **Too soon:** wait longer, then re-plug.
+- **Too soon:** changes take up to about 5 minutes. Wait, then re-plug.
 - **Wrong class:** the exception has to be under Mass storage, not Any class.
 - **Wrong CID:** the exception has to be in the CID the PC is in.
 - **Hex ID:** Vendor and Product IDs must be decimal.

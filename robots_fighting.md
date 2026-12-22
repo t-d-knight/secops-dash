@@ -927,3 +927,9 @@ the 3 known date-dependent failures only; docs-only.
 Owner: Device Control restricts mass storage only; other device types are allowed. One-pager says so up front,
 always puts exceptions under Mass storage, and narrows the medical example to devices that present as storage.
 Docs-only; e2e as before (328 pass, 3 known date-dependent failures).
+
+## 2026-12-23 — USB one-pager made standalone for a work instruction
+
+Owner will lift it into a work instruction / service desk solution: links to other docs and the SecOps dashboard
+removed, Device Manager (hex IDs) given as the alternative source with the decimal conversion, and the owner-tested
+delay (about 5 minutes or less) used in place of "a while" here and in the reference notes. Docs-only.
