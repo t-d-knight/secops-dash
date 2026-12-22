@@ -5,18 +5,18 @@ detail are in [falcon-device-control.md](falcon-device-control.md).
 
 ## Pick the route
 
-| Request | Route | Scope |
+| Request | Route | Example |
 | --- | --- | --- |
-| A specific device type the organisation relies on (medical equipment, a scanner, a label printer) | **A. Allow the device (VID + PID)** | Every PC in every CID |
-| One particular device, such as a single approved drive | **A, narrowed with the serial** | That device only |
-| A workstation that genuinely needs many different devices ad hoc (clinical engineering, imaging, a support bench) | **B. Bypass the host (tag)** | That PC only, any device |
+| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model or vendor** | Medical devices, a scanner or label printer model |
+| One particular device the organisation has issued | **A2. Allow that device (with serial)** | A sanctioned drive, such as one issued for learning and development |
+| A workstation that must take media from many different, unknown sources | **B. Tag the host `AllowUSB`** | A PC ingesting radiology images from third parties on USB or DVD |
 
 We **don't** use user-based exceptions (allowing a person or AD group). Every request goes down route A or B.
-Prefer A where it fits: it allows one known device and keeps the block for everything else.
+Prefer A where it fits: it allows known devices and keeps the block for everything else on that PC.
 
-## 1. Get the device details
+## 1. Get the device details (route A)
 
-1. Have the device plugged into the PC where it's blocked, so a block event exists.
+1. Have the device plugged into a PC where it's blocked, so a block event exists.
 2. In Falcon, go to **Endpoint security > Device control > Activity** (or **Device blocks**) and open the event.
    Note down:
    - the **device class** (Mass storage, Imaging and so on);
@@ -29,45 +29,42 @@ Prefer A where it fits: it allows one known device and keeps the block for every
    IDs are **hex**. Falcon wants **decimal**: `0781` becomes `1921`. In PowerShell:
    `[Convert]::ToInt32('0781',16)`.
 
-## 2A. Allow the device (VID + PID)
+## 2A. Add a device exception
 
 1. **Where:** in each CID where the device is used, go to **Device control > Device policies > CID-wide exceptions**.
    An exception only applies in the CID it's made in.
 2. **Class:** expand the **same class as the block event**, usually **Mass storage**, and click **Add exception**.
    Don't use **Any class** unless the event says Any class. An Any class exception doesn't unblock a USB stick.
-3. **Fill in:**
-   - **Manual entry:** Vendor ID and Product ID in decimal, serial **blank**. That covers every unit of that model.
-   - **For one device only:** use **Combined ID** and paste it from the event.
-   - **For a block of serials:** Manual entry, tick **Allow wildcards**, then a pattern such as `ABC123*`.
+3. **Fill in** with **Manual entry** for A1, or **Combined ID** for A2:
+
+   | Route | Vendor ID | Product ID | Serial | Covers |
+   | --- | --- | --- | --- | --- |
+   | A1, one model | decimal | decimal | blank | every unit of that model |
+   | A1, whole vendor | decimal | blank | blank | everything that vendor makes, so only for a vendor you trust outright |
+   | A2, one device | from the Combined ID | | | that unit only |
+   | A2, an issued batch | decimal | decimal | pattern, e.g. `ABC123*`, with **Allow wildcards** ticked | the batch |
+
+   Without *Allow wildcards* ticked, `*` is matched literally and matches nothing.
 4. **Permissions:** Full access, or Read only if that's all that's needed.
 5. **Description:** what the device is, who asked, and the ticket number. It's the only record of why the exception
    exists.
 6. Click **Add exception**, then **Save**, then **Save** again.
 7. Wait a while for the change to reach PCs, then unplug the device and plug it back in.
 
-## 2B. Bypass the host (tag)
+## 2B. Tag the host
 
-**Day to day:** add the grouping tag **`DeviceControl-Bypass`** to the workstation in Falcon host management. The
-PC joins the bypass group by itself, and the bypass policy applies at the next device connection. To remove the
-bypass, remove the tag.
-
-**One-time setup, per CID**, done by a Device Control Manager:
-1. **Group:** a dynamic host group whose rule is "carries the tag `DeviceControl-Bypass`".
-2. **Policy:** a Device Control policy, preferably a copy of the enforcing policy set to **Monitor only**.
-   - The PC can then use any device.
-   - Every use is still logged as a policy violation, so it shows on the dashboard's "Policy violations (monitor
-     only)" panel.
-   - The alternative is an enforcing policy with Mass storage on Full access. It allows the same, but leaves no
-     record.
-3. **Assignment:** assign that policy to the group, with **higher precedence than the enforcing policy**.
-4. **Tags tooling:** secops-dash's tag sync never adds or removes this tag, because it is outside the prefixes the
-   sync manages. The group sync can create the dynamic group if `DeviceControl-` is added to its `tag_prefixes`.
-   Assigning the policy is always done by hand.
+1. In Falcon host management, add the grouping tag **`AllowUSB`** to the workstation. Falcon stores it as
+   `FalconGroupingTags/AllowUSB`.
+2. The PC joins the AllowUSB dynamic group on its own, and that group's policy permits USB devices.
+3. Wait for the change to reach the PC, then reconnect the device.
+4. To end the access, remove the tag.
 
 **Keep it accountable:**
-- Log every tagged PC, with the reason, in a ticket.
+- Log every tagged PC, with the reason and the requester, in a ticket.
 - Review the list now and then: search hosts by the tag.
-- A bypass covers every device on that PC, so use it only where route A can't work.
+- The tag allows every device on that PC, so use it only where route A can't work.
+
+secops-dash's tag sync never adds or removes `AllowUSB`, because it's outside the prefixes the sync manages.
 
 ## If it still doesn't work
 
@@ -76,5 +73,5 @@ bypass, remove the tag.
 - **Wrong CID:** the exception has to be in the CID the PC is in.
 - **Hex ID:** Vendor and Product IDs must be decimal.
 - **Wildcard:** `*` only works with *Allow wildcards* ticked.
-- **Still blocked:** open the newest block event to see which policy applied. A PC that is still blocked after
-  tagging usually means the bypass policy's precedence is below the enforcing one.
+- **Still blocked:** open the newest block event to see which policy applied. A tagged PC that's still blocked
+  usually means the AllowUSB policy sits below the enforcing policy in precedence, or the PC isn't in the group yet.

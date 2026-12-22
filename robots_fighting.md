@@ -913,3 +913,11 @@ short how-to: IDs from the block event (dashboard shows hex, Falcon wants decima
   `DeviceControl-Bypass` -> dynamic group -> permissive policy; no user-based exceptions. Suggests the bypass
   policy be Monitor only so use stays visible. Ops guide section now points at both.
 - e2e: 328 pass; the 3 known date-dependent failures (before ~11:00 AEDT) only. Docs-only change.
+
+## 2026-12-23 — USB one-pager: the real AllowUSB tag and use cases
+
+Owner: the host route is the existing grouping tag `AllowUSB` (FalconGroupingTags/AllowUSB) that puts the PC in a
+dynamic group permitting USB, e.g. PCs ingesting radiology images from third parties on USB/DVD. Device route split:
+broad (medical devices, known vendors: VID + PID or vendor only, no serial) and particular (organisation-issued
+devices: Combined ID with serial, or a serial pattern). Placeholder tag name and setup steps removed. e2e: 328 pass,
+the 3 known date-dependent failures only; docs-only.
