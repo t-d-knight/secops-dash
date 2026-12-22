@@ -25,9 +25,12 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 2. In Falcon, go to **Endpoint security > Device control > Activity** (or **Device blocks**) and open the event.
    Note down:
    - the **device class** (Mass storage, Imaging and so on);
-   - **Vendor ID** and **Product ID**. Device Manager also has them (device > Properties > Details > Hardware Ids),
-     but in hex (`VID_0781`). Falcon wants decimal: in PowerShell, `[Convert]::ToInt32('0781',16)` gives `1921`;
-   - the **serial**;
+   - **Vendor ID** and **Product ID**. Device Manager also has them: under **Disk drives**, open the drive, then
+     Properties > Details > **Parent**, e.g. `USB\VID_0781&PID_5581\4C530001234567` (VID, PID, then the serial).
+     Ignore the drive's own Hardware Ids (`USBSTOR\Disk&Ven_…&Prod_…`): those are names, not IDs. Device Manager
+     shows hex; Falcon wants decimal. In PowerShell, `[Convert]::ToInt32('0781',16)` gives `1921`;
+   - the **serial**. If it contains `&` (e.g. `7&1a2b3c4&0`), Windows made it up because the device reports no
+     serial: allow it by model (A1), not by serial;
    - the **Combined ID**.
 
    The event already shows these in the format the exception form wants.

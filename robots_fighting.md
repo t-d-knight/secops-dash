@@ -933,3 +933,9 @@ Docs-only; e2e as before (328 pass, 3 known date-dependent failures).
 Owner will lift it into a work instruction / service desk solution: links to other docs and the SecOps dashboard
 removed, Device Manager (hex IDs) given as the alternative source with the decimal conversion, and the owner-tested
 delay (about 5 minutes or less) used in place of "a while" here and in the reference notes. Docs-only.
+
+## 2026-12-23 — USB one-pager: Device Manager IDs come from the Parent property
+
+Owner found VID/PID under the disk's Parent, not Hardware Ids. Correct: a stick's disk device sits on USBSTOR, whose
+Hardware Ids carry vendor/product names; the numeric VID/PID and serial are on the parent USB device. One-pager now
+says Parent, warns off the USBSTOR names, and notes a serial containing & is made up by Windows. Docs-only.
