@@ -896,3 +896,9 @@ follows falcon_tag_sync.risk_nopatch_days, so changing the days doesn't orphan t
   left out, role processes left out, max_share. Identifier check clean.
 - **Not verified:** live NG-SIEM query size with 200 aids per `in()`, and result volume; Discover record count
   on the live tenant (the probe stops at 500000).
+
+## 2026-12-23 — ops guide: allowing a blocked USB device
+
+TK tested Device Control: a CID-wide exception under Any class does not unblock a USB stick; under Mass storage with
+the serial blank it does, and only in the CID where it is made (changes take a while to reach PCs). Ops guide gets a
+short how-to: IDs from the block event (dashboard shows hex, Falcon wants decimal), class, format, save, re-plug.

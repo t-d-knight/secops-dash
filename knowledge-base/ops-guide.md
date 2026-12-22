@@ -142,6 +142,26 @@ Start each day on the Worklist, each week with the reports, and each quarter wit
 
 - **Servers report**, Mondays. Each owner team also gets its own copy under `Servers/Owners/<Team>/`, cut to the servers carrying its Falcon `Team-` tag; servers with no owner are in `Servers/Owners/Unassigned/`. A server with two owner teams is in both. The `Team-` tags are copied from LogicMonitor into Falcon by a separate tag sync, which isn't running on a schedule yet. Until it is, servers without a tag all land in `Unassigned/`, and a team's folder may be missing or out of date. If yours is, use the region copy. In the region copy, use the workbook's filters (Site, OU, product) to cut it to your own servers. The "No sensor" page lists servers to bring under Falcon, or to record why they can't be.
 
+### Allowing a blocked USB device
+
+The blocked-USB panels show what Falcon Device Control stopped. To allow a device, add an exception in Falcon
+(this tool only reads; it never changes Device Control).
+
+1. **Get the device's IDs.** In Falcon, Device control > Activity (or Device blocks): open the block event. It shows
+   the Vendor ID, Product ID, serial and Combined ID in the format the exception form wants. The dashboard's
+   "Blocked USB devices" table shows the IDs in **hex** (`VID 0781 PID 5581`); Falcon's form wants **decimal**
+   (`0781` -> `1921`; PowerShell: `[Convert]::ToInt32('0781',16)`).
+2. **Add it in the right place.** Device control > Device policies > CID-wide exceptions, in the CID the PCs belong
+   to (an exception applies only in the CID it's made in; with several CIDs, add it in each). Put it under
+   **Mass storage**, the class the block came from. An exception under **Any class** does not unblock a USB
+   stick (tested 2026-12-23): Any class is for devices that fit none of the named classes.
+3. **Format.** One device: Combined ID (decimal VID, decimal PID and serial joined by underscores, copied from the
+   event). Every device of that model: Manual entry with VID and PID, serial **blank**. A run of serials: Manual
+   entry, tick **Allow wildcards**, then a pattern such as `ABC123*` (without the tick, `*` is matched literally).
+4. Choose Full access (or Read only), add a description of who asked and why, then **Save** and **Save** again.
+5. **Give it time.** The change takes a while to reach PCs. Then unplug the device and plug it back in. A test made
+   straight after saving can look like a failure.
+
 ## Reading the numbers
 
 The open vulnerability count is the least useful number in the tool. Read rates and direction instead, and check these points before quoting anything.
