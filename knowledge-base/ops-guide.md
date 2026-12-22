@@ -144,23 +144,10 @@ Start each day on the Worklist, each week with the reports, and each quarter wit
 
 ### Allowing a blocked USB device
 
-The blocked-USB panels show what Falcon Device Control stopped. To allow a device, add an exception in Falcon
-(this tool only reads; it never changes Device Control).
-
-1. **Get the device's IDs.** In Falcon, Device control > Activity (or Device blocks): open the block event. It shows
-   the Vendor ID, Product ID, serial and Combined ID in the format the exception form wants. The dashboard's
-   "Blocked USB devices" table shows the IDs in **hex** (`VID 0781 PID 5581`); Falcon's form wants **decimal**
-   (`0781` -> `1921`; PowerShell: `[Convert]::ToInt32('0781',16)`).
-2. **Add it in the right place.** Device control > Device policies > CID-wide exceptions, in the CID the PCs belong
-   to (an exception applies only in the CID it's made in; with several CIDs, add it in each). Put it under
-   **Mass storage**, the class the block came from. An exception under **Any class** does not unblock a USB
-   stick (tested 2026-12-23): Any class is for devices that fit none of the named classes.
-3. **Format.** One device: Combined ID (decimal VID, decimal PID and serial joined by underscores, copied from the
-   event). Every device of that model: Manual entry with VID and PID, serial **blank**. A run of serials: Manual
-   entry, tick **Allow wildcards**, then a pattern such as `ABC123*` (without the tick, `*` is matched literally).
-4. Choose Full access (or Read only), add a description of who asked and why, then **Save** and **Save** again.
-5. **Give it time.** The change takes a while to reach PCs. Then unplug the device and plug it back in. A test made
-   straight after saving can look like a failure.
+The blocked-USB panels show what Falcon Device Control stopped. This tool only reads; allowing a device is done in
+Falcon. How to get the device's details and which route to take (allow the device by Vendor and Product ID, or tag
+a workstation for the bypass policy): [usb-allow-requests.md](usb-allow-requests.md). Background on how Device
+Control policies and exceptions behave: [falcon-device-control.md](falcon-device-control.md).
 
 ## Reading the numbers
 

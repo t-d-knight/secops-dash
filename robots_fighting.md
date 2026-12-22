@@ -902,3 +902,14 @@ follows falcon_tag_sync.risk_nopatch_days, so changing the days doesn't orphan t
 TK tested Device Control: a CID-wide exception under Any class does not unblock a USB stick; under Mass storage with
 the serial blank it does, and only in the CID where it is made (changes take a while to reach PCs). Ops guide gets a
 short how-to: IDs from the block event (dashboard shows hex, Falcon wants decimal), class, format, save, re-plug.
+
+## 2026-12-23 — Device Control reference + USB allow-request one-pager
+
+- `knowledge-base/falcon-device-control.md`: our own summary of the vendor Device Control doc (policies, classes,
+  exception precedence and formats, CID-wide scope, wildcards, data sources, limits, troubleshooting) plus tested
+  findings (Any class does not unblock a stick; changes take a while). The vendor PDF stays out of the repo.
+- `knowledge-base/usb-allow-requests.md`: one-pager for ICT staff. Owner decisions 2026-12-23: two routes only,
+  device allow by VID + PID (preferred, e.g. medical devices, fleet-wide) or host bypass by grouping tag
+  `DeviceControl-Bypass` -> dynamic group -> permissive policy; no user-based exceptions. Suggests the bypass
+  policy be Monitor only so use stays visible. Ops guide section now points at both.
+- e2e: 328 pass; the 3 known date-dependent failures (before ~11:00 AEDT) only. Docs-only change.
