@@ -946,3 +946,9 @@ Owner: Cyber Security actions every request in Falcon, after sign-off from both 
 (role titles kept out of the public repo). Route table now ranked by risk (Low: one device / issued batch by serial;
 Medium: one model by VID+PID, High if a common consumer model; High: whole vendor, AllowUSB host tag) with "pick the
 lowest-risk route that meets the need". Docs-only.
+
+## 2026-12-23 — USB one-pager: AllowUSB host tag is emergency only
+
+Owner: route B is the nuclear option, emergency only. Table row now "Highest: emergency only" with an urgent-need
+example; 2B requires a removal date in the ticket, removal when the emergency ends, moving ongoing needs to route A,
+and a regular sweep for leftover tags. Docs-only.
