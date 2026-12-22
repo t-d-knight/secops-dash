@@ -1,23 +1,33 @@
 # Allowing a blocked USB storage device
 
-For ICT staff handling a request to let a USB device work where Falcon Device Control blocks it.
+How a request to let a blocked USB storage device work is approved and actioned.
+
+- **Who:** Cyber Security does every step, and all changes are made in CrowdStrike Falcon.
+- **Approval first:** a request needs sign-off from both approvers in the current approval path, recorded in the
+  ticket, before any change is made.
 
 **Only mass storage is restricted.** USB sticks, external drives, card readers and optical drives are blocked.
 Every other device type (keyboards, mice, printers, cameras, audio, phones, most medical equipment) is allowed and
 needs no exception. A device that combines storage with something else, such as a printer with a card slot, keeps
 working; only its storage part is blocked. If the block event shows a class other than Mass storage, the policy
-has changed: check with the Device Control owner before adding anything.
+has changed: stop and check within Cyber Security before adding anything.
 
 ## Pick the route
 
-| Request | Route | Example |
-| --- | --- | --- |
-| A device type the organisation relies on, from a known vendor, wherever it's plugged in | **A1. Allow the model and vendor** | Medical devices that show up as storage (to export readings or images), a known vendor's drives |
-| One particular device the organisation has issued | **A2. Allow that device (with serial)** | A sanctioned drive, such as one issued for learning and development |
-| A workstation that must take media from many different, unknown sources | **B. Tag the host `AllowUSB`** | A PC ingesting radiology images from third parties on USB or DVD |
+Choose the **lowest-risk route that meets the need**. Risk is how much unknown storage the change lets in.
 
-We **don't** use user-based exceptions (allowing a person or AD group). Every request goes down route A or B.
-Prefer A where it fits: it allows known devices and keeps the block for everything else on that PC.
+| Risk | Route | What it allows | Use for |
+| --- | --- | --- | --- |
+| **Low** | **A2. One device** (serial) | That single unit, on any PC | An organisation-issued drive, such as one for learning and development |
+| **Low** | **A2. Issued batch** (serial pattern) | Units whose serials match the pattern | A batch of drives the organisation bought and issued |
+| **Medium** | **A1. One model** (Vendor ID + Product ID) | Every unit of that model, on any PC, including one bought privately | Medical devices that show up as storage (to export readings or images), other specialist equipment |
+| **High** | **A1. Whole vendor** (Vendor ID only) | Everything that vendor makes, on any PC | Only a specialist vendor that makes no general-purpose storage |
+| **High** | **B. Tag the host `AllowUSB`** | Any storage device, from any source, on that PC | A PC ingesting radiology images from third parties on USB or DVD |
+
+- **A1 for a common model:** treat it as **High**. Allowing a popular consumer stick or drive model by Vendor ID +
+  Product ID opens it to anyone who owns one.
+- **Route B:** keep it to dedicated PCs with a clear need, such as an image ingest workstation, not general-use desks.
+- **Not used:** user-based exceptions (allowing a person or AD group). Every request goes down route A or B.
 
 ## 1. Get the device details (route A)
 
@@ -66,7 +76,7 @@ Prefer A where it fits: it allows known devices and keeps the block for everythi
 4. To end the access, remove the tag.
 
 **Keep it accountable:**
-- Log every tagged PC, with the reason and the requester, in a ticket.
+- Log every tagged PC, with the reason, the requester and the approvals, in the ticket.
 - Review the list now and then: search hosts by the tag.
 - The tag allows every device on that PC, so use it only where route A can't work.
 

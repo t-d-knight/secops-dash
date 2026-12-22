@@ -939,3 +939,10 @@ delay (about 5 minutes or less) used in place of "a while" here and in the refer
 Owner found VID/PID under the disk's Parent, not Hardware Ids. Correct: a stick's disk device sits on USBSTOR, whose
 Hardware Ids carry vendor/product names; the numeric VID/PID and serial are on the parent USB device. One-pager now
 says Parent, warns off the USBSTOR names, and notes a serial containing & is made up by Windows. Docs-only.
+
+## 2026-12-23 — USB one-pager: who actions it, approval, risk-ranked routes
+
+Owner: Cyber Security actions every request in Falcon, after sign-off from both approvers in the approval path
+(role titles kept out of the public repo). Route table now ranked by risk (Low: one device / issued batch by serial;
+Medium: one model by VID+PID, High if a common consumer model; High: whole vendor, AllowUSB host tag) with "pick the
+lowest-risk route that meets the need". Docs-only.
