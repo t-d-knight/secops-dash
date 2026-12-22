@@ -65,6 +65,18 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-22, Claude for TK: falcon_usb --full no longer wipes days NG-SIEM has aged out
+- **Status:** pushed to `main`; needs `./deploy.sh`.
+- **Why:** live, 2026-12-22: the `--full` backfill I recommended for the blocks rollup re-searched 30 days.
+  NG-SIEM holds about a week, so 22 Nov - 14 Dec came back empty and replaced the stored file-write rows
+  (usb_file_writes_daily) with nothing. Owner restoring those days from the 21 Dec dump.
+- **Changed:** a day older than `overlap_days` whose search returns nothing keeps its stored rows (file writes
+  and blocks). Recent empty days are still replaced.
+- **Verified:** e2e all passed (315): a stored day 4 days back survives `--full` with no events for it; days with
+  events still replaced, not doubled.
+- **Not verified / open:** a genuinely empty old day can't be told from an aged-out one; it keeps whatever was
+  stored, which was right when stored.
+
 ### 2026-12-22, Claude for TK: CVE watch no longer goes quiet on a misplaced watches_file
 - **Status:** pushed to `main`; needs `./deploy.sh` (cve_watch.py only, no schema or dashboard change).
 - **Why:** live, 2026-12-17: `watches_file` at the top level of config.yaml (lost indent) meant the file was

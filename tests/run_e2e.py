@@ -207,6 +207,26 @@ def main() -> int:
     check(rc == 0, "collect.py exited 0")
     print("== collect.py second run (idempotency / incremental)")
     check(run("collect.py") == 0, "second collect.py run exited 0")
+    # --full must not wipe a stored day NG-SIEM has aged out (live 2026-12-22: three weeks of file writes lost)
+    with psycopg2.connect(dbname=DB, **PG) as conn_u:
+        cur_u = conn_u.cursor()
+        cur_u.execute("""INSERT INTO usb_file_writes_daily (day, aid, user_key, device_serial, folder, category, files, bytes,
+                                                           site_label)
+                       VALUES (CURRENT_DATE - 4, 'aid1', 'old', 'OLD1', '(top level)', 'documents', 7, 70,
+                               'Riverside Health')""")
+        cur_u.execute("""INSERT INTO usb_blocks_daily (day, aid, user_key, device_id, outcome, events, attempts, site_label)
+                       VALUES (CURRENT_DATE - 4, 'aid1', 'old', 'OLD1', 'blocked', 1, 1, 'Riverside Health')""")
+        conn_u.commit()
+        check(run("collect.py", "--only", "falcon_usb", "--full") == 0, "falcon_usb --full exited 0")
+        kept = q(cur_u, "SELECT (SELECT count(*) FROM usb_file_writes_daily WHERE user_key = 'old'), "
+                      "(SELECT count(*) FROM usb_blocks_daily WHERE user_key = 'old')")[0]
+        check(kept == (1, 1), f"--full: a day NG-SIEM no longer holds keeps its stored rows: {kept}")
+        check(q(cur_u, "SELECT sum(files) FROM usb_file_writes_daily WHERE user_key <> 'old'")[0][0] == 6,
+              "--full: days with events still replaced, not doubled")
+        cur_u.execute("DELETE FROM usb_file_writes_daily WHERE user_key = 'old'")
+        cur_u.execute("DELETE FROM usb_blocks_daily WHERE user_key = 'old'")
+        conn_u.commit()
+    conn_u.close()
     # incremental open pull: only changed vulns asked for, and nothing expired (the pull isn't complete)
     cfg_inc = os.path.join(tmp, "config-incremental.yaml")
     open(cfg_inc, "w").write(CONFIG.replace("falcon_spotlight: {enabled: true, page_size: 2,",
@@ -780,7 +800,7 @@ def main() -> int:
           and usb[("jnurse", "data")][4] == "Jo Nurse", "site by aid, folder, name from the enabled lookup row")
     nouser = usb.get(("", "archives"))
     check(nouser and nouser[2] == "Lakeside Health" and nouser[5] == "", f"no user / unknown drive kept: {nouser}")
-    runs = q(cur, "SELECT stats->>'write_rows' FROM collector_runs WHERE collector = 'falcon_usb' ORDER BY started_at")
+    runs = q(cur, "SELECT stats->>'write_rows' FROM collector_runs WHERE collector = 'falcon_usb' ORDER BY started_at LIMIT 2")
     check(len(runs) == 2 and runs[0] == runs[1], f"re-pull replaces days rather than doubling: {runs}")
     sc = dict(q(cur, "SELECT scan_id, site_label FROM usb_scans"))
     check(sc == {"sc_usb1": "Riverside Health", "sc_usb2": "Lakeside Health"}, f"USB-insertion scans by host site: {sc}")
@@ -797,7 +817,7 @@ def main() -> int:
     check(nv and nv[2] == "VID_1234&PID_ABCD" and nv[5] is None and nv[6] == "1234",
           f"no user / Windows-made serial: keyed by VID&PID, NA make dropped: {nv}")
     check(blk.get(("bsmith", "blocked"), (0,) * 4)[3] == "Lakeside Health", "second site by aid")
-    runs = q(cur, "SELECT stats->>'block_rows' FROM collector_runs WHERE collector = 'falcon_usb' ORDER BY started_at")
+    runs = q(cur, "SELECT stats->>'block_rows' FROM collector_runs WHERE collector = 'falcon_usb' ORDER BY started_at LIMIT 2")
     check(len(runs) == 2 and runs[0] == runs[1] == ("3",), f"block re-pull replaces days rather than doubling: {runs}")
 
     print("== mail-flow funnel")

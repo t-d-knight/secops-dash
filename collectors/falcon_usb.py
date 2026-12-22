@@ -188,6 +188,13 @@ def _rollup(ctx: RunContext, events: Iterable[Dict[str, Any]],
     return rows, seen, noise
 
 
+def _aged_out(day: dt.date, today: dt.date, overlap: int, rows: List[Dict[str, Any]]) -> bool:
+    """An empty search for a day older than the overlap window means NG-SIEM no longer holds it (raw events age
+    out after about a week), not that nothing happened: keep what's stored. Live 2026-12-22: a --full run
+    replaced three weeks of stored file-write history with empty days."""
+    return not rows and day < today - dt.timedelta(days=overlap)
+
+
 def _replace_days(ctx: RunContext, days: List[dt.date], rows: List[Dict[str, Any]]) -> None:
     cur = ctx.conn.cursor()
     cur.execute("DELETE FROM usb_file_writes_daily WHERE day = ANY(%s::date[])", (days,))
@@ -226,6 +233,10 @@ def collect_writes(ctx: RunContext, fc: Optional[FalconClient], hosts: Dict[str,
         # a day's events can include ones the sensor stamped just outside it;
         # keep only the day being replaced so neighbouring days stay intact
         rows = [r for r in rows if r["day"] == day]
+        if _aged_out(day, today, overlap, rows):
+            ctx.log(f"{day}: nothing in NG-SIEM (aged out?); stored rows kept")
+            day += dt.timedelta(days=1)
+            continue
         _replace_days(ctx, [day], rows)
         ctx.log(f"{day}: {seen} file writes ({noise} temp files dropped) -> {len(rows)} rows")
         total_seen += seen
@@ -320,6 +331,9 @@ def collect_blocks(ctx: RunContext, fc: FalconClient, hosts: Dict[str, Tuple],
                  ctx.run_started.astimezone())
         rows, seen = _rollup_blocks(ctx, _search_day(fc, repo, query, lo, hi, timeout_s), hosts, people)
         rows = [r for r in rows if r["day"] == day]
+        if _aged_out(day, today, overlap, rows):
+            day += dt.timedelta(days=1)
+            continue
         cur.execute("DELETE FROM usb_blocks_daily WHERE day = %s", (day,))
         ctx.conn.commit()
         upsert_rows(ctx.conn, "usb_blocks_daily", rows, ["day", "aid", "user_key", "device_id", "outcome"])
