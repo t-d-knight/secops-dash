@@ -436,6 +436,11 @@ falcon_tag_sync:
                                    # (broadest source scope published to the server, from published_services:
                                    # firewall config only, never inferred), for Falcon host groups
   max_published_age_hours: 36      # Exposure- tags need a complete published_services run this recent
+  risk_tags: false                 # owner approved 2026-12-22, servers only: Risk-Unsupported (OS past end of
+                                   # support), Risk-KEV (open Spotlight finding on CISA KEV), Risk-NoPatch<N>
+                                   # (last confirmed patch older than risk_nopatch_days; no patch data = no tag)
+  risk_nopatch_days: 90
+  max_risk_age_hours: 36           # Risk- tags need ok runs of falcon_hosts, falcon_spotlight, falcon_patches
   # plan_out: "reports/falcon-tag-plan.csv"
 # tools/falcon_group_sync.py: a Falcon DYNAMIC host group per managed tag value (rule: hosts carrying the tag),
 # plus combos, so tagged servers land in groups without building them by hand. Creates / updates only groups it
@@ -443,14 +448,20 @@ falcon_tag_sync:
 # Credentials: falcon_group_sync.client_id / client_secret in secrets.yaml (Host groups: Read + Write), else the
 # falcon_tag_sync writer client (add Host groups: Write to it).
 falcon_group_sync:
-  tag_prefixes: ["Exposure-", "Role-"]   # tag values under these get a group (add "Team-" / "Patch-" if wanted)
+  tag_prefixes: ["Exposure-", "Role-"]   # tag values under these get a group (add "Risk-", "Team-" / "Patch-" if wanted)
   name_prefix: "Auto "                   # group name = prefix + tag value, e.g. "Auto Exposure-WAN"
   max_changes: 50                        # ASSUMED safety cap: refuse a plan changing more groups than this
   rule_template: "tags:'{tag}'"          # UNVERIFIED rule syntax: compare with --rules on a group built by hand
   extra_filter: ""                       # appended to every rule, e.g. "product_type_desc:'Server'"
   extra_tags: []                         # values to make groups for before any host carries them
-  combos: []                             # hosts carrying EVERY listed tag, e.g.
+  names: {}                              # display names for single-tag groups, instead of name_prefix + tag, e.g.
+  #  Risk-Unsupported: "Unsupported Software"
+  #  Risk-KEV: "KEV Flagged"
+  #  Risk-NoPatch90: "No patch in 90+ days"
+  combos: []                             # hosts carrying EVERY listed tag, or ANY with `any: true`, e.g.
   #  - {name: "IIS internet-facing", tags: [Role-IIS, Exposure-Unrestricted]}
+  #  - {name: public, group_name: "Public Exposure", any: true,     # group_name: used as-is, no name_prefix
+  #     tags: [Exposure-Unrestricted, Exposure-Geo, Exposure-Broad, Exposure-Strict]}
 notify:
   enabled: false
   healthcheck_url: null   # e.g. "https://hc-ping.com/<uuid>"

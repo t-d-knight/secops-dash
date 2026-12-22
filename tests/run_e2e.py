@@ -678,6 +678,28 @@ def main() -> int:
     check(r.returncode == 0 and "Auto Exposure-Geo: tags:'FalconGroupingTags/Exposure-Geo'" in r.stdout
           and "Auto Role-SQL (managed): tags:'FalconGroupingTags/Role-SQL'" in r.stdout,
           f"--rules lists tag rules, managed ones marked: {r.stdout[-400:]}")
+    cfg_gr = os.path.join(tmp, "config-groups-risk.yaml")
+    open(cfg_gr, "w").write(open(cfgp).read() + (
+        'falcon_group_sync: {tag_prefixes: [Exposure-, Risk-], '
+        'names: {Risk-KEV: "KEV Flagged", Risk-Unsupported: "Unsupported Software", '
+        'Risk-NoPatch90: "No patch in 90+ days"}, '
+        'combos: [{name: public, group_name: "Public Exposure", any: true, '
+        'tags: [Exposure-Unrestricted, Exposure-Geo, Exposure-Broad, Exposure-Strict]}]}\n'))
+    r = subprocess.run([sys.executable, "tools/falcon_group_sync.py", "--config", cfg_gr, "--out",
+                        os.path.join(tmp, "reports", "falcon-group-plan-risk.csv")], cwd=ROOT, capture_output=True, text=True)
+    gp = {row["group"]: (row["action"], row["assignment_rule"]) for row in
+          csv.DictReader(open(os.path.join(tmp, "reports", "falcon-group-plan-risk.csv")))}
+    check(r.returncode == 0
+          and gp.get("KEV Flagged") == ("create", "tags:'FalconGroupingTags/Risk-KEV'")
+          and gp.get("Unsupported Software") == ("create", "tags:'FalconGroupingTags/Risk-Unsupported'")
+          and gp.get("No patch in 90+ days") == ("create", "tags:'FalconGroupingTags/Risk-NoPatch90'")
+          and gp.get("Public Exposure") == ("create", "tags:'FalconGroupingTags/Exposure-Unrestricted',"
+                                                      "tags:'FalconGroupingTags/Exposure-Geo',"
+                                                      "tags:'FalconGroupingTags/Exposure-Broad',"
+                                                      "tags:'FalconGroupingTags/Exposure-Strict'")
+          and "Auto Risk-KEV" not in gp,
+          f"Risk- groups exist before any host is tagged, under their display names; Public Exposure = any of four "
+          f"Exposure- tags: {gp} {r.stderr[-300:]}")
     cur.execute("UPDATE assets SET tags = array_remove(tags, 'FalconGroupingTags/Role-SQL') WHERE source_asset_id = 'aid2'")
     conn.commit()
     srv.shutdown()
@@ -1606,6 +1628,55 @@ def main() -> int:
     r, _ = tag_plan(", exposure_tags: true")
     check(r.returncode == 2 and "need a complete run" in r.stdout,
           f"last published pull partial: tag sync refuses Exposure- tags (rc {r.returncode})")
+
+    # Risk- tags (owner, 2026-12-22): servers only; OS past end of support, open KEV finding, no patch in 90 days
+    cur.execute("SELECT os_version FROM assets WHERE source_asset_id = 'aid2'")
+    os_was = cur.fetchone()[0]
+    cur.execute("UPDATE assets SET os_version = 'Windows Server 2012 R2' WHERE source_asset_id = 'aid2'")
+    cur.execute("INSERT INTO cisa_kev (cve_id, date_added) VALUES ('CVE-2026-990001', CURRENT_DATE) ON CONFLICT DO NOTHING")
+    for aid, rule in (("aid2", "kev-srv"), ("aid1", "kev-ws")):     # aid1 is a workstation: never tagged
+        cur.execute("""INSERT INTO vuln_findings (source, source_asset_id, source_rule_id, state, severity, first_found,
+                       last_found, site_label, last_seen_in_export)
+                       VALUES ('falcon_spotlight', %s, %s, 'OPEN', 'high', now() - interval '5 days',
+                               now() - interval '1 day', 'Ungrouped', now() - interval '1 day') RETURNING id""",
+                    (aid, rule))
+        cur.execute("INSERT INTO vuln_finding_cves (finding_id, cve) VALUES (%s, 'CVE-2026-990001')", (cur.fetchone()[0],))
+    cur.execute("UPDATE host_patch_status SET last_patch_confirmed = now() - interval '120 days' WHERE aid = 'aid4'")
+    for feed in ("falcon_hosts", "falcon_spotlight", "falcon_patches"):
+        cur.execute("INSERT INTO collector_runs (collector, started_at, finished_at, status) "
+                    "VALUES (%s, now(), now(), 'ok')", (feed,))
+    conn.commit()
+    r, plan = tag_plan(", risk_tags: true")
+    risk = {aid: " ".join(x for x in v[0].split() if "Risk-" in x) for aid, v in plan.items()}
+    risk = {aid: v for aid, v in risk.items() if v}
+    check(r.returncode == 0 and risk == {"aid2": "FalconGroupingTags/Risk-KEV FalconGroupingTags/Risk-Unsupported",
+                                         "aid4": "FalconGroupingTags/Risk-KEV FalconGroupingTags/Risk-NoPatch90"}
+          and "Risk-KEV 2" in r.stdout,
+          f"Risk- tags: unsupported OS + open KEV finding (aid4: the seeded Log4Shell), 90+ days unpatched; "
+          f"workstation with KEV untouched: {risk} "
+          f"{r.stdout[-400:]}")
+    cur.execute("UPDATE assets SET tags = array_append(tags, 'FalconGroupingTags/Risk-NoPatch90') "
+                "WHERE source_asset_id = 'aid2'")
+    conn.commit()
+    r, plan = tag_plan(", risk_tags: true")
+    check("FalconGroupingTags/Risk-NoPatch90" in plan.get("aid2", ("", ""))[1],
+          f"a Risk- tag no longer earned is removed: {plan.get('aid2')}")
+    r, plan = tag_plan("")
+    check(r.returncode == 0 and not any("Risk-" in a + b for a, b in plan.values()),
+          "risk_tags off: Risk- tags neither added nor removed")
+    cur.execute("INSERT INTO collector_runs (collector, started_at, finished_at, status) "
+                "VALUES ('falcon_patches', now(), now(), 'error')")
+    conn.commit()
+    r, _ = tag_plan(", risk_tags: true")
+    check(r.returncode == 2 and "falcon_patches" in r.stdout,
+          f"a Risk- feed failed last run: tag sync refuses rather than strip tags (rc {r.returncode}) {r.stdout[-200:]}")
+    cur.execute("UPDATE assets SET os_version = %s, tags = array_remove(tags, 'FalconGroupingTags/Risk-NoPatch90') "
+                "WHERE source_asset_id = 'aid2'", (os_was,))
+    cur.execute("UPDATE host_patch_status SET last_patch_confirmed = now() - interval '50 days' WHERE aid = 'aid4'")
+    cur.execute("DELETE FROM vuln_findings WHERE source_rule_id IN ('kev-srv', 'kev-ws')")
+    cur.execute("DELETE FROM collector_runs WHERE collector IN ('falcon_hosts', 'falcon_spotlight', 'falcon_patches') "
+                "AND started_at = finished_at")
+    conn.commit()
 
     def published_run(cfg_path=cfgp):
         r = subprocess.run([sys.executable, "collect.py", "--config", cfg_path, "--only", "published_services"],

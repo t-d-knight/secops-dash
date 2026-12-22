@@ -58,6 +58,10 @@ the real organisation's details exist only in untracked files on the server that
    for populating Falcon host groups. **2026-12-12:** plus `Exposure-WAN` (published from a WAN interface
    only and not seen by the external scan), and the owner approved a `Role-` prefix for server roles
    (not built yet; opt-in and piloted like `Exposure-` when it is).
+   **2026-12-22:** plus a `Risk-` prefix, servers only, for the update push: `Risk-Unsupported` (OS past
+   end of support), `Risk-KEV` (open Spotlight finding on CISA KEV), `Risk-NoPatch<N>` (no confirmed patch
+   in N days, default 90). Opt-in with `falcon_tag_sync.risk_tags`; refuses to run on a failed or stale
+   falcon_hosts / falcon_spotlight / falcon_patches pull. Workstations: not approved yet (owner: later).
    **Second writer, asked for by the owner on 2026-12-12:** `tools/falcon_group_sync.py` creates Falcon
    DYNAMIC host groups whose rule matches those tags (and updates the rule / description of groups it
    created, marked `[secops-dash]` in the description). It never deletes groups, touches groups it didn't

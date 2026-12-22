@@ -20,6 +20,15 @@ patch group a server is in, and which team manages it.
                                 doesn't see its external address: WAN available, not shown internet-facing
                                 (owner, 2026-12-12). Any internet-facing service outranks it.
 
+    FalconGroupingTags/Risk-<Kind>   update-push targeting, only with risk_tags: true (owner, 2026-12-22):
+        Risk-Unsupported        the OS is past vendor end of support (os_lifecycle.py +
+                                reporting.os_end_of_support)
+        Risk-KEV                an open Spotlight finding seen in the last reporting.days_last_seen
+                                days has a CVE on CISA's Known Exploited list
+        Risk-NoPatch90          Falcon's last confirmed patch is older than risk_nopatch_days (90; the
+                                tag carries the number). No patch data at all is not tagged: unknown
+                                isn't unpatched.
+
 Exposure- tags are for Falcon host groups (and the policies on them). They come
 only from the edge's own config, never from inference (Hadrian, DNS), so a
 tag means the server IS published. Managed only when falcon_tag_sync.exposure_tags
@@ -28,8 +37,8 @@ stale one would strip tags from servers still published).
 
 THE ONE PLACE THIS REPO WRITES TO A VENDOR (see AGENTS.md rule 4). Limits:
   - Only managed Falcon hosts whose type is server or domain controller.
-  - Only tags under the managed prefixes (Patch-, Team-, and Exposure- when
-    enabled; owner approved 2026-12-11) are ever added or removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
+  - Only tags under the managed prefixes (Patch-, Team-, Exposure- when
+    enabled, owner approved 2026-12-11; Risk- when enabled, 2026-12-22) are ever added or removed. Every other tag (Owner-*, PilotGroup, ...) is left alone.
   - Dry run by default: prints the plan and writes it to a CSV. --apply sends it.
   - Refuses to run on stale LogicMonitor data, and stops if the plan changes
     more hosts than --max-changes (a mass change is more likely a bug or a bad
@@ -67,6 +76,7 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as config_mod  # noqa: E402
+import os_lifecycle  # noqa: E402
 from hostkeys import HostKeys  # noqa: E402
 from collectors.falcon_client import FalconClient  # noqa: E402
 from db import pg_connect  # noqa: E402
@@ -74,6 +84,9 @@ from db import pg_connect  # noqa: E402
 PREFIX = "FalconGroupingTags/"
 MANAGED = ("Patch-", "Team-")
 EXPOSURE = "Exposure-"
+RISK = "Risk-"
+# Risk- tags rest on these feeds: a failed or stale one would strip tags from servers that still earn them
+RISK_FEEDS = {"falcon_hosts": ("ok", "partial"), "falcon_spotlight": ("ok", "partial"), "falcon_patches": ("ok",)}
 TAG_PATH = "/devices/entities/devices/tags/v1"
 BATCH = 100
 
@@ -157,9 +170,54 @@ def exposure_blocker(conn, max_h: float) -> Optional[str]:
     return None
 
 
-def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, str]] = None):
-    """`exposure`: aid -> Exposure- tag, or None to leave Exposure- tags alone (not managed)."""
-    managed = MANAGED + ((EXPOSURE,) if exposure is not None else ())
+def risk_blocker(conn, max_h: float) -> Optional[str]:
+    """Why Risk- tags can't be managed now, or None: every feed they rest on needs a good run within max_h."""
+    now = dt.datetime.now(dt.timezone.utc)
+    for feed, good in RISK_FEEDS.items():
+        status, finished = published_freshness(conn, feed)
+        if status not in good or not finished or now - finished > dt.timedelta(hours=max_h):
+            return (f"the last {feed} run is {status or 'missing'} (finished {finished}); Risk- tags need "
+                    f"{' or '.join(good)} within {max_h:g}h")
+    return None
+
+
+def risk_tags(conn, cfg: dict, tcfg: dict) -> Dict[str, Set[str]]:
+    """aid -> Risk- tags it earns (servers and domain controllers; build_plan only looks at those)."""
+    out: Dict[str, Set[str]] = collections.defaultdict(set)
+    cur = conn.cursor()
+    rep_cfg = cfg.get("reporting") or {}
+    eos = os_lifecycle.table(rep_cfg.get("os_end_of_support"))
+    today = dt.date.today()
+    cur.execute("""SELECT source_asset_id, os_version FROM assets WHERE source = 'falcon' AND NOT retired
+                   AND product_type IN ('server', 'domain_controller')""")
+    servers = set()
+    for aid, osv in cur.fetchall():
+        servers.add(aid)
+        d = os_lifecycle.lookup(osv, eos)
+        if d and d <= today:
+            out[aid].add("Risk-Unsupported")
+    cur.execute("""SELECT DISTINCT vf.source_asset_id FROM vuln_findings vf
+                   JOIN vuln_finding_cves fc ON fc.finding_id = vf.id
+                   JOIN cisa_kev k ON k.cve_id = fc.cve
+                   WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN', 'REOPENED')
+                     AND vf.last_found >= now() - make_interval(days => %s)""",
+                (int(rep_cfg.get("days_last_seen", 30)),))
+    for (aid,) in cur.fetchall():
+        if aid in servers:
+            out[aid].add("Risk-KEV")
+    days = int(tcfg.get("risk_nopatch_days", 90))
+    cur.execute("SELECT aid FROM host_patch_status WHERE last_patch_confirmed < now() - make_interval(days => %s)",
+                (days,))
+    for (aid,) in cur.fetchall():
+        if aid in servers:
+            out[aid].add(f"Risk-NoPatch{days}")
+    return dict(out)
+
+
+def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, str]] = None,
+               risk: Optional[Dict[str, Set[str]]] = None):
+    """`exposure`: aid -> Exposure- tag; `risk`: aid -> Risk- tags. None leaves that prefix alone (not managed)."""
+    managed = MANAGED + ((EXPOSURE,) if exposure is not None else ()) + ((RISK,) if risk is not None else ())
     cur = conn.cursor()
     # a short name two domains share (hostkeys.py): the LogicMonitor device must share an address with the sensor,
     # or each server would take both devices' patch groups and teams
@@ -195,6 +253,8 @@ def build_plan(conn, team_property: Optional[str], exposure: Optional[Dict[str, 
         want = {PREFIX + t for t in patch | h["teams"]}
         if exposure is not None and exposure.get(aid):
             want.add(PREFIX + exposure[aid])
+        if risk is not None:
+            want.update(PREFIX + t for t in risk.get(aid, ()))
         have = {t for t in h["tags"] if is_managed(t, managed)}
         have_l = {t.lower() for t in have}
         add = sorted(t for t in want if t.lower() not in have_l)
@@ -274,7 +334,16 @@ def main() -> int:
             return 2
         exposure = exposure_tags(conn)
         print(f"Exposure- tags on: {len(exposure)} Falcon hosts reached by a published service")
-    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"), exposure)
+    risk = None
+    if tcfg.get("risk_tags"):
+        why = risk_blocker(conn, float(tcfg.get("max_risk_age_hours", 36)))
+        if why:
+            print(f"risk_tags is on, but {why} (or set risk_tags: false to sync the other tags).")
+            return 2
+        risk = risk_tags(conn, cfg, tcfg)
+        counts = collections.Counter(t for ts in risk.values() for t in ts)
+        print("Risk- tags on: " + (", ".join(f"{t} {n}" for t, n in sorted(counts.items())) or "no server earns one"))
+    plan, skipped, n_servers = build_plan(conn, tcfg.get("team_property"), exposure, risk)
     if args.host:
         only = {h.strip().lower().split(".")[0] for h in args.host if h.strip()}
         keep = lambda host: (host or "").lower().split(".")[0] in only  # noqa: E731

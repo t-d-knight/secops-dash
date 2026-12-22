@@ -8,6 +8,9 @@ policies on them) without building each group and its rule by hand.
     Auto Role-SQL        assignment rule  tags:'FalconGroupingTags/Role-SQL'
     Auto IIS internet    (a combo from config: every listed tag)
                          tags:'FalconGroupingTags/Role-IIS'+tags:'FalconGroupingTags/Exposure-Unrestricted'
+    Public Exposure      (a combo with any: true -- ANY listed tag -- and its own group_name)
+                         tags:'FalconGroupingTags/Exposure-Unrestricted',tags:'FalconGroupingTags/Exposure-Geo',...
+    KEV Flagged          tags:'FalconGroupingTags/Risk-KEV' (a tag with a display name, config `names`)
 
 Which tags get a group: every value under `tag_prefixes` (default Exposure-
 and Role-) that a Falcon host carries now (assets.tags, last night's pull),
@@ -51,9 +54,10 @@ from db import pg_connect  # noqa: E402
 PREFIX = "FalconGroupingTags/"
 MARKER = "[secops-dash]"
 GROUPS_PATH = "/devices/entities/host-groups/v1"
-KNOWN = {"Exposure-": ["Exposure-Unrestricted", "Exposure-Geo", "Exposure-Broad", "Exposure-Strict", "Exposure-WAN"]}
+KNOWN = {"Exposure-": ["Exposure-Unrestricted", "Exposure-Geo", "Exposure-Broad", "Exposure-Strict", "Exposure-WAN"],
+         "Risk-": ["Risk-Unsupported", "Risk-KEV", "Risk-NoPatch90"]}
 DEFAULTS = {"tag_prefixes": ["Exposure-", "Role-"], "name_prefix": "Auto ", "max_changes": 50,
-            "rule_template": "tags:'{tag}'", "extra_filter": "", "extra_tags": [], "combos": []}
+            "rule_template": "tags:'{tag}'", "extra_filter": "", "extra_tags": [], "combos": [], "names": {}}
 
 
 def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -62,15 +66,18 @@ def _cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return g
 
 
-def rule_for(tags: List[str], g: Dict[str, Any]) -> str:
+def rule_for(tags: List[str], g: Dict[str, Any], any_of: bool = False) -> str:
+    """Every tag (FQL '+'), or with any_of any one of them (FQL ','; UNVERIFIED for host group rules, like
+    rule_template -- compare with --rules). An extra_filter applies to the whole: (a,b)+filter."""
     parts = [g["rule_template"].format(tag=PREFIX + t) for t in tags]
+    rule = ",".join(parts) if any_of else "+".join(parts)
     if g.get("extra_filter"):
-        parts.append(str(g["extra_filter"]).lstrip("+"))
-    return "+".join(parts)
+        rule = (f"({rule})" if any_of and len(parts) > 1 else rule) + "+" + str(g["extra_filter"]).lstrip("+")
+    return rule
 
 
-def description(tags: List[str]) -> str:
-    return (f"{MARKER} hosts tagged " + " and ".join(PREFIX + t for t in tags)
+def description(tags: List[str], any_of: bool = False) -> str:
+    return (f"{MARKER} hosts tagged " + (" or " if any_of else " and ").join(PREFIX + t for t in tags)
             + ". Made by secops-dash tools/falcon_group_sync.py: rule edits here are overwritten.")
 
 
@@ -89,14 +96,17 @@ def wanted(conn, g: Dict[str, Any]) -> Dict[str, Tuple[List[str], str, str]]:
     for p in g["tag_prefixes"]:
         tags.update(KNOWN.get(p, []))
     tags.update(str(t).replace(PREFIX, "") for t in g["extra_tags"] or [])
+    names = {str(k).replace(PREFIX, "").lower(): str(v) for k, v in (g.get("names") or {}).items()}
     out = {}
     for t in sorted(tags):
-        out[f"{g['name_prefix']}{t}"] = ([t], rule_for([t], g), description([t]))
+        out[names.get(t.lower()) or f"{g['name_prefix']}{t}"] = ([t], rule_for([t], g), description([t]))
     for c in g["combos"] or []:
         ts = [str(t).replace(PREFIX, "") for t in c.get("tags") or []]
         if not c.get("name") or not ts:
             raise RuntimeError(f"falcon_group_sync.combos: each needs a name and tags ({c})")
-        out[f"{g['name_prefix']}{c['name']}"] = (ts, rule_for(ts, g), description(ts))
+        any_of = bool(c.get("any"))
+        name = str(c.get("group_name") or f"{g['name_prefix']}{c['name']}")
+        out[name] = (ts, rule_for(ts, g, any_of), description(ts, any_of))
     return out
 
 
