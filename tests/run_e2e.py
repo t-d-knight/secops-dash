@@ -1134,6 +1134,19 @@ def main() -> int:
           and hosts.get("coh-c") is None,
           f"stuck hosts panel: check-in bucket, type and open-at-60 per host: "
           f"{ {k: v for k, v in hosts.items() if k.upper().startswith('COH')} }")
+    cur.execute("""INSERT INTO lm_devices (device_id, display_name, host_key, site_label, team, collected_at)
+                   VALUES (9901, 'COH-SRV1', 'coh-srv1', 'Riverside Health', 'Systems, Cyber', now())""")
+    cur.execute(dash_sql(ip["Stuck servers by team"]["targets"][0]["rawSql"]))
+    tcols = [c[0] for c in cur.description]
+    teams = {r[0]: dict(zip(tcols, r)) for r in cur.fetchall()}
+    check(all(teams.get(t, {}).get("Servers stuck") == 1 and teams[t]["Open at 60 days"] == 2
+              and teams[t]["Seen in last 7 days"] == 1 for t in ("Systems", "Cyber")),
+          f"stuck servers by team: a server in two LogicMonitor teams counts in both: {teams}")
+    cur.execute(dash_sql(ip["Stuck hosts"]["targets"][0]["rawSql"]))
+    team_col = {r[cols.index("Host")]: r[cols.index("Team")] for r in cur.fetchall()}
+    check(team_col.get("COH-SRV1") == "Cyber, Systems" and team_col.get("COH-WS1") is None,
+          f"stuck hosts: team shown for servers only: { {k: v for k, v in team_col.items() if k.startswith('COH')} }")
+    cur.execute("DELETE FROM lm_devices WHERE device_id = 9901")
     conn.commit()
     imp_out = os.path.join(tmp, "impact")
     check(run("impact_report.py", "--out-dir", imp_out, "--no-pdf") == 0, "impact_report.py exited 0")

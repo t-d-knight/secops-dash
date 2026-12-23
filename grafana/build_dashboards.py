@@ -2286,8 +2286,13 @@ IMPACT_HELP = {
                                   "they're back (or retired); hosts seen this week are patchable now.",
     "Stuck by site": "Per site: hosts in the cohort, how many still had findings open at day 60, and the site's "
                      "60-day fix rate against the same target as the cohort table.",
-    "Stuck hosts": "Hosts with findings from the cohort still open at day 60, most first. Last patch confirmed is "
-                   "Falcon's installed-patches date.",
+    "Stuck servers by team": "Servers and DCs with findings from the cohort still open at day 60, by their team in "
+                             "LogicMonitor (matched by short hostname, so silent servers keep their team). A server "
+                             "with two teams counts in both, so rows can add up to more than the total. "
+                             "**(no team)** = no team set in LogicMonitor, or not in it at all. Workstations aren't "
+                             "included (they have no team), nor are hosts gone from Falcon entirely (their type is unknown).",
+    "Stuck hosts": "Hosts with findings from the cohort still open at day 60, most first. Team is shown for servers "
+                   "only (from LogicMonitor). Last patch confirmed is Falcon's installed-patches date.",
     "Action log": "From the Impact action log workbook on SharePoint (Metrics > Impact), loaded nightly.",
 }
 IMP_SITES = "site_label IN ($site) AND site_label <> ALL(ARRAY[" + ", ".join(f"'{x}'" for x in impact_spec.EXCLUDE_SITES) + "])"
@@ -2298,6 +2303,12 @@ STUCK = (f"patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.
 STUCK_CHECKIN = ("CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' "
                  "WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' "
                  "WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END")
+# a server's teams from LogicMonitor, matched by short hostname like server_patch_compliance, but without that view's
+# seen-in-7-days filter: a silent server still belongs to a team
+STUCK_TEAMS = ("LEFT JOIN LATERAL (SELECT array_agg(DISTINCT trim(t) ORDER BY trim(t)) AS teams FROM lm_devices l "
+               "CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t WHERE NOT l.retired AND trim(t) <> '' "
+               "AND l.host_key = lower(split_part(a.hostname, '.', 1))) lt ON true")
+STUCK_SERVER = "a.product_type IN ('server', 'domain_controller')"
 STUCK_TYPE = "CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END"
 
 
@@ -2414,12 +2425,23 @@ def impact():
                    FROM {STUCK} GROUP BY 1) x ON x.site_label = m.site_label
         WHERE m.cohort = {STUCK_COHORT} AND {IMP_SITES.replace("site_label", "m.site_label")}
         ORDER BY 4 DESC""", w=12, h=8, overrides=[cohort_bg("60 days %", "closed_60")])
+    b.table("Stuck servers by team", f"""
+        SELECT tm AS "Team", count(*) AS "Servers stuck", sum(s.open_at_60) AS "Open at 60 days",
+               sum(s.open_now) AS "Still open now",
+               count(*) FILTER (WHERE NOT a.retired AND a.last_seen >= now() - interval '7 days') AS "Seen in last 7 days",
+               count(*) FILTER (WHERE a.last_seen < now() - interval '7 days' OR a.retired) AS "Silent or retired",
+               max(s.open_at_60) AS "Most on one server"
+        FROM {STUCK.replace(" WHERE ", " " + STUCK_TEAMS + " CROSS JOIN LATERAL unnest(coalesce(lt.teams, ARRAY['(no team)'])) tm WHERE ", 1)}
+          AND {STUCK_SERVER}
+        GROUP BY 1 ORDER BY 3 DESC""", h=8)
     b.table("Stuck hosts", f"""
         SELECT s.cohort AS "Patch Tuesday", coalesce(a.hostname, s.source_asset_id) AS "Host", s.site_label AS "Site",
-               {STUCK_TYPE} AS "Type", a.os_version AS "OS", {STUCK_CHECKIN} AS "Check-in", a.last_seen AS "Last seen",
+               {STUCK_TYPE} AS "Type", CASE WHEN {STUCK_SERVER} THEN coalesce(array_to_string(lt.teams, ', '),
+               '(no team)') END AS "Team", a.os_version AS "OS", {STUCK_CHECKIN} AS "Check-in", a.last_seen AS "Last seen",
                s.open_at_60 AS "Open at 60 days", s.open_now AS "Still open now", s.findings AS "Cohort findings",
                p.last_patch_confirmed AS "Last patch confirmed"
-        FROM {STUCK.replace(" WHERE ", " LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id WHERE ", 1)}
+        FROM {STUCK.replace(" WHERE ", " LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id "
+                            + STUCK_TEAMS + " WHERE ", 1)}
         ORDER BY s.open_at_60 DESC, 2 LIMIT 500""", h=10)
 
     b.row("Action log")

@@ -985,3 +985,10 @@ and still open now, expired left out so it reconciles to findings - expired - cl
 section on the impact dashboard: totals, hosts holding 80%, by check-in/type, by site (with the 60-day band), host
 list. Adds one extra scan per 60-day-old cohort to the nightly impact run. e2e: seeded cohort, reconciliation,
 bands, panel and report checks (339 passing). Not yet run against live data.
+
+## 2026-12-23 — Stuck after 60 days: server team breakdown
+
+Owner asked for the server team view. New "Stuck servers by team" panel and a Team column (servers only) on "Stuck
+hosts". Teams come from LogicMonitor (lm_devices.team, matched by short hostname) directly rather than from
+server_patch_compliance, whose seen-in-7-days filter would drop the silent servers that make up the tail. A server
+in two teams counts in both. Dashboard-only; e2e 341 passing.

@@ -1401,10 +1401,45 @@
     {
       "id": 29,
       "type": "table",
-      "title": "Stuck hosts",
+      "title": "Stuck servers by team",
       "gridPos": {
         "x": 0,
         "y": 73,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT tm AS \"Team\", count(*) AS \"Servers stuck\", sum(s.open_at_60) AS \"Open at 60 days\", sum(s.open_now) AS \"Still open now\", count(*) FILTER (WHERE NOT a.retired AND a.last_seen >= now() - interval '7 days') AS \"Seen in last 7 days\", count(*) FILTER (WHERE a.last_seen < now() - interval '7 days' OR a.retired) AS \"Silent or retired\", max(s.open_at_60) AS \"Most on one server\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN LATERAL (SELECT array_agg(DISTINCT trim(t) ORDER BY trim(t)) AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t WHERE NOT l.retired AND trim(t) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) lt ON true CROSS JOIN LATERAL unnest(coalesce(lt.teams, ARRAY['(no team)'])) tm WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) AND a.product_type IN ('server', 'domain_controller') GROUP BY 1 ORDER BY 3 DESC"
+        }
+      ],
+      "description": "Servers and DCs with findings from the cohort still open at day 60, by their team in LogicMonitor (matched by short hostname, so silent servers keep their team). A server with two teams counts in both, so rows can add up to more than the total. **(no team)** = no team set in LogicMonitor, or not in it at all. Workstations aren't included (they have no team), nor are hosts gone from Falcon entirely (their type is unknown)."
+    },
+    {
+      "id": 30,
+      "type": "table",
+      "title": "Stuck hosts",
+      "gridPos": {
+        "x": 0,
+        "y": 81,
         "w": 24,
         "h": 10
       },
@@ -1428,31 +1463,31 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT s.cohort AS \"Patch Tuesday\", coalesce(a.hostname, s.source_asset_id) AS \"Host\", s.site_label AS \"Site\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", a.os_version AS \"OS\", CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", a.last_seen AS \"Last seen\", s.open_at_60 AS \"Open at 60 days\", s.open_now AS \"Still open now\", s.findings AS \"Cohort findings\", p.last_patch_confirmed AS \"Last patch confirmed\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) ORDER BY s.open_at_60 DESC, 2 LIMIT 500"
+          "rawSql": "SELECT s.cohort AS \"Patch Tuesday\", coalesce(a.hostname, s.source_asset_id) AS \"Host\", s.site_label AS \"Site\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", CASE WHEN a.product_type IN ('server', 'domain_controller') THEN coalesce(array_to_string(lt.teams, ', '), '(no team)') END AS \"Team\", a.os_version AS \"OS\", CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", a.last_seen AS \"Last seen\", s.open_at_60 AS \"Open at 60 days\", s.open_now AS \"Still open now\", s.findings AS \"Cohort findings\", p.last_patch_confirmed AS \"Last patch confirmed\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id LEFT JOIN LATERAL (SELECT array_agg(DISTINCT trim(t) ORDER BY trim(t)) AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t WHERE NOT l.retired AND trim(t) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) lt ON true WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) ORDER BY s.open_at_60 DESC, 2 LIMIT 500"
         }
       ],
-      "description": "Hosts with findings from the cohort still open at day 60, most first. Last patch confirmed is Falcon's installed-patches date."
+      "description": "Hosts with findings from the cohort still open at day 60, most first. Team is shown for servers only (from LogicMonitor). Last patch confirmed is Falcon's installed-patches date."
     },
     {
-      "id": 30,
+      "id": 31,
       "type": "row",
       "title": "Action log",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 83,
+        "y": 91,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 31,
+      "id": 32,
       "type": "table",
       "title": "Action log",
       "gridPos": {
         "x": 0,
-        "y": 84,
+        "y": 92,
         "w": 24,
         "h": 12
       },
