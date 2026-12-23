@@ -1088,212 +1088,504 @@ def email_external():
 # =====================================================================
 #  3b. Published Services & NAT (for the network team)
 # =====================================================================
+# Reworked 2026-12-23 (owner: the old page, 34 panels of per-rule tiles and wide tables, was unusable). Now: what
+# needs doing, with the action spelled out; what we publish, one row per server; load balancers; and one detail
+# panel with every column, opened by clicking any count. Same data (published_checks, published_unused).
+NAT_UID = "secops-published-nat"
+
+
+def team_of(name_expr, alias="tm"):
+    """LATERAL join: a server's teams from LogicMonitor, by short hostname (as STUCK_TEAMS), as one string."""
+    return (f"LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l "
+            f"CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' "
+            f"AND l.host_key = lower(split_part({name_expr}, '.', 1))) {alias} ON TRUE")
+
+
+def stat_link(panel, uid, drill_id, focus, dkey="", noun="these", keep_time=False):
+    """Clicking a stat's number opens the dashboard's drill panel listing what it counts."""
+    parts = ["${site:queryparam}", "var-focus=" + quote(focus), "var-dkey=" + quote(dkey), f"viewPanel={drill_id}"]
+    if keep_time:
+        parts.insert(1, "${__url_time_range}")
+    panel["fieldConfig"]["defaults"]["links"] = [{"title": f"List {noun}", "url": f"/d/{uid}/?" + "&".join(parts)}]
+
+
+def col_links(panel, uid, drill_id, cols, dkey_col, noun="these", keep_time=False):
+    """Table columns (column -> focus) link to the drill panel with dkey = the clicked row's `dkey_col`."""
+    for col, focus in cols.items():
+        parts = ["${site:queryparam}", "var-focus=" + quote(focus), "var-dkey=" + fld(dkey_col),
+                 f"viewPanel={drill_id}"]
+        if keep_time:
+            parts.insert(1, "${__url_time_range}")
+        panel["fieldConfig"]["overrides"].append({
+            "matcher": {"id": "byName", "options": col},
+            "properties": [{"id": "links", "value": [{"title": f"List {noun}", "url": f"/d/{uid}/?" + "&".join(parts)}]}]})
+
+
+C_SCOPE = PUB_SCOPE.replace("p.", "c.")
+C_SCOPE_LABEL = PUB_SCOPE_LABEL.replace("p.", "c.")
+C_RANK = PUB_RANK.replace("p.", "c.")
+# What to do about a published service, first match wins (most certain and most urgent first). The checks behind
+# each are published_checks' issues (db_schema.py); "Review" is every remaining rule open to any internet source.
+NAT_ACTIONS = [
+    ("Remove: the server behind it is retired", "'Target retired' = ANY(c.issues)"),
+    ("Fix or remove: nothing on the load balancer serves it",
+     "c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend']"),
+    ("Fix: another VIP maps the same external address and port", "'Conflicting NAT' = ANY(c.issues)"),
+    ("Identify: nothing we know holds the internal address", "'Target unknown' = ANY(c.issues)"),
+    ("Check: the server has not been seen in 7 days", "'Target stale' = ANY(c.issues)"),
+    ("Check: the server never listens on the published port", "'Port not seen' = ANY(c.issues)"),
+    ("Narrow: the whole host is published (all ports)", "'All ports' = ANY(c.issues)"),
+    ("Protect: open to anyone, no Falcon sensor", f"{C_SCOPE} = 'unrestricted' AND c.port_state = 'No sensor'"),
+    ("Review: open to anyone", f"{C_SCOPE} = 'unrestricted'"),
+]
+NAT_UNUSED_ACTION = "Delete: no enabled rule uses this VIP"
+NAT_ACTION_LABELS = [a for a, _ in NAT_ACTIONS] + [NAT_UNUSED_ACTION]
+NAT_ACTION_RANK = "array_position(ARRAY[%s], t.action)" % ", ".join(f"'{a}'" for a in NAT_ACTION_LABELS)
+NAT_ACTION_COLORS = {a: ("red" if a.startswith(("Remove", "Fix", "Protect")) else
+                         "orange" if a.startswith(("Identify", "Check", "Narrow", "Delete")) else "text")
+                     for a in NAT_ACTION_LABELS}
+NAT_ACTION_CASE = "CASE " + " ".join(f"WHEN {cond} THEN '{a}'" for a, cond in NAT_ACTIONS) + " END"
+NAT_TEAM = team_of("t.target")
+# One row per published service (kind 'rule') or unused VIP (kind 'unused'), with the action to take (NULL = none).
+NAT_ROWS = f"""(
+    SELECT 'rule' AS kind, {NAT_ACTION_CASE} AS action,
+           array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen,
+           c.port_state, {C_SCOPE_LABEL} AS scope, {C_RANK} AS scope_rank, coalesce(c.src_detail, '') AS sources,
+           coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip,
+           coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports,
+           CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services,
+           c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container,
+           array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen
+    FROM published_checks c WHERE NOT c.retired
+    UNION ALL
+    SELECT 'unused', '{NAT_UNUSED_ACTION}', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '',
+           coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[],
+           '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen
+    FROM published_unused u WHERE NOT u.retired
+) t {NAT_TEAM}"""
+NAT_WHERE = "t.site_label IN ($site)"
+NAT_FOCUS = {
+    "All": "true",
+    "Needs action": "t.action IS NOT NULL",
+    "Action": "t.action = $KEY",
+    "Action, open to anyone": "t.action = $KEY AND t.scope = 'Unrestricted'",
+    "Internet-facing": "t.kind = 'rule' AND t.scope <> 'WAN only'",
+    "Scope": "t.kind = 'rule' AND t.scope = $KEY",
+    "No sensor": "t.kind = 'rule' AND t.port_state = 'No sensor'",
+    "Internal address": "t.int_ip = $KEY",
+    "Rule": "t.rule = $KEY",
+    "Service": "t.kind = 'rule' AND $KEY = ANY(t.services)",
+    "Service, internet-facing": "t.kind = 'rule' AND $KEY = ANY(t.services) AND t.scope <> 'WAN only'",
+    "Service, open to anyone": "t.kind = 'rule' AND $KEY = ANY(t.services) AND t.scope = 'Unrestricted'",
+    "Service, WAN only": "t.kind = 'rule' AND $KEY = ANY(t.services) AND t.scope = 'WAN only'",
+}
+NAT_SCOPE_COLORS = dict(PUB_SCOPE_COLORS, Unused="dark-yellow")
+
 NAT_HELP = {
-    "Published services": "Rules x internal addresses the firewall publishes to the internet (one row per internal "
-                          "address and port a rule reaches).",
+    "What needs doing": "Each action, how many published services need it, how many internal addresses, how many of "
+                        "those are open to any internet source, and the oldest. Click a number for the list.",
+    "To do": "Every published service with an action, most urgent action first, then broadest scope. Click a "
+             "server to see everything published to it, or a rule to see everything the rule publishes.",
+    "Internet-facing services": "Published services the internet can reach: from an internet interface, or from a "
+                                "WAN interface on an address the external scan sees.",
+    "Open to anyone": "Internet-facing services whose rule admits any source (all / any, or a negated blocklist).",
+    "Geo-restricted": "Admits a country or region (geography objects): anyone there, attackers included.",
+    "Broad": "Admits cloud / SaaS ranges, ranges wider than strict_max_addresses, or sources the collector couldn't "
+             "classify (counted broad to be safe).",
+    "Strict": "Admits only named hosts, FQDNs or small subnets (partners, vendors).",
+    "WAN only": "From a WAN interface only, and the external scan doesn't see the external address: reachable across "
+                "the WAN, not counted as internet-facing.",
     "Internal addresses": "Distinct internal addresses something is published to.",
-    "Unrestricted": "Published services any internet source can reach (all / any, or a negated blocklist).",
-    "Geo-restricted": "Published to a country / region (geography objects): anyone there, attackers included.",
-    "Broad": "Published to cloud / SaaS provider ranges (internet services), ranges wider than "
-             "strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe).",
-    "Strict": "Published only to named hosts, FQDNs or small subnets (partners, vendors).",
-    "WAN only": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external "
-                "address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted "
-                "under its source scope instead.",
-    "No known server": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, "
-                       "retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring.",
-    "No Falcon sensor": "Published internal addresses with no managed Falcon host on them (includes ones only "
-                        "LogicMonitor knows).",
-    "Published, no known server": "Every published service whose internal address no server claims, broadest scope "
-                                  "first. Check each: decommission the VIP, or get the box a sensor.",
-    "Published servers": "Servers the firewall publishes, broadest scope first. A server with several services "
-                         "appears once per service.",
-    "Rules OK": "Published services whose target is alive and whose rule raised no issue.",
-    "Target retired": "Published services whose internal address only retired Falcon / LogicMonitor records ever "
-                      "held: the VIP outlived its server, or the address now belongs to something nothing knows. "
-                      "Remove the VIP, or find what answers there.",
-    "Target stale": "Known server, but Falcon hasn't seen it in 7 days and LogicMonitor doesn't have it up.",
-    "Target unknown": "Nothing has ever held the internal address: an appliance, Linux without a sensor, or a "
-                      "mistyped mapping.",
-    "Conflicting NAT": "Another VIP maps the same external address and port, on the same firewalls, to a different "
-                       "internal address: only one of them can win.",
-    "All ports": "Static NAT without port forwarding, and the policy's service is ALL: the whole internal host "
-                 "is published, not one service.",
-    "Unused VIPs": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or "
-                   "deny policies only. Cleanup candidates (proxy and global policies aren't read: check first).",
-    "Port not on front end": "Rules forwarding to a load balancer address on a port none of its virtual servers "
-                             "serve: the rule and the load balancer disagree.",
-    "Front end down": "Rules into a load balancer virtual server that isn't UP.",
-    "No live backend": "Rules into a load balancer virtual server that's UP with no backend UP: users get errors.",
-    "Behind the front ends": "Every virtual server on the load balancers the collector reads, with what it forwards "
-                             "to; the ones a firewall rule publishes first, then problems first.",
-    "Ports listening": "Published services whose server Falcon saw listening on, or accepting, every port the "
-                       "rule forwards, in the last 35 days.",
-    "Port not seen": "A live Falcon server never seen listening on or accepting any of the rule's ports in 35 days: "
-                     "the service is gone or moved, or the rule points at the wrong server. Raised once Falcon "
-                     "listen history is 30 days old.",
-    "Port not seen (history building)": "As Port not seen, before 30 days of listen history: a listener is logged "
-                                        "only when its service starts, so a service running since before then "
-                                        "shows up after its next restart (patching) or connection. Not an issue yet.",
-    "Behind a front end": "Published services pointing into a configured load balancer / reverse proxy "
-                          "(collectors.published_services.front_ends). What it forwards to isn't followed.",
-    "Port check (servers with a Falcon sensor)": "Every published service on a live Falcon server: the ports the "
-                                                 "rule forwards (its mapped port, else the policy's services) "
-                                                 "against what Falcon saw that server listen on or accept.",
-    "Published services needing attention": "Every published service with an issue, worst first. Issues lists "
-                                            "all of them; Verdict is the first.",
-    "Published by service": "Published services per policy service object, by reach and source scope. RDP, SMB, "
-                            "database ports or ALL reachable from the internet with a wide scope deserve a look first.",
+    "No Falcon sensor": "Published internal addresses with no Falcon host seen in 7 days on them (load balancers "
+                        "excluded): appliances, Linux, or retired servers whose VIP outlived them.",
+    "Published servers": "One row per internal address something is published to: what holds it, the broadest "
+                         "scope that reaches it, every external address and port, and what needs doing. Click "
+                         "Services for each rule in full.",
+    "Published by service": "Published services per firewall service object (HTTPS, RDP, ALL...): RDP, SMB or ALL "
+                            "open to anyone are the first to question. Click a count for the rules.",
+    "Load balancer virtual servers": "Each virtual server on the load balancers the collector reads (NetScaler): "
+                                     "its state, backends up out of bound, the servers behind it and the firewall "
+                                     "rules publishing it. Click the address for those rules.",
+    "Load balancer backends": "Every virtual server x backend pair, with the backend's state and whether Falcon saw "
+                              "the backend server listening on that port in 35 days.",
 }
 
 
 def published_nat():
     b = Builder()
-    b.text("What the FortiGates publish (FortiManager policy packages and VIPs, read nightly), what each rule "
-           "points at, and whether that's still alive and sound. Internal addresses are matched to servers through "
-           "Falcon and LogicMonitor. " + HOVER, h=2)
-    b.row("Published by the firewall", note="What the edge's own config publishes (FortiManager: enabled ACCEPT "
-          "policies from internet or WAN interfaces to a VIP), matched to servers by internal address. "
-          "Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS "
-          "ranges, large or unclassified sources), **Strict** (named hosts / small subnets). **WAN only**: from a "
-          "WAN interface, and the external scan doesn't see the external address, so not counted as internet-facing.")
-    pub_cnt = f"SELECT count(*) FROM {PUB_BASE} WHERE {PUB_WHERE}"
-    b.stat("Published services", pub_cnt, thresholds=NEUTRAL, w=2)
-    b.stat("Internal addresses", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE}",
-           thresholds=NEUTRAL, w=2)
-    for label, sc, th, w in (("Unrestricted", "unrestricted", RED_AT_1, 3), ("Geo-restricted", "geo", ORANGE_AT_1, 3),
-                             ("Broad", "broad", ORANGE_AT_1, 3), ("Strict", "strict", NEUTRAL, 3),
-                             ("WAN only", "wan", NEUTRAL, 2)):
-        b.stat(label, f"{pub_cnt} AND {PUB_SCOPE} = '{sc}'", thresholds=th, w=w)
-    b.stat("No known server", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} "
-           "AND fa.aid IS NULL AND lm.name IS NULL", thresholds=ORANGE_AT_1, w=3)
-    b.stat("No Falcon sensor", f"SELECT count(DISTINCT p.int_ip) FROM {PUB_BASE} WHERE {PUB_WHERE} AND fa.aid IS NULL",
-           thresholds=ORANGE_AT_1, w=3)
-    cols = f"""{PUB_SCOPE_LABEL} AS "Scope", coalesce(p.src_detail, '') AS "Sources",
-               p.int_ip || coalesce(':' || p.int_port, '') AS "Internal",
-               coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS "External",
-               p.rule_id || coalesce(' ' || p.rule_name, '') AS "Rule", p.object_name AS "Object",
-               p.container AS "Where", array_to_string(p.device_scope, ', ') AS "Devices"
-"""
-    b.table("Published, no known server", f"""
-        SELECT {cols}, p.site_label AS "Site", p.first_seen AS "First seen", coalesce(p.note, '') AS "Note"
-        FROM {PUB_BASE} WHERE {PUB_WHERE} AND fa.aid IS NULL AND lm.name IS NULL
-        ORDER BY {PUB_RANK}, p.int_ip, p.rule_id LIMIT 1000""", h=10, overrides=[map_cell("Scope", PUB_SCOPE_COLORS)])
-    b.table("Published servers", f"""
-        SELECT coalesce(fa.hostname, lm.name) AS "Server", CASE WHEN fa.aid IS NULL THEN 'No' ELSE 'Yes' END AS "Falcon",
-               {cols}, p.site_label AS "Site", p.first_seen AS "First seen"
-        FROM {PUB_BASE} WHERE {PUB_WHERE} AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL)
-        ORDER BY {PUB_RANK}, 1, p.rule_id LIMIT 1000""", h=10,
-            overrides=[map_cell("Scope", PUB_SCOPE_COLORS), map_cell("Falcon", {"No": "orange"})])
-    b.row("NAT rule health", note="Is each published service still pointing at something alive, and is the rule "
-          "sound. **Target**: Live (Falcon in 7 days or LogicMonitor up), Live, unmanaged (only Falcon's unmanaged "
-          "inventory sees it), Stale (known, nothing current), Retired (only retired records held the address), "
-          "Unknown (nothing ever has), Front end (a configured load balancer / reverse proxy: not followed). "
-          "**Port**: whether Falcon saw the server listen on or accept the rule's ports (35 days). Unused VIPs: "
-          "no enabled ACCEPT policy uses them; proxy and global policies aren't read, so check before deleting.")
-    chk_where = "NOT c.retired AND c.site_label IN ($site)"
-    chk_cnt = f"SELECT count(*) FROM published_checks c WHERE {chk_where}"
-    for label, cond, th, w in (("Rules OK", "c.verdict = 'OK'", [{"color": "green", "value": None}], 4),
-                               ("Target retired", "'Target retired' = ANY(c.issues)", RED_AT_1, 3),
-                               ("Target stale", "'Target stale' = ANY(c.issues)", ORANGE_AT_1, 3),
-                               ("Target unknown", "'Target unknown' = ANY(c.issues)", ORANGE_AT_1, 3),
-                               ("Conflicting NAT", "'Conflicting NAT' = ANY(c.issues)", ORANGE_AT_1, 4),
-                               ("All ports", "'All ports' = ANY(c.issues)", ORANGE_AT_1, 3)):
-        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=th, w=w)
-    b.stat("Unused VIPs", "SELECT count(*) FROM published_unused WHERE NOT retired AND site_label IN ($site)",
-           thresholds=ORANGE_AT_1, w=4)
-    for label, cond, th in (("Ports listening", "c.port_state = 'Listening'", [{"color": "green", "value": None}]),
-                            ("Port not seen", "'Port not seen' = ANY(c.issues)", ORANGE_AT_1),
-                            ("Port not seen (history building)",
-                             "c.port_state = 'Not seen' AND NOT 'Port not seen' = ANY(c.issues)", NEUTRAL),
-                            ("Behind a front end", "c.target_state = 'Front end'", NEUTRAL)):
-        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=th, w=6)
-    b.table("Published services needing attention", f"""
-        SELECT c.verdict AS "Verdict", array_to_string(c.issues, ', ') AS "Issues", c.target_state AS "Target",
-               c.target_name AS "Server", c.target_seen AS "Last seen", c.port_state AS "Port",
-               c.int_ip || coalesce(':' || c.int_port, '') AS "Internal",
-               coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS "External",
-               array_to_string(c.services, ', ') AS "Services",
-               c.rule_id || coalesce(' ' || c.rule_name, '') AS "Rule", c.object_name AS "Object",
-               c.container AS "Where", array_to_string(c.device_scope, ', ') AS "Devices",
-               {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
-        FROM published_checks c WHERE {chk_where} AND c.verdict <> 'OK'
-        ORDER BY array_position(ARRAY['Target retired', 'Port not on front end', 'Front end down',
-                                      'No live backend', 'Conflicting NAT', 'Target stale', 'Port not seen',
-                                      'All ports', 'Target unknown'], c.verdict), {PUB_RANK.replace('p.', 'c.')},
-                 c.int_ip
-        LIMIT 1000""", h=10, overrides=[map_cell("Verdict", NAT_VERDICT_COLORS), map_cell("Scope", PUB_SCOPE_COLORS),
-                                        map_cell("Port", PORT_STATE_COLORS)])
-    b.table("Port check (servers with a Falcon sensor)", f"""
-        SELECT c.port_state AS "Port", c.target_name AS "Server",
-               coalesce(c.ports_seen, 0) || ' of ' || coalesce(c.ports_checked, 0) AS "Ports seen",
-               array_to_string(c.ports, ', ') AS "Ports expected",
-               (SELECT string_agg(DISTINCT lp.protocol || '/' || lp.port, ', ')
-                FROM server_listen_ports lp JOIN assets a ON a.source = 'falcon' AND NOT a.retired
-                     AND a.source_asset_id = lp.aid AND c.int_ip = ANY(a.ips)
-                WHERE lp.last_seen > now() - interval '35 days') AS "Falcon saw",
-               c.int_ip AS "Internal", coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS "External",
-               c.rule_id || coalesce(' ' || c.rule_name, '') AS "Rule", c.object_name AS "Object",
-               {PUB_SCOPE_LABEL.replace('p.', 'c.')} AS "Scope", c.site_label AS "Site"
-        FROM published_checks c WHERE {chk_where} AND c.port_state IN ('Listening', 'Partly seen', 'Not seen', 'All ports',
-                                                                      'Unknown ports')
-        ORDER BY array_position(ARRAY['Not seen', 'Partly seen', 'All ports', 'Unknown ports', 'Listening'],
-                                c.port_state), {PUB_RANK.replace('p.', 'c.')}, 2
-        LIMIT 1000""", h=10, overrides=[map_cell("Port", PORT_STATE_COLORS), map_cell("Scope", PUB_SCOPE_COLORS)])
-    b.table("Unused VIPs", """
-        SELECT u.reason AS "Why unused", u.object_name AS "Object",
-               coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, '') AS "External", u.int_addr AS "Internal",
-               u.container AS "Where", array_to_string(u.device_scope, ', ') AS "Devices", u.site_label AS "Site",
-               u.first_seen AS "First seen"
-        FROM published_unused u WHERE NOT u.retired AND u.site_label IN ($site)
-        ORDER BY array_position(ARRAY['disabled rule only', 'deny rule only', 'no rule'], u.reason), u.object_name
-        LIMIT 1000""", h=8)
-    b.table("Published by service", f"""
-        SELECT sv AS "Service", CASE p.exposure_reach WHEN 'wan' THEN 'WAN only' ELSE 'Internet' END AS "Reach",
-               {PUB_SCOPE_LABEL} AS "Scope", count(*) AS "Services", count(DISTINCT p.int_ip) AS "Internal addresses"
-        FROM {PUB_BASE} CROSS JOIN LATERAL unnest(CASE WHEN cardinality(p.services) > 0 THEN p.services
-                                                       ELSE ARRAY['(not read)'] END) sv
-        WHERE {PUB_WHERE}
-        GROUP BY 1, 2, 3, {PUB_RANK} ORDER BY 2, {PUB_RANK}, 4 DESC LIMIT 500""", h=10,
-            overrides=[map_cell("Scope", PUB_SCOPE_COLORS)])
-    b.row("Front ends (load balancers)", note="Rules into a load balancer the collector reads (front_ends: "
-          "NetScaler), followed through to the servers behind it. Virtual server and backend state as the "
-          "appliance reports it; **Falcon saw** = the backend server listening on or accepting that port.")
-    for label, cond in (("Port not on front end", "'Port not on front end' = ANY(c.issues)"),
-                        ("Front end down", "'Front end down' = ANY(c.issues)"),
-                        ("No live backend", "'No live backend' = ANY(c.issues)")):
-        b.stat(label, f"{chk_cnt} AND {cond}", thresholds=RED_AT_1, w=8)
-    b.table("Behind the front ends", """
-        SELECT coalesce(r.rules, '(no published rule)') AS "Published by", s.source_name AS "Front end",
-               s.vserver_type || ' ' || s.vserver AS "Virtual server",
-               s.vip || coalesce(':' || s.vport, '') AS "Address", s.protocol AS "Type",
-               s.vserver_state AS "State", coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)')
-                   AS "Backend", s.backend_state AS "Backend state",
-               coalesce(fa.hostname, lm.display_name) AS "Server",
+    b.text("What the firewalls publish (FortiManager policies and VIPs, read nightly), what each rule points at, and "
+           "what to do about the ones with a problem. **Start with What needs doing.** Every number opens the list "
+           "behind it, with every detail (rule, object, firewall, sources, team) to export and hand on. "
+           "Changes over time are on the **Attack surface** dashboard. " + HOVER, h=3)
+
+    links = []   # (panel, focus, dkey): stat links, set once the drill panel exists
+    b.row("What needs doing", note="One action per published service, the first that applies: a rule pointing at "
+          "nothing alive comes before a scope to review. **Review: open to anyone** isn't a fault: confirm each "
+          "still needs any source, and narrow it if not.")
+    summary = b.table("What needs doing", f"""
+        SELECT t.action AS "Action", count(*) AS "Services", count(DISTINCT t.int_ip) AS "Internal addresses",
+               count(*) FILTER (WHERE t.scope = 'Unrestricted') AS "Open to anyone",
+               min(t.first_seen)::date AS "Oldest (first seen)"
+        FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.action IS NOT NULL
+        GROUP BY t.action ORDER BY {NAT_ACTION_RANK}""", w=24, h=8,
+                      overrides=[map_cell("Action", NAT_ACTION_COLORS)])
+    todo = b.table("To do", f"""
+        SELECT t.action AS "Action", coalesce(t.target, '(unknown)') AS "Server", t.scope AS "Scope",
+               t.ext AS "External", t.int_ip AS "Internal", t.ports AS "Ports", t.rule AS "Rule",
+               t.object AS "Object", t.issues AS "All issues", tm.teams AS "Team", t.site_label AS "Site",
+               t.first_seen::date AS "First seen"
+        FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.action IS NOT NULL
+        ORDER BY {NAT_ACTION_RANK}, t.scope_rank, t.first_seen LIMIT 2000""", h=12,
+                   overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Scope", NAT_SCOPE_COLORS)])
+
+    b.row("What we publish", note="Who can reach it: **Open to anyone**, **Geo-restricted** (country objects), "
+          "**Broad** (cloud / SaaS or large ranges), **Strict** (named sources). **WAN only**: from a WAN interface, "
+          "and the external scan doesn't see it, so not counted as internet-facing.")
+    rules = f"SELECT count(*) FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.kind = 'rule'"
+    for label, cond, focus, dkey, th, w in (
+            ("Internet-facing services", "t.scope <> 'WAN only'", "Internet-facing", "", NEUTRAL, 4),
+            ("Open to anyone", "t.scope = 'Unrestricted'", "Scope", "Unrestricted", RED_AT_1, 3),
+            ("Geo-restricted", "t.scope = 'Geo-restricted'", "Scope", "Geo-restricted", ORANGE_AT_1, 3),
+            ("Broad", "t.scope = 'Broad'", "Scope", "Broad", ORANGE_AT_1, 3),
+            ("Strict", "t.scope = 'Strict'", "Scope", "Strict", NEUTRAL, 3),
+            ("WAN only", "t.scope = 'WAN only'", "Scope", "WAN only", NEUTRAL, 2)):
+        links.append((b.stat(label, f"{rules} AND {cond}", thresholds=th, w=w), focus, dkey))
+    links.append((b.stat("Internal addresses", f"SELECT count(DISTINCT t.int_ip) FROM {NAT_ROWS} WHERE {NAT_WHERE} "
+                         "AND t.kind = 'rule'", thresholds=NEUTRAL, w=3), "All", ""))
+    links.append((b.stat("No Falcon sensor", f"SELECT count(DISTINCT t.int_ip) FROM {NAT_ROWS} WHERE {NAT_WHERE} "
+                         "AND t.kind = 'rule' AND t.port_state = 'No sensor'", thresholds=ORANGE_AT_1, w=3),
+                  "No sensor", ""))
+    needs = "coalesce(string_agg(DISTINCT t.action, '; ') FILTER (WHERE t.action NOT LIKE 'Review:%'), '')"
+    servers = b.table("Published servers", f"""
+        SELECT coalesce(t.target, '(unknown)') AS "Server", t.int_ip AS "Internal", t.target_state AS "State",
+               (array_agg(t.scope ORDER BY t.scope_rank))[1] AS "Broadest scope", count(*) AS "Services",
+               string_agg(DISTINCT nullif(t.ext, ''), ', ') AS "External",
+               string_agg(DISTINCT nullif(t.ports, ''), ', ') AS "Ports",
+               {needs} AS "Needs", max(tm.teams) AS "Team", max(t.site_label) AS "Site"
+        FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.kind = 'rule'
+        GROUP BY t.int_ip, t.target, t.target_state
+        ORDER BY min(t.scope_rank), {needs} = '', 1 LIMIT 2000""", w=15, h=12,
+                      overrides=[map_cell("Broadest scope", NAT_SCOPE_COLORS),
+                                 map_cell("State", {"Live": "green", "Stale": "orange", "Retired": "red",
+                                                    "Unknown": "dark-yellow", "Front end": "blue"})])
+    by_svc = b.table("Published by service", f"""
+        SELECT s AS "Service", count(*) FILTER (WHERE t.scope <> 'WAN only') AS "Internet-facing",
+               count(*) FILTER (WHERE t.scope = 'Unrestricted') AS "Open to anyone",
+               count(*) FILTER (WHERE t.scope = 'WAN only') AS "WAN only",
+               count(DISTINCT t.int_ip) AS "Internal addresses"
+        FROM {NAT_ROWS} CROSS JOIN LATERAL unnest(t.services) s WHERE {NAT_WHERE} AND t.kind = 'rule'
+        GROUP BY 1 ORDER BY 3 DESC, 2 DESC, 1 LIMIT 500""", w=9, h=12,
+                     overrides=[thresh_bg("Open to anyone", [{"color": "transparent", "value": None},
+                                                             {"color": "red", "value": 1}])])
+
+    b.row("Load balancers", note="Rules into a load balancer the collector reads (NetScaler), followed to the "
+          "servers behind it. State as the appliance reports it.")
+    lbs = b.table("Load balancer virtual servers", """
+        SELECT s.source_name AS "Load balancer", s.vserver_type || ' ' || s.vserver AS "Virtual server",
+               s.vip AS "Address", coalesce(s.vport, 'any') AS "Port", s.protocol AS "Type", s.vserver_state AS "State",
+               count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP')
+                   || ' of ' || count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL)
+                   AS "Backends up",
+               string_agg(DISTINCT coalesce(fa.hostname, lm.display_name, s.backend_ip), ', ') AS "Backend servers",
+               coalesce(max(r.rules), '(not published)') AS "Published by"
+        FROM front_end_services s
+        LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, ''), ', ') AS rules
+                           FROM published_services p WHERE NOT p.retired AND p.int_ip = s.vip) r ON TRUE
+        LEFT JOIN LATERAL (SELECT a.hostname FROM assets a
+                           WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips)
+                           ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
+        LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l
+                           WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE
+        WHERE NOT s.retired
+        GROUP BY 1, 2, 3, 4, 5, 6
+        ORDER BY max(r.rules) IS NULL, upper(coalesce(s.vserver_state, '')) = 'UP',
+                 count(*) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') > 0, 1, 2
+        LIMIT 1000""", h=10, overrides=[map_cell("State", FE_STATE_COLORS)])
+    b.row("Load balancer backends", collapsed=True)
+    b.table("Load balancer backends", """
+        SELECT s.source_name AS "Load balancer", s.vserver_type || ' ' || s.vserver AS "Virtual server",
+               s.vip || coalesce(':' || s.vport, '') AS "Address", s.vserver_state AS "State",
+               coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)') AS "Backend",
+               s.backend_state AS "Backend state", coalesce(fa.hostname, lm.display_name) AS "Server",
                CASE WHEN fa.aid IS NULL THEN 'No sensor'
                     WHEN EXISTS (SELECT 1 FROM server_listen_ports lp WHERE lp.aid = fa.aid
                                  AND lp.port::text = s.backend_port AND lp.last_seen > now() - interval '35 days')
                     THEN 'Yes' ELSE 'Not seen' END AS "Falcon saw",
                s.via AS "Via"
         FROM front_end_services s
-        LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, '')
-                                             || ' (' || coalesce(p.ext_ip, '') || ')', ', ') AS rules
-                           FROM published_services p WHERE NOT p.retired AND p.int_ip = s.vip) r ON TRUE
         LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a
                            WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips)
                            ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
         LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l
                            WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE
         WHERE NOT s.retired
-        ORDER BY r.rules IS NULL, CASE WHEN upper(coalesce(s.vserver_state, '')) <> 'UP' THEN 0
-                                       WHEN upper(coalesce(s.backend_state, '')) <> 'UP' THEN 1 ELSE 2 END,
-                 s.source_name, s.vserver, s.backend_ip
-        LIMIT 2000""", h=10, overrides=[map_cell("State", FE_STATE_COLORS), map_cell("Backend state", FE_STATE_COLORS),
-                                        map_cell("Falcon saw", {"Yes": "green", "Not seen": "orange"})])
-    return dashboard("secops-published-nat", "Published Services & NAT",
-                     "What the firewalls publish to the internet and the WAN, what each NAT rule points at, whether "
-                     "that target is alive, conflicting or whole-host NAT, and VIPs no policy uses.", b,
-                     help=NAT_HELP, tags=("network",))
+        ORDER BY s.source_name, s.vserver, s.backend_ip LIMIT 3000""", h=10,
+            overrides=[map_cell("State", FE_STATE_COLORS), map_cell("Backend state", FE_STATE_COLORS),
+                       map_cell("Falcon saw", {"Yes": "green", "Not seen": "orange"})])
+
+    b.row("Published services behind a number", note="Click any number above to list what it counts here, full "
+          "screen, with every detail. Esc goes back. " + EXPORT_HINT)
+    drill = b.table("Published services behind a number", f"""
+        SELECT coalesce(t.action, 'None') AS "Action", t.issues AS "Issues", t.target AS "Server",
+               t.target_state AS "Target", t.target_seen::date AS "Last seen", t.port_state AS "Port check",
+               t.scope AS "Scope", t.sources AS "Sources", t.ext AS "External", t.int_ip AS "Internal",
+               t.ports AS "Ports", array_to_string(t.services, ', ') AS "Services", t.rule AS "Rule",
+               t.object AS "Object", t.container AS "Where", t.devices AS "Firewalls", tm.teams AS "Team",
+               t.site_label AS "Site", t.first_seen::date AS "First seen"
+        FROM {NAT_ROWS} WHERE {NAT_WHERE} AND {focus_case(NAT_FOCUS)}
+        ORDER BY {NAT_ACTION_RANK} NULLS LAST, t.scope_rank, t.int_ip, t.rule LIMIT 3000""", h=14,
+                    overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Scope", NAT_SCOPE_COLORS)])
+    drill["title"] = "Published services behind a number: ${focus} ${dkey}"
+    drill["description"] = ("What the number you clicked counts, one row per published service. Opened directly "
+                            "it's empty: click a number above. " + EXPORT_HINT)
+    did = drill["id"]
+    for panel, focus, dkey in links:
+        stat_link(panel, NAT_UID, did, focus, dkey, noun="these services")
+    col_links(summary, NAT_UID, did, {"Services": "Action", "Internal addresses": "Action",
+                                      "Open to anyone": "Action, open to anyone"}, "Action", noun="these services")
+    col_links(todo, NAT_UID, did, {"Server": "Internal address", "Internal": "Internal address"}, "Internal",
+              noun="everything published to this address")
+    col_links(todo, NAT_UID, did, {"Rule": "Rule"}, "Rule", noun="everything this rule publishes")
+    col_links(servers, NAT_UID, did, {"Services": "Internal address", "Server": "Internal address"}, "Internal",
+              noun="these services")
+    col_links(by_svc, NAT_UID, did, {"Internet-facing": "Service, internet-facing",
+                                     "Open to anyone": "Service, open to anyone", "WAN only": "Service, WAN only",
+                                     "Internal addresses": "Service"}, "Service", noun="these services")
+    col_links(lbs, NAT_UID, did, {"Address": "Internal address", "Published by": "Internal address"}, "Address",
+              noun="the rules publishing this address")
+    return dashboard(NAT_UID, "Published Services & NAT",
+                     "What the firewalls publish to the internet and the WAN, what needs doing about each published "
+                     "service (dead targets, conflicting or whole-host NAT, scopes to review, unused VIPs), and "
+                     "what sits behind the load balancers.", b, help=NAT_HELP, tags=("network",),
+                     extra_vars=(textbox_var("focus", "Focus"), textbox_var("dkey", "Key")))
+
+
+# =====================================================================
+#  3c. Attack surface: how it's moving, what changed, exposed hosts
+# =====================================================================
+# Owner, 2026-12-23: an actionable attack surface page -- what was reduced in the last 7-30 days, what grew,
+# where it's slipping -- with every number drillable to the items, to hand to the teams doing the work.
+# Built on view attack_surface_items (db_schema.py): past counts are rebuilt from when each item was first seen
+# and when it went, so they need no snapshot table, but use each item's current scope.
+AS_UID = "secops-attack-surface"
+AS_MEASURES = [
+    ("pub_internet", "Internet-facing published services"),
+    ("pub_unrestricted", "...open to anyone"),
+    ("pub_geo", "...geo-restricted"),
+    ("pub_broad", "...broad sources"),
+    ("pub_strict", "...strict (named sources)"),
+    ("pub_wan", "Published to the WAN only"),
+    ("pub_unused", "Unused VIPs"),
+    ("ext_assets", "External assets (external scan)"),
+    ("ext_open", "External risks open"),
+    ("ext_confirmed", "...confirmed"),
+    ("ext_crit_high", "...critical or high"),
+]
+AS_KEY = "(CASE ${dkey:sqlstring} %s END)" % " ".join(f"WHEN '{l}' THEN '{k}'" for k, l in AS_MEASURES)
+AS_MK = f"{AS_KEY} = ANY(i.measures)"
+
+
+def as_added(days):
+    """Live now, not live `days` ago: what raised the count since then."""
+    return f"(i.live AND i.opened::date > current_date - {days})"
+
+
+def as_removed(days):
+    """Live `days` ago, gone now: what lowered it."""
+    return f"(NOT i.live AND i.closed::date >= current_date - {days} AND i.opened::date <= current_date - {days})"
+
+
+AS_IN_ADDED = f"({rng_ts('i.opened')} AND i.opened::date > i.history_from)"
+AS_IN_REMOVED = f"({rng_ts('i.closed')})"
+AS_GONE = ("CASE i.kind WHEN 'External risk' THEN 'Fixed' WHEN 'External asset' THEN 'Gone or archived' "
+           "ELSE 'Removed' END")
+AS_NEW = "CASE i.kind WHEN 'External risk' THEN 'Opened' WHEN 'External asset' THEN 'Appeared' ELSE 'Added' END"
+AS_FOCUS = {
+    "Now": f"{AS_MK} AND i.live",
+    "Changed in 7 days": f"{AS_MK} AND ({as_added(7)} OR {as_removed(7)})",
+    "Changed in 30 days": f"{AS_MK} AND ({as_added(30)} OR {as_removed(30)})",
+    "Added in range": f"{AS_MK} AND {AS_IN_ADDED}",
+    "Removed in range": f"{AS_MK} AND {AS_IN_REMOVED}",
+}
+AS_CHANGE_COLORS = {"Removed": "green", "Fixed": "green", "Gone or archived": "green", "Added": "orange",
+                    "Opened": "orange", "Appeared": "orange", "Live": "text"}
+CHANGE_CELL = [{"color": "green", "value": None}, {"color": "text", "value": 0}, {"color": "red", "value": 1}]
+
+# Exposed hosts: managed Falcon hosts the exposure rules put in Public / Possibly public, or that a rule publishes
+XH_BASE = ("asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid "
+           "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid "
+           "LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid "
+           + team_of("a.hostname"))
+XH_WHERE = "(xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site)"
+XH_SERVER = "a.product_type IN ('server', 'domain_controller')"
+XH_FOCUS = {
+    "Exposed hosts": "true",
+    "Public": "xe.tier = 'Public'",
+    "With a KEV finding": "coalesce(r.open_kev_count, 0) > 0",
+    "With a critical finding": "coalesce(r.open_critical, 0) > 0",
+    "Unsupported OS": "coalesce(i.os_is_eol, false)",
+    "Not patched in 35+ days": f"{XH_SERVER} AND p.last_patch_confirmed < now() - interval '35 days'",
+    "Sensor silent 7+ days": "a.last_seen < now() - interval '7 days'",
+}
+XH_ISSUES = ("concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, "
+             "CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, "
+             "CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, "
+             f"CASE WHEN {XH_FOCUS['Not patched in 35+ days']} THEN 'not patched 35+ days' END, "
+             "CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END)")
+XH_COLS = f"""a.hostname AS "Host", {EXP_LABEL} AS "Exposure", {XH_ISSUES} AS "Issues",
+              r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+              floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int
+                  AS "Days since patched", a.os_version AS "OS", a.last_seen::date AS "Last seen",
+              xe.reason AS "Why exposed", array_to_string(xe.external_names, ', ') AS "External names",
+              tm.teams AS "Team", CASE a.product_type WHEN 'domain_controller' THEN 'DC'
+                                  ELSE initcap(coalesce(a.product_type, '')) END AS "Type", a.site_label AS "Site"
+"""
+XH_ORDER = ("coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, "
+            "coalesce(r.open_high, 0) DESC, a.hostname")
+XH_OVERRIDES = [exp_cell(), thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
+                thresh_bg("Days since patched", [{"color": "transparent", "value": None},
+                                                 {"color": "orange", "value": 36}, {"color": "red", "value": 91}])]
+
+AS_HELP = {
+    "How it's moving": "Each measure now, its change over 7 and 30 days (red = grew, green = shrank), and what was "
+                       "added and removed in the selected time range. Past counts are rebuilt from when each item "
+                       "was first seen and when it went; blank = the source hasn't been collected that long. Click "
+                       "any number for the items behind it.",
+    "Reduced in the selected range": "Published services and unused VIPs removed from the firewall config, external "
+                                     "assets the scan stopped seeing (or that were archived), external risks fixed. "
+                                     "Newest first.",
+    "Grew in the selected range": "Published services and unused VIPs added, external assets first seen, external "
+                                  "risks opened. Nothing first seen on a source's first collection counts (that's "
+                                  "the baseline). Newest first.",
+    "Exposed hosts": "Managed hosts the exposure rules rate Public or Possibly public, or that a firewall rule "
+                     "publishes (directly or through a load balancer), from last night's run.",
+    "Public": "Exposed hosts rated Public: a firewall or load balancer publishes them, or the external scan sees "
+              "their own public address.",
+    "With a KEV finding": "Exposed hosts with an open finding on CISA's known-exploited list: fix first.",
+    "With a critical finding": "Exposed hosts with an open critical finding.",
+    "Unsupported OS": "Exposed hosts on an operating system past end of support.",
+    "Not patched in 35+ days": "Exposed servers and DCs whose last confirmed patch is 35+ days old.",
+    "Sensor silent 7+ days": "Exposed hosts whose Falcon sensor hasn't checked in for 7+ days: no current "
+                             "patch or vulnerability data, no protection evidence.",
+    "Exposed hosts, worst first": "Every exposed host with its findings, patch age, why it's rated exposed and "
+                                  "its team. KEV and critical first.",
+    "Published services by scope": "Published services live on each day, by who can reach them. Rebuilt from the "
+                                   "config history, using each service's current scope.",
+    "External assets and risks": "External assets the scan saw, and open external risks, on each day.",
+    "Findings on exposed assets": "Open critical + high and KEV findings on exposed hosts, plus external risks "
+                                  "(counted as Public), from the nightly snapshot.",
+    "Exposed assets: critical + high opened vs fixed per week": "Critical and high findings first found and fixed "
+                                                                "on exposed assets, per week.",
+}
+
+
+def attack_surface():
+    b = Builder()
+    b.text("**Attack surface**: what we expose to the internet, how that moved over the last 7 and 30 days, what "
+           "changed, and which exposed hosts need work. Every number opens the items behind it (full detail, "
+           "server, team) to export and hand on. Use the time range for the change lists (**Last 7 days** for a "
+           "weekly look). Rule-level fixes: **Published Services & NAT**. " + HOVER, h=3)
+
+    b.row("How it's moving", note="Published services come from the firewall config, external assets and risks from "
+          "the external scan (Hadrian). A service's **current** scope is used for its whole history, since the "
+          "collector keeps only the latest. Narrowing a rule shows once the change log is built.")
+    m_vals = ", ".join(f"({n}, '{k}', '{l}')" for n, (k, l) in enumerate(AS_MEASURES))
+    moving = b.table("How it's moving", f"""
+        SELECT m.label AS "Measure", count(i.kind) FILTER (WHERE i.live) AS "Now",
+               CASE WHEN min(i.history_from) <= current_date - 7 THEN count(i.kind) FILTER (WHERE {as_added(7)})
+                    - count(i.kind) FILTER (WHERE {as_removed(7)}) END AS "Change, 7 days",
+               CASE WHEN min(i.history_from) <= current_date - 30 THEN count(i.kind) FILTER (WHERE {as_added(30)})
+                    - count(i.kind) FILTER (WHERE {as_removed(30)}) END AS "Change, 30 days",
+               count(i.kind) FILTER (WHERE {AS_IN_ADDED}) AS "Added in range",
+               count(i.kind) FILTER (WHERE {AS_IN_REMOVED}) AS "Removed in range",
+               min(i.history_from) AS "History from"
+        FROM (VALUES {m_vals}) m(ord, key, label)
+        LEFT JOIN attack_surface_items i ON m.key = ANY(i.measures) AND i.site_label IN ($site)
+        GROUP BY m.ord, m.label ORDER BY m.ord""", h=11,
+                     overrides=[{"matcher": {"id": "byName", "options": c},
+                                 "properties": [{"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                                                {"id": "thresholds", "value": {"mode": "absolute", "steps": CHANGE_CELL}},
+                                                {"id": "color", "value": {"mode": "thresholds"}}]}
+                                for c in ("Change, 7 days", "Change, 30 days")]
+                     + fixed_colors([("Removed in range", "green")]))
+
+    b.row("What changed in the selected range")
+    ledger = """
+        SELECT {date}::date AS "Date", {label} AS "Change", i.kind AS "Kind", i.item AS "Item", i.detail AS "Detail",
+               i.rating AS "Rating", i.server AS "Server", i.team AS "Team", i.site_label AS "Site"
+        FROM attack_surface_items i WHERE i.site_label IN ($site) AND {cond}
+        ORDER BY 1 DESC, 3, 4 LIMIT 2000"""
+    b.table("Reduced in the selected range", ledger.format(date="i.closed", label=AS_GONE, cond=AS_IN_REMOVED),
+            w=12, h=11, overrides=[map_cell("Change", AS_CHANGE_COLORS), map_cell("Rating", NAT_SCOPE_COLORS)])
+    b.table("Grew in the selected range", ledger.format(date="i.opened", label=AS_NEW, cond=AS_IN_ADDED),
+            w=12, h=11, overrides=[map_cell("Change", AS_CHANGE_COLORS), map_cell("Rating", NAT_SCOPE_COLORS)])
+
+    b.row("Exposed hosts: what needs doing", note=EXPOSURE_NOTE)
+    xh_stats = []
+    for label, th, w in (("Exposed hosts", NEUTRAL, 3), ("Public", NEUTRAL, 3), ("With a KEV finding", RED_AT_1, 4),
+                         ("With a critical finding", RED_AT_1, 4), ("Unsupported OS", ORANGE_AT_1, 3),
+                         ("Not patched in 35+ days", ORANGE_AT_1, 4), ("Sensor silent 7+ days", ORANGE_AT_1, 3)):
+        xh_stats.append((b.stat(label, f"SELECT count(*) FROM {XH_BASE} WHERE {XH_WHERE} AND {XH_FOCUS[label]}",
+                                thresholds=th, w=w), label))
+    b.table("Exposed hosts, worst first", f"SELECT {XH_COLS} FROM {XH_BASE} WHERE {XH_WHERE} ORDER BY {XH_ORDER} "
+            "LIMIT 2000", h=11, overrides=XH_OVERRIDES)
+
+    b.row("Trends")
+    days = ("generate_series(('${__from:date}'::timestamptz)::date, ('${__to:date}'::timestamptz)::date, "
+            "interval '1 day') d")
+    live_on = ("d::date >= i.history_from AND i.opened::date <= d::date "
+               "AND (i.closed IS NULL OR i.closed::date >= d::date)")
+    b.ts("Published services by scope", f"""
+        SELECT d AS time, i.rating AS metric, count(*) AS value FROM {days}
+        JOIN attack_surface_items i ON i.kind = 'Published service' AND i.site_label IN ($site) AND {live_on}
+        GROUP BY 1, 2 ORDER BY 1""", colors=PUB_SCOPE_COLORS, stack=True)
+    b.ts("External assets and risks", f"""
+        SELECT d AS time, CASE WHEN i.kind = 'External asset' THEN 'External assets'
+                               WHEN 'ext_crit_high' = ANY(i.measures) THEN 'Risks: critical / high'
+                               ELSE 'Risks: medium / low' END AS metric, count(*) AS value FROM {days}
+        JOIN attack_surface_items i ON i.kind IN ('External asset', 'External risk') AND i.site_label IN ($site)
+             AND {live_on}
+        GROUP BY 1, 2 ORDER BY 1""", colors={"External assets": "blue", "Risks: critical / high": "red",
+                                              "Risks: medium / low": "dark-yellow"})
+    b.ts("Findings on exposed assets", f"""
+        SELECT snapshot_date::timestamp AS time,
+               sum(open_n) FILTER (WHERE severity IN ('critical', 'high')) AS "Critical + high",
+               sum(kev) AS "KEV"
+        FROM daily_exposure_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
+        GROUP BY 1 ORDER BY 1""", colors={"Critical + high": "orange", "KEV": "red"})
+    b.ts("Exposed assets: critical + high opened vs fixed per week", f"""
+        SELECT date_trunc('week', snapshot_date)::timestamp AS time, sum(opened) AS "Opened", sum(fixed) AS "Fixed"
+        FROM daily_exposure_flow WHERE site_label IN ($site) AND severity IN ('critical', 'high')
+          AND {rng_d('snapshot_date')}
+        GROUP BY 1 ORDER BY 1""", colors={"Opened": "orange", "Fixed": "green"}, bars=True)
+
+    b.row("Behind a number", note="Click a number above to list what it counts here, full screen. Esc goes back. "
+          + EXPORT_HINT)
+    items = b.table("Items behind a number", f"""
+        SELECT CASE WHEN i.live THEN 'Live' ELSE {AS_GONE} END AS "Status", i.kind AS "Kind", i.item AS "Item",
+               i.detail AS "Detail", i.rating AS "Rating", i.server AS "Server", i.team AS "Team",
+               i.site_label AS "Site", i.opened::date AS "First seen", i.closed::date AS "Gone / fixed"
+        FROM attack_surface_items i WHERE i.site_label IN ($site) AND {focus_case(AS_FOCUS)}
+        ORDER BY i.live, coalesce(i.closed, i.opened) DESC LIMIT 3000""", h=12,
+                    overrides=[map_cell("Status", AS_CHANGE_COLORS), map_cell("Rating", NAT_SCOPE_COLORS)])
+    items["title"] = "Items behind a number: ${focus} ${dkey}"
+    items["description"] = "The items counted in the cell you clicked in How it's moving. " + EXPORT_HINT
+    hosts = b.table("Exposed hosts behind a number", f"""
+        SELECT {XH_COLS} FROM {XH_BASE} WHERE {XH_WHERE} AND {focus_case(XH_FOCUS)}
+        ORDER BY {XH_ORDER} LIMIT 3000""", h=12, overrides=XH_OVERRIDES)
+    hosts["title"] = "Exposed hosts behind a number: ${focus}"
+    hosts["description"] = "The hosts counted in the tile you clicked. " + EXPORT_HINT
+    col_links(moving, AS_UID, items["id"], {"Now": "Now", "Change, 7 days": "Changed in 7 days",
+                                            "Change, 30 days": "Changed in 30 days", "Added in range": "Added in range",
+                                            "Removed in range": "Removed in range"}, "Measure", noun="these items",
+              keep_time=True)
+    for panel, focus in xh_stats:
+        stat_link(panel, AS_UID, hosts["id"], focus, noun="these hosts")
+    return dashboard(AS_UID, "Attack surface",
+                     "What we expose to the internet and how it's moving: published services by scope, external "
+                     "assets and risks, 7 and 30 day change, what was reduced or grew, and exposed hosts needing "
+                     "work.", b, help=AS_HELP, tags=("exposure",), time_from="now-30d",
+                     extra_vars=(textbox_var("focus", "Focus"), textbox_var("dkey", "Key")))
 
 
 # =====================================================================
@@ -3207,6 +3499,7 @@ def main():
                       ("secops-endpoint-identity.json", endpoint_identity),
                       ("secops-email-external.json", email_external),
                       ("secops-published-nat.json", published_nat),
+                      ("secops-attack-surface.json", attack_surface),
                       ("secops-worklist.json", worklist),
                       ("vuln-dashboard.json", vuln),
                       ("secops-servers.json", servers),

@@ -65,6 +65,27 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: Attack surface dashboard; Published Services & NAT reworked
+- **Status:** pushed to `main`, not deployed. `./deploy.sh` runs ensure_schema (new view) and pushes both dashboards.
+- **Why:** owner, 2026-12-23: wanted an actionable attack surface view (what was reduced or grew over 7-30
+  days, where it's slipping) with every number drillable to the items, to hand to the teams doing the work; the
+  NAT page (34 panels) was "practically unusable".
+- **Changed:** schema: view `attack_surface_items` (published services, unused VIPs, external assets and risks,
+  with opened / closed dates and the measures each counts in). Dashboards: new `secops-attack-surface` (measures
+  now and their 7 / 30 day change, added and removed in range, reduced / grew lists, exposed hosts, trends, two
+  drill panels); `secops-published-nat` rebuilt around one action per published service ("What needs doing",
+  "To do"), per-server and per-service views, load balancers, and one detail drill panel reached from every
+  count. Docs: readme and ops-guide dashboard tables.
+- **Verified:** e2e: 459 dashboard queries ran cleanly; one failure, action outcomes case 5, is the known
+  UTC-vs-local date check (run at 02:00 AEDT; impact code untouched). On the e2e data with fake history (one
+  service added 3 days ago, one retired 5 days ago): 7-day change 0, its drill lists both, added and removed
+  in range 1 each, so the counts match their lists.
+- **Not verified / open:** live data and Grafana rendering (links, colours, layout). Past counts use each
+  service's current scope (the collector overwrites it) and treat a Hadrian archive as "gone"; accepted /
+  expired external risks are left out. Next: a change log (scope narrowed / widened, exposure tier changes) and
+  daily counts in daily_impact_metrics, then drill-downs on the other dashboards (no headline tile on them
+  clicks through yet).
+
 ### 2026-12-22, Claude for TK: Risk- tags and named / any-of host groups for the update push
 - **Status:** pushed to `main`; needs `./deploy.sh`, config (`falcon_tag_sync.risk_tags: true`,
   `exposure_tags: true`; `falcon_group_sync` names / combo / `Risk-` prefix), then dry runs before any --apply.

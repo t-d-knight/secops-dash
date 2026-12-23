@@ -1352,6 +1352,7 @@ DDL_STATEMENTS = [
     # interface isn't evidence of internet exposure; such a service is "WAN available" (exposure_reach = 'wan')
     # unless the external scan (external_assets, Hadrian) sees its external address, or an address in its
     # external range. Dropped and recreated: p.* is fixed when a view is made.
+    "DROP VIEW IF EXISTS attack_surface_items;",   # built on published_exposure too (made again further down)
     "DROP VIEW IF EXISTS published_checks;",    # built on published_exposure: dropped first, made again below
     "DROP VIEW IF EXISTS published_exposure;",
     r"""
@@ -1500,6 +1501,74 @@ DDL_STATEMENTS = [
                    OR coalesce(cardinality(p.device_scope), 0) = 0)
         ) AS conflict) c
     ) x;
+    """,
+    # --- Attack surface items (Attack surface dashboard, 2026-12-23) ------
+    # One row per thing that makes up the attack surface: published service, unused VIP, external asset, external
+    # risk. opened = when it was first seen (first found, for a risk); closed = when it went away (a retired row's
+    # last collection, a risk's fix date), NULL while live. measures = the counts it belongs to (dashboard keys),
+    # by its CURRENT attributes: a service's scope today is applied to its whole history, since the collector
+    # overwrites it. history_from = the first day its source was collected: before that "not seen" means "not
+    # looked", so the dashboard shows no past count and counts nothing seen on that day as added.
+    # Hadrian assets retire when they stop coming back OR are archived (zzArchive): closed covers both. Risks
+    # accepted (SUPPRESSED) or expired are left out: they have no reliable date.
+    r"""
+    CREATE VIEW attack_surface_items AS
+    WITH base AS (
+        SELECT (SELECT min(first_seen)::date FROM published_services) AS pub,
+               (SELECT min(first_seen)::date FROM published_unused) AS unused,
+               (SELECT min(started_at)::date FROM collector_runs
+                WHERE collector = 'hadrian' AND status IN ('ok', 'partial')) AS ext
+    )
+    SELECT 'Published service'::text AS kind,
+           CASE WHEN p.exposure_reach = 'wan' THEN ARRAY['pub_wan']
+                ELSE ARRAY['pub_internet', 'pub_' || p.scope] END AS measures,
+           coalesce(nullif(p.ext_ip, ''), '?') || coalesce(':' || p.ext_port, '') || ' -> '
+               || p.int_ip || coalesce(':' || p.int_port, '') AS item,
+           concat_ws(' / ', 'rule ' || p.rule_id || coalesce(' ' || p.rule_name, ''), p.object_name,
+                     nullif(array_to_string(p.services, ', '), '')) AS detail,
+           CASE WHEN p.exposure_reach = 'wan' THEN 'WAN only' WHEN p.scope = 'unrestricted' THEN 'Unrestricted'
+                WHEN p.scope = 'geo' THEN 'Geo-restricted' WHEN p.scope = 'broad' THEN 'Broad'
+                ELSE 'Strict' END AS rating,
+           srv.name AS server, tm.teams AS team, p.site_label,
+           p.first_seen AS opened, CASE WHEN p.retired THEN p.collected_at END AS closed,
+           NOT p.retired AS live, base.pub AS history_from
+    FROM published_exposure p CROSS JOIN base
+    LEFT JOIN LATERAL (SELECT coalesce(
+        (SELECT a.hostname FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
+         ORDER BY a.last_seen DESC NULLS LAST LIMIT 1),
+        (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1)) AS name) srv
+        ON TRUE
+    LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(t), ', ') AS teams FROM lm_devices l
+                       CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t
+                       WHERE NOT l.retired AND trim(t) <> '' AND l.host_key = lower(split_part(srv.name, '.', 1))) tm
+        ON TRUE
+    UNION ALL
+    SELECT 'Unused VIP', ARRAY['pub_unused'], u.object_name,
+           concat_ws(' / ', coalesce(nullif(u.ext_ip, ''), '?') || coalesce(':' || u.ext_port, '') || ' -> '
+                     || coalesce(u.int_addr, '?'), u.container),
+           initcap(u.reason), NULL, NULL, u.site_label,
+           u.first_seen, CASE WHEN u.retired THEN u.collected_at END, NOT u.retired, base.unused
+    FROM published_unused u CROSS JOIN base
+    UNION ALL
+    SELECT 'External asset', ARRAY['ext_assets'], e.name,
+           concat_ws(' / ', nullif(array_to_string(e.ips, ', '), ''), nullif(array_to_string(e.ports, ', '), ''),
+                     nullif(array_to_string(e.technologies, ', '), '')),
+           e.asset_type, NULL, NULL, e.site_label,
+           coalesce(e.first_seen, e.collected_at), CASE WHEN e.retired THEN e.collected_at END, NOT e.retired, base.ext
+    FROM external_assets e CROSS JOIN base
+    UNION ALL
+    SELECT 'External risk',
+           array_remove(ARRAY['ext_open',
+                              CASE WHEN v.risk_type IN ('Verified', 'UnpatchedTechnology', 'InfectedDevice')
+                                   THEN 'ext_confirmed' END,
+                              CASE WHEN v.severity IN ('critical', 'high') THEN 'ext_crit_high' END], NULL),
+           v.title, concat_ws(' / ', v.hostname, v.plugin_family),
+           initcap(v.severity) || CASE WHEN v.risk_type IN ('Verified', 'UnpatchedTechnology', 'InfectedDevice')
+                                       THEN ' (confirmed)' ELSE ' (unverified)' END,
+           v.hostname, NULL, v.site_label,
+           v.first_found, CASE WHEN v.state = 'FIXED' THEN v.last_fixed END, v.state IN ('OPEN', 'REOPENED'), base.ext
+    FROM vuln_findings v CROSS JOIN base
+    WHERE v.source = 'hadrian' AND v.state IN ('OPEN', 'REOPENED', 'FIXED');
     """,
     # --- Exposure per host (collectors/asset_exposure.py, nightly) --------
     # One row per managed Falcon host: how exposed it is, by the CVE watch's rules (cve_watch.classify_exposure:

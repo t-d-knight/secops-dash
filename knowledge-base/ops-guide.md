@@ -94,7 +94,8 @@ Reports are published to each site's folder the morning they're made.
 | Vulnerability Management | SLA, known-exploited vulnerabilities, worst devices, top fixes, time to fix |
 | Endpoint & Identity | Sensor coverage, alerts, USB activity, risky accounts |
 | Email & External Exposure | Email threats, DMARC, internet-facing assets and risks |
-| Published Services & NAT | What the firewalls publish, NAT rule health, unused VIPs (for the network team) |
+| Published Services & NAT | What needs doing about each published service, what's published per server, load balancers (for the network team). Click a count for the services behind it |
+| Attack surface | What we expose and how it moved over 7 / 30 days, what was reduced or grew, exposed hosts needing work. Click a count for the items behind it |
 | Servers | The live version of the Servers report |
 | Server patch compliance | Servers against their SCCM patch schedule, per owner team: on track, overdue, missed cycles. Click a count to list the servers behind it |
 | Programme impact | The live version of the impact report |

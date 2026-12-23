@@ -26,7 +26,7 @@
   "id": null,
   "uid": "secops-published-nat",
   "title": "Published Services & NAT",
-  "description": "What the firewalls publish to the internet and the WAN, what each NAT rule points at, whether that target is alive, conflicting or whole-host NAT, and VIPs no policy uses.",
+  "description": "What the firewalls publish to the internet and the WAN, what needs doing about each published service (dead targets, conflicting or whole-host NAT, scopes to review, unused VIPs), and what sits behind the load balancers.",
   "tags": [
     "secops",
     "network"
@@ -77,6 +77,28 @@
           "text": "All",
           "value": "$__all"
         }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Focus",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
       }
     ]
   },
@@ -89,21 +111,21 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 3
       },
       "options": {
         "mode": "markdown",
-        "content": "What the FortiGates publish (FortiManager policy packages and VIPs, read nightly), what each rule points at, and whether that's still alive and sound. Internal addresses are matched to servers through Falcon and LogicMonitor. Hover the **i** on any panel for exactly what it counts."
+        "content": "What the firewalls publish (FortiManager policies and VIPs, read nightly), what each rule points at, and what to do about the ones with a problem. **Start with What needs doing.** Every number opens the list behind it, with every detail (rule, object, firewall, sources, team) to export and hand on. Changes over time are on the **Attack surface** dashboard. Hover the **i** on any panel for exactly what it counts."
       }
     },
     {
       "id": 3,
       "type": "row",
-      "title": "Published by the firewall",
+      "title": "What needs doing",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 3,
         "w": 24,
         "h": 1
       },
@@ -115,55 +137,154 @@
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 4,
         "w": 24,
         "h": 2
       },
       "options": {
         "mode": "markdown",
-        "content": "What the edge's own config publishes (FortiManager: enabled ACCEPT policies from internet or WAN interfaces to a VIP), matched to servers by internal address. Scope = who can reach it: **Unrestricted** (anyone), **Geo** (country objects), **Broad** (cloud / SaaS ranges, large or unclassified sources), **Strict** (named hosts / small subnets). **WAN only**: from a WAN interface, and the external scan doesn't see the external address, so not counted as internet-facing."
+        "content": "One action per published service, the first that applies: a rule pointing at nothing alive comes before a scope to review. **Review: open to anyone** isn't a fault: confirm each still needs any source, and narrow it if not."
       }
     },
     {
       "id": 5,
-      "type": "stat",
-      "title": "Published services",
+      "type": "table",
+      "title": "What needs doing",
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 2,
-        "h": 4
+        "y": 6,
+        "w": 24,
+        "h": 8
       },
       "datasource": {
         "type": "postgres",
         "uid": "${DS_POSTGRESQL}"
       },
       "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Action"
+            },
+            "properties": [
               {
-                "color": "text",
-                "value": null
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Remove: the server behind it is retired": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Fix or remove: nothing on the load balancer serves it": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "Fix: another VIP maps the same external address and port": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Identify: nothing we know holds the internal address": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "Check: the server has not been seen in 7 days": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Check: the server never listens on the published port": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "Narrow: the whole host is published (all ports)": {
+                        "color": "orange",
+                        "index": 6
+                      },
+                      "Protect: open to anyone, no Falcon sensor": {
+                        "color": "red",
+                        "index": 7
+                      },
+                      "Review: open to anyone": {
+                        "color": "text",
+                        "index": 8
+                      },
+                      "Delete: no enabled rule uses this VIP": {
+                        "color": "orange",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Services"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Action&var-dkey=${__data.fields[\"Action\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Internal addresses"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Action&var-dkey=${__data.fields[\"Action\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open to anyone"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Action%2C%20open%20to%20anyone&var-dkey=${__data.fields[\"Action\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
       },
       "targets": [
         {
@@ -171,456 +292,20 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
+          "rawSql": "SELECT t.action AS \"Action\", count(*) AS \"Services\", count(DISTINCT t.int_ip) AS \"Internal addresses\", count(*) FILTER (WHERE t.scope = 'Unrestricted') AS \"Open to anyone\", min(t.first_seen)::date AS \"Oldest (first seen)\" FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.action IS NOT NULL GROUP BY t.action ORDER BY array_position(ARRAY['Remove: the server behind it is retired', 'Fix or remove: nothing on the load balancer serves it', 'Fix: another VIP maps the same external address and port', 'Identify: nothing we know holds the internal address', 'Check: the server has not been seen in 7 days', 'Check: the server never listens on the published port', 'Narrow: the whole host is published (all ports)', 'Protect: open to anyone, no Falcon sensor', 'Review: open to anyone', 'Delete: no enabled rule uses this VIP'], t.action)"
         }
       ],
-      "description": "Rules x internal addresses the firewall publishes to the internet (one row per internal address and port a rule reaches)."
+      "description": "Each action, how many published services need it, how many internal addresses, how many of those are open to any internet source, and the oldest. Click a number for the list."
     },
     {
       "id": 6,
-      "type": "stat",
-      "title": "Internal addresses",
-      "gridPos": {
-        "x": 2,
-        "y": 5,
-        "w": 2,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site)"
-        }
-      ],
-      "description": "Distinct internal addresses something is published to."
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Unrestricted",
-      "gridPos": {
-        "x": 4,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'unrestricted'"
-        }
-      ],
-      "description": "Published services any internet source can reach (all / any, or a negated blocklist)."
-    },
-    {
-      "id": 8,
-      "type": "stat",
-      "title": "Geo-restricted",
-      "gridPos": {
-        "x": 7,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'geo'"
-        }
-      ],
-      "description": "Published to a country / region (geography objects): anyone there, attackers included."
-    },
-    {
-      "id": 9,
-      "type": "stat",
-      "title": "Broad",
-      "gridPos": {
-        "x": 10,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'broad'"
-        }
-      ],
-      "description": "Published to cloud / SaaS provider ranges (internet services), ranges wider than strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe)."
-    },
-    {
-      "id": 10,
-      "type": "stat",
-      "title": "Strict",
-      "gridPos": {
-        "x": 13,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'strict'"
-        }
-      ],
-      "description": "Published only to named hosts, FQDNs or small subnets (partners, vendors)."
-    },
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "WAN only",
-      "gridPos": {
-        "x": 16,
-        "y": 5,
-        "w": 2,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END = 'wan'"
-        }
-      ],
-      "description": "Published from a WAN interface (or 'any') only, and the external scan doesn't see the external address: reachable across the WAN, not counted as internet-facing. Seen by the scan -> counted under its source scope instead."
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "No known server",
-      "gridPos": {
-        "x": 18,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL"
-        }
-      ],
-      "description": "Published internal addresses neither Falcon nor LogicMonitor knows: appliances, Linux, retired servers whose VIP was never removed. Internet-facing with no EDR or monitoring."
-    },
-    {
-      "id": 13,
-      "type": "stat",
-      "title": "No Falcon sensor",
-      "gridPos": {
-        "x": 21,
-        "y": 5,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(DISTINCT p.int_ip) FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL"
-        }
-      ],
-      "description": "Published internal addresses with no managed Falcon host on them (includes ones only LogicMonitor knows)."
-    },
-    {
-      "id": 14,
       "type": "table",
-      "title": "Published, no known server",
+      "title": "To do",
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 14,
         "w": 24,
-        "h": 10
+        "h": 12
       },
       "datasource": {
         "type": "postgres",
@@ -632,7 +317,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Scope"
+              "options": "Action"
             },
             "properties": [
               {
@@ -647,860 +332,44 @@
                   {
                     "type": "value",
                     "options": {
-                      "Unrestricted": {
+                      "Remove: the server behind it is retired": {
                         "color": "red",
                         "index": 0
                       },
-                      "Geo-restricted": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Broad": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Strict": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "WAN only": {
-                        "color": "blue",
-                        "index": 4
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT CASE CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\", coalesce(p.note, '') AS \"Note\" FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND fa.aid IS NULL AND lm.name IS NULL ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END), p.int_ip, p.rule_id LIMIT 1000"
-        }
-      ],
-      "description": "Every published service whose internal address no server claims, broadest scope first. Check each: decommission the VIP, or get the box a sensor."
-    },
-    {
-      "id": 15,
-      "type": "table",
-      "title": "Published servers",
-      "gridPos": {
-        "x": 0,
-        "y": 19,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Scope"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Unrestricted": {
+                      "Fix or remove: nothing on the load balancer serves it": {
                         "color": "red",
-                        "index": 0
-                      },
-                      "Geo-restricted": {
-                        "color": "orange",
                         "index": 1
                       },
-                      "Broad": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Strict": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "WAN only": {
-                        "color": "blue",
-                        "index": 4
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Falcon"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "No": {
-                        "color": "orange",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT coalesce(fa.hostname, lm.name) AS \"Server\", CASE WHEN fa.aid IS NULL THEN 'No' ELSE 'Yes' END AS \"Falcon\", CASE CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", coalesce(p.src_detail, '') AS \"Sources\", p.int_ip || coalesce(':' || p.int_port, '') AS \"Internal\", coalesce(p.ext_ip, '') || coalesce(':' || p.ext_port, '') AS \"External\", p.rule_id || coalesce(' ' || p.rule_name, '') AS \"Rule\", p.object_name AS \"Object\", p.container AS \"Where\", array_to_string(p.device_scope, ', ') AS \"Devices\" , p.site_label AS \"Site\", p.first_seen AS \"First seen\" FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT p.retired AND p.site_label IN ($site) AND (fa.aid IS NOT NULL OR lm.name IS NOT NULL) ORDER BY array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END), 1, p.rule_id LIMIT 1000"
-        }
-      ],
-      "description": "Servers the firewall publishes, broadest scope first. A server with several services appears once per service."
-    },
-    {
-      "id": 16,
-      "type": "row",
-      "title": "NAT rule health",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 17,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Is each published service still pointing at something alive, and is the rule sound. **Target**: Live (Falcon in 7 days or LogicMonitor up), Live, unmanaged (only Falcon's unmanaged inventory sees it), Stale (known, nothing current), Retired (only retired records held the address), Unknown (nothing ever has), Front end (a configured load balancer / reverse proxy: not followed). **Port**: whether Falcon saw the server listen on or accept the rule's ports (35 days). Unused VIPs: no enabled ACCEPT policy uses them; proxy and global policies aren't read, so check before deleting."
-      }
-    },
-    {
-      "id": 18,
-      "type": "stat",
-      "title": "Rules OK",
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.verdict = 'OK'"
-        }
-      ],
-      "description": "Published services whose target is alive and whose rule raised no issue."
-    },
-    {
-      "id": 19,
-      "type": "stat",
-      "title": "Target retired",
-      "gridPos": {
-        "x": 4,
-        "y": 32,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Target retired' = ANY(c.issues)"
-        }
-      ],
-      "description": "Published services whose internal address only retired Falcon / LogicMonitor records ever held: the VIP outlived its server, or the address now belongs to something nothing knows. Remove the VIP, or find what answers there."
-    },
-    {
-      "id": 20,
-      "type": "stat",
-      "title": "Target stale",
-      "gridPos": {
-        "x": 7,
-        "y": 32,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Target stale' = ANY(c.issues)"
-        }
-      ],
-      "description": "Known server, but Falcon hasn't seen it in 7 days and LogicMonitor doesn't have it up."
-    },
-    {
-      "id": 21,
-      "type": "stat",
-      "title": "Target unknown",
-      "gridPos": {
-        "x": 10,
-        "y": 32,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Target unknown' = ANY(c.issues)"
-        }
-      ],
-      "description": "Nothing has ever held the internal address: an appliance, Linux without a sensor, or a mistyped mapping."
-    },
-    {
-      "id": 22,
-      "type": "stat",
-      "title": "Conflicting NAT",
-      "gridPos": {
-        "x": 13,
-        "y": 32,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Conflicting NAT' = ANY(c.issues)"
-        }
-      ],
-      "description": "Another VIP maps the same external address and port, on the same firewalls, to a different internal address: only one of them can win."
-    },
-    {
-      "id": 23,
-      "type": "stat",
-      "title": "All ports",
-      "gridPos": {
-        "x": 17,
-        "y": 32,
-        "w": 3,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'All ports' = ANY(c.issues)"
-        }
-      ],
-      "description": "Static NAT without port forwarding, and the policy's service is ALL: the whole internal host is published, not one service."
-    },
-    {
-      "id": 24,
-      "type": "stat",
-      "title": "Unused VIPs",
-      "gridPos": {
-        "x": 20,
-        "y": 32,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_unused WHERE NOT retired AND site_label IN ($site)"
-        }
-      ],
-      "description": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or deny policies only. Cleanup candidates (proxy and global policies aren't read: check first)."
-    },
-    {
-      "id": 25,
-      "type": "stat",
-      "title": "Ports listening",
-      "gridPos": {
-        "x": 0,
-        "y": 36,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.port_state = 'Listening'"
-        }
-      ],
-      "description": "Published services whose server Falcon saw listening on, or accepting, every port the rule forwards, in the last 35 days."
-    },
-    {
-      "id": 26,
-      "type": "stat",
-      "title": "Port not seen",
-      "gridPos": {
-        "x": 6,
-        "y": 36,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Port not seen' = ANY(c.issues)"
-        }
-      ],
-      "description": "A live Falcon server never seen listening on or accepting any of the rule's ports in 35 days: the service is gone or moved, or the rule points at the wrong server. Raised once Falcon listen history is 30 days old."
-    },
-    {
-      "id": 27,
-      "type": "stat",
-      "title": "Port not seen (history building)",
-      "gridPos": {
-        "x": 12,
-        "y": 36,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.port_state = 'Not seen' AND NOT 'Port not seen' = ANY(c.issues)"
-        }
-      ],
-      "description": "As Port not seen, before 30 days of listen history: a listener is logged only when its service starts, so a service running since before then shows up after its next restart (patching) or connection. Not an issue yet."
-    },
-    {
-      "id": 28,
-      "type": "stat",
-      "title": "Behind a front end",
-      "gridPos": {
-        "x": 18,
-        "y": 36,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.target_state = 'Front end'"
-        }
-      ],
-      "description": "Published services pointing into a configured load balancer / reverse proxy (collectors.published_services.front_ends). What it forwards to isn't followed."
-    },
-    {
-      "id": 29,
-      "type": "table",
-      "title": "Published services needing attention",
-      "gridPos": {
-        "x": 0,
-        "y": 40,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Verdict"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Target retired": {
+                      "Fix: another VIP maps the same external address and port": {
                         "color": "red",
-                        "index": 0
-                      },
-                      "Conflicting NAT": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Target stale": {
-                        "color": "orange",
                         "index": 2
                       },
-                      "Port not seen": {
+                      "Identify: nothing we know holds the internal address": {
                         "color": "orange",
                         "index": 3
                       },
-                      "Port not on front end": {
-                        "color": "red",
+                      "Check: the server has not been seen in 7 days": {
+                        "color": "orange",
                         "index": 4
                       },
-                      "Front end down": {
-                        "color": "red",
+                      "Check: the server never listens on the published port": {
+                        "color": "orange",
                         "index": 5
                       },
-                      "No live backend": {
-                        "color": "red",
+                      "Narrow: the whole host is published (all ports)": {
+                        "color": "orange",
                         "index": 6
                       },
-                      "All ports": {
-                        "color": "dark-yellow",
+                      "Protect: open to anyone, no Falcon sensor": {
+                        "color": "red",
                         "index": 7
                       },
-                      "Target unknown": {
-                        "color": "dark-yellow",
+                      "Review: open to anyone": {
+                        "color": "text",
                         "index": 8
                       },
-                      "OK": {
-                        "color": "green",
+                      "Delete: no enabled rule uses this VIP": {
+                        "color": "orange",
                         "index": 9
                       }
                     }
@@ -1546,6 +415,10 @@
                       "WAN only": {
                         "color": "blue",
                         "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
                       }
                     }
                   }
@@ -1556,138 +429,15 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Port"
+              "options": "Server"
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
+                "id": "links",
                 "value": [
                   {
-                    "type": "value",
-                    "options": {
-                      "Listening": {
-                        "color": "green",
-                        "index": 0
-                      },
-                      "Partly seen": {
-                        "color": "dark-yellow",
-                        "index": 1
-                      },
-                      "Not seen": {
-                        "color": "orange",
-                        "index": 2
-                      },
-                      "No sensor": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "All ports": {
-                        "color": "dark-yellow",
-                        "index": 4
-                      },
-                      "Unknown ports": {
-                        "color": "text",
-                        "index": 5
-                      },
-                      "Front end": {
-                        "color": "blue",
-                        "index": 6
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT c.verdict AS \"Verdict\", array_to_string(c.issues, ', ') AS \"Issues\", c.target_state AS \"Target\", c.target_name AS \"Server\", c.target_seen AS \"Last seen\", c.port_state AS \"Port\", c.int_ip || coalesce(':' || c.int_port, '') AS \"Internal\", coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS \"External\", array_to_string(c.services, ', ') AS \"Services\", c.rule_id || coalesce(' ' || c.rule_name, '') AS \"Rule\", c.object_name AS \"Object\", c.container AS \"Where\", array_to_string(c.device_scope, ', ') AS \"Devices\", CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", c.site_label AS \"Site\" FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.verdict <> 'OK' ORDER BY array_position(ARRAY['Target retired', 'Port not on front end', 'Front end down', 'No live backend', 'Conflicting NAT', 'Target stale', 'Port not seen', 'All ports', 'Target unknown'], c.verdict), array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END), c.int_ip LIMIT 1000"
-        }
-      ],
-      "description": "Every published service with an issue, worst first. Issues lists all of them; Verdict is the first."
-    },
-    {
-      "id": 30,
-      "type": "table",
-      "title": "Port check (servers with a Falcon sensor)",
-      "gridPos": {
-        "x": 0,
-        "y": 50,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Port"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Listening": {
-                        "color": "green",
-                        "index": 0
-                      },
-                      "Partly seen": {
-                        "color": "dark-yellow",
-                        "index": 1
-                      },
-                      "Not seen": {
-                        "color": "orange",
-                        "index": 2
-                      },
-                      "No sensor": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "All ports": {
-                        "color": "dark-yellow",
-                        "index": 4
-                      },
-                      "Unknown ports": {
-                        "color": "text",
-                        "index": 5
-                      },
-                      "Front end": {
-                        "color": "blue",
-                        "index": 6
-                      }
-                    }
+                    "title": "List everything published to this address",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Internal\"]:percentencode}&viewPanel=26"
                   }
                 ]
               }
@@ -1696,157 +446,32 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Scope"
+              "options": "Internal"
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
+                "id": "links",
                 "value": [
                   {
-                    "type": "value",
-                    "options": {
-                      "Unrestricted": {
-                        "color": "red",
-                        "index": 0
-                      },
-                      "Geo-restricted": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Broad": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Strict": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "WAN only": {
-                        "color": "blue",
-                        "index": 4
-                      }
-                    }
+                    "title": "List everything published to this address",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Internal\"]:percentencode}&viewPanel=26"
                   }
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT c.port_state AS \"Port\", c.target_name AS \"Server\", coalesce(c.ports_seen, 0) || ' of ' || coalesce(c.ports_checked, 0) AS \"Ports seen\", array_to_string(c.ports, ', ') AS \"Ports expected\", (SELECT string_agg(DISTINCT lp.protocol || '/' || lp.port, ', ') FROM server_listen_ports lp JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = lp.aid AND c.int_ip = ANY(a.ips) WHERE lp.last_seen > now() - interval '35 days') AS \"Falcon saw\", c.int_ip AS \"Internal\", coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS \"External\", c.rule_id || coalesce(' ' || c.rule_name, '') AS \"Rule\", c.object_name AS \"Object\", CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", c.site_label AS \"Site\" FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND c.port_state IN ('Listening', 'Partly seen', 'Not seen', 'All ports', 'Unknown ports') ORDER BY array_position(ARRAY['Not seen', 'Partly seen', 'All ports', 'Unknown ports', 'Listening'], c.port_state), array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END), 2 LIMIT 1000"
-        }
-      ],
-      "description": "Every published service on a live Falcon server: the ports the rule forwards (its mapped port, else the policy's services) against what Falcon saw that server listen on or accept."
-    },
-    {
-      "id": 31,
-      "type": "table",
-      "title": "Unused VIPs",
-      "gridPos": {
-        "x": 0,
-        "y": 60,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT u.reason AS \"Why unused\", u.object_name AS \"Object\", coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, '') AS \"External\", u.int_addr AS \"Internal\", u.container AS \"Where\", array_to_string(u.device_scope, ', ') AS \"Devices\", u.site_label AS \"Site\", u.first_seen AS \"First seen\" FROM published_unused u WHERE NOT u.retired AND u.site_label IN ($site) ORDER BY array_position(ARRAY['disabled rule only', 'deny rule only', 'no rule'], u.reason), u.object_name LIMIT 1000"
-        }
-      ],
-      "description": "VIPs no enabled ACCEPT policy uses on any interface: no policy, disabled policies only, or deny policies only. Cleanup candidates (proxy and global policies aren't read: check first)."
-    },
-    {
-      "id": 32,
-      "type": "table",
-      "title": "Published by service",
-      "gridPos": {
-        "x": 0,
-        "y": 68,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
+          },
           {
             "matcher": {
               "id": "byName",
-              "options": "Scope"
+              "options": "Rule"
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
+                "id": "links",
                 "value": [
                   {
-                    "type": "value",
-                    "options": {
-                      "Unrestricted": {
-                        "color": "red",
-                        "index": 0
-                      },
-                      "Geo-restricted": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Broad": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Strict": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "WAN only": {
-                        "color": "blue",
-                        "index": 4
-                      }
-                    }
+                    "title": "List everything this rule publishes",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Rule&var-dkey=${__data.fields[\"Rule\"]:percentencode}&viewPanel=26"
                   }
                 ]
               }
@@ -1866,47 +491,47 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sv AS \"Service\", CASE p.exposure_reach WHEN 'wan' THEN 'WAN only' ELSE 'Internet' END AS \"Reach\", CASE CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS \"Scope\", count(*) AS \"Services\", count(DISTINCT p.int_ip) AS \"Internal addresses\" FROM published_exposure p LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name AS name FROM lm_devices l WHERE NOT l.retired AND p.int_ip = ANY(l.ips) LIMIT 1) lm ON TRUE CROSS JOIN LATERAL unnest(CASE WHEN cardinality(p.services) > 0 THEN p.services ELSE ARRAY['(not read)'] END) sv WHERE NOT p.retired AND p.site_label IN ($site) GROUP BY 1, 2, 3, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END) ORDER BY 2, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN p.exposure_reach = 'wan' THEN 'wan' ELSE p.scope END), 4 DESC LIMIT 500"
+          "rawSql": "SELECT t.action AS \"Action\", coalesce(t.target, '(unknown)') AS \"Server\", t.scope AS \"Scope\", t.ext AS \"External\", t.int_ip AS \"Internal\", t.ports AS \"Ports\", t.rule AS \"Rule\", t.object AS \"Object\", t.issues AS \"All issues\", tm.teams AS \"Team\", t.site_label AS \"Site\", t.first_seen::date AS \"First seen\" FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.action IS NOT NULL ORDER BY array_position(ARRAY['Remove: the server behind it is retired', 'Fix or remove: nothing on the load balancer serves it', 'Fix: another VIP maps the same external address and port', 'Identify: nothing we know holds the internal address', 'Check: the server has not been seen in 7 days', 'Check: the server never listens on the published port', 'Narrow: the whole host is published (all ports)', 'Protect: open to anyone, no Falcon sensor', 'Review: open to anyone', 'Delete: no enabled rule uses this VIP'], t.action), t.scope_rank, t.first_seen LIMIT 2000"
         }
       ],
-      "description": "Published services per policy service object, by reach and source scope. RDP, SMB, database ports or ALL reachable from the internet with a wide scope deserve a look first."
+      "description": "Every published service with an action, most urgent action first, then broadest scope. Click a server to see everything published to it, or a rule to see everything the rule publishes."
     },
     {
-      "id": 33,
+      "id": 7,
       "type": "row",
-      "title": "Front ends (load balancers)",
+      "title": "What we publish",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 78,
+        "y": 26,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 34,
+      "id": 8,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 79,
+        "y": 27,
         "w": 24,
         "h": 2
       },
       "options": {
         "mode": "markdown",
-        "content": "Rules into a load balancer the collector reads (front_ends: NetScaler), followed through to the servers behind it. Virtual server and backend state as the appliance reports it; **Falcon saw** = the backend server listening on or accepting that port."
+        "content": "Who can reach it: **Open to anyone**, **Geo-restricted** (country objects), **Broad** (cloud / SaaS or large ranges), **Strict** (named sources). **WAN only**: from a WAN interface, and the external scan doesn't see it, so not counted as internet-facing."
       }
     },
     {
-      "id": 35,
+      "id": 9,
       "type": "stat",
-      "title": "Port not on front end",
+      "title": "Internet-facing services",
       "gridPos": {
         "x": 0,
-        "y": 81,
-        "w": 8,
+        "y": 29,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -1920,18 +545,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "text",
                 "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
               }
             ]
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internet-facing&var-dkey=&viewPanel=26"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1950,19 +577,19 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Port not on front end' = ANY(c.issues)"
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope <> 'WAN only'"
         }
       ],
-      "description": "Rules forwarding to a load balancer address on a port none of its virtual servers serve: the rule and the load balancer disagree."
+      "description": "Published services the internet can reach: from an internet interface, or from a WAN interface on an address the external scan sees."
     },
     {
-      "id": 36,
+      "id": 10,
       "type": "stat",
-      "title": "Front end down",
+      "title": "Open to anyone",
       "gridPos": {
-        "x": 8,
-        "y": 81,
-        "w": 8,
+        "x": 4,
+        "y": 29,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -1987,7 +614,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Scope&var-dkey=Unrestricted&viewPanel=26"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2006,19 +639,201 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'Front end down' = ANY(c.issues)"
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope = 'Unrestricted'"
         }
       ],
-      "description": "Rules into a load balancer virtual server that isn't UP."
+      "description": "Internet-facing services whose rule admits any source (all / any, or a negated blocklist)."
     },
     {
-      "id": 37,
+      "id": 11,
       "type": "stat",
-      "title": "No live backend",
+      "title": "Geo-restricted",
+      "gridPos": {
+        "x": 7,
+        "y": 29,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Scope&var-dkey=Geo-restricted&viewPanel=26"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope = 'Geo-restricted'"
+        }
+      ],
+      "description": "Admits a country or region (geography objects): anyone there, attackers included."
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Broad",
+      "gridPos": {
+        "x": 10,
+        "y": 29,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Scope&var-dkey=Broad&viewPanel=26"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope = 'Broad'"
+        }
+      ],
+      "description": "Admits cloud / SaaS ranges, ranges wider than strict_max_addresses, or sources the collector couldn't classify (counted broad to be safe)."
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Strict",
+      "gridPos": {
+        "x": 13,
+        "y": 29,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Scope&var-dkey=Strict&viewPanel=26"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope = 'Strict'"
+        }
+      ],
+      "description": "Admits only named hosts, FQDNs or small subnets (partners, vendors)."
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "WAN only",
       "gridPos": {
         "x": 16,
-        "y": 81,
-        "w": 8,
+        "y": 29,
+        "w": 2,
         "h": 4
       },
       "datasource": {
@@ -2032,18 +847,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "text",
                 "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
               }
             ]
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Scope&var-dkey=WAN%20only&viewPanel=26"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2062,18 +879,483 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM published_checks c WHERE NOT c.retired AND c.site_label IN ($site) AND 'No live backend' = ANY(c.issues)"
+          "rawSql": "SELECT count(*) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.scope = 'WAN only'"
         }
       ],
-      "description": "Rules into a load balancer virtual server that's UP with no backend UP: users get errors."
+      "description": "From a WAN interface only, and the external scan doesn't see the external address: reachable across the WAN, not counted as internet-facing."
     },
     {
-      "id": 38,
+      "id": 15,
+      "type": "stat",
+      "title": "Internal addresses",
+      "gridPos": {
+        "x": 18,
+        "y": 29,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=All&var-dkey=&viewPanel=26"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT t.int_ip) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule'"
+        }
+      ],
+      "description": "Distinct internal addresses something is published to."
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "No Falcon sensor",
+      "gridPos": {
+        "x": 21,
+        "y": 29,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these services",
+              "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=No%20sensor&var-dkey=&viewPanel=26"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT t.int_ip) FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' AND t.port_state = 'No sensor'"
+        }
+      ],
+      "description": "Published internal addresses with no Falcon host seen in 7 days on them (load balancers excluded): appliances, Linux, or retired servers whose VIP outlived them."
+    },
+    {
+      "id": 17,
       "type": "table",
-      "title": "Behind the front ends",
+      "title": "Published servers",
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 33,
+        "w": 15,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Broadest scope"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Unrestricted": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Geo-restricted": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Broad": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Strict": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Live": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Stale": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Retired": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Unknown": {
+                        "color": "dark-yellow",
+                        "index": 3
+                      },
+                      "Front end": {
+                        "color": "blue",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Services"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Internal\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Server"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Internal\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(t.target, '(unknown)') AS \"Server\", t.int_ip AS \"Internal\", t.target_state AS \"State\", (array_agg(t.scope ORDER BY t.scope_rank))[1] AS \"Broadest scope\", count(*) AS \"Services\", string_agg(DISTINCT nullif(t.ext, ''), ', ') AS \"External\", string_agg(DISTINCT nullif(t.ports, ''), ', ') AS \"Ports\", coalesce(string_agg(DISTINCT t.action, '; ') FILTER (WHERE t.action NOT LIKE 'Review:%'), '') AS \"Needs\", max(tm.teams) AS \"Team\", max(t.site_label) AS \"Site\" FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND t.kind = 'rule' GROUP BY t.int_ip, t.target, t.target_state ORDER BY min(t.scope_rank), coalesce(string_agg(DISTINCT t.action, '; ') FILTER (WHERE t.action NOT LIKE 'Review:%'), '') = '', 1 LIMIT 2000"
+        }
+      ],
+      "description": "One row per internal address something is published to: what holds it, the broadest scope that reaches it, every external address and port, and what needs doing. Click Services for each rule in full."
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "Published by service",
+      "gridPos": {
+        "x": 15,
+        "y": 33,
+        "w": 9,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open to anyone"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Internet-facing"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Service%2C%20internet-facing&var-dkey=${__data.fields[\"Service\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open to anyone"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Service%2C%20open%20to%20anyone&var-dkey=${__data.fields[\"Service\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WAN only"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Service%2C%20WAN%20only&var-dkey=${__data.fields[\"Service\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Internal addresses"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these services",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Service&var-dkey=${__data.fields[\"Service\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT s AS \"Service\", count(*) FILTER (WHERE t.scope <> 'WAN only') AS \"Internet-facing\", count(*) FILTER (WHERE t.scope = 'Unrestricted') AS \"Open to anyone\", count(*) FILTER (WHERE t.scope = 'WAN only') AS \"WAN only\", count(DISTINCT t.int_ip) AS \"Internal addresses\" FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE CROSS JOIN LATERAL unnest(t.services) s WHERE t.site_label IN ($site) AND t.kind = 'rule' GROUP BY 1 ORDER BY 3 DESC, 2 DESC, 1 LIMIT 500"
+        }
+      ],
+      "description": "Published services per firewall service object (HTTPS, RDP, ALL...): RDP, SMB or ALL open to anyone are the first to question. Click a count for the rules."
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Load balancers",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Rules into a load balancer the collector reads (NetScaler), followed to the servers behind it. State as the appliance reports it."
+      }
+    },
+    {
+      "id": 21,
+      "type": "table",
+      "title": "Load balancer virtual servers",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
         "w": 24,
         "h": 10
       },
@@ -2123,7 +1405,259 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Backend state"
+              "options": "Address"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the rules publishing this address",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Address\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Published by"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the rules publishing this address",
+                    "url": "/d/secops-published-nat/?${site:queryparam}&var-focus=Internal%20address&var-dkey=${__data.fields[\"Address\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT s.source_name AS \"Load balancer\", s.vserver_type || ' ' || s.vserver AS \"Virtual server\", s.vip AS \"Address\", coalesce(s.vport, 'any') AS \"Port\", s.protocol AS \"Type\", s.vserver_state AS \"State\", count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') || ' of ' || count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS \"Backends up\", string_agg(DISTINCT coalesce(fa.hostname, lm.display_name, s.backend_ip), ', ') AS \"Backend servers\", coalesce(max(r.rules), '(not published)') AS \"Published by\" FROM front_end_services s LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, ''), ', ') AS rules FROM published_services p WHERE NOT p.retired AND p.int_ip = s.vip) r ON TRUE LEFT JOIN LATERAL (SELECT a.hostname FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT s.retired GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY max(r.rules) IS NULL, upper(coalesce(s.vserver_state, '')) = 'UP', count(*) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') > 0, 1, 2 LIMIT 1000"
+        }
+      ],
+      "description": "Each virtual server on the load balancers the collector reads (NetScaler): its state, backends up out of bound, the servers behind it and the firewall rules publishing it. Click the address for those rules."
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Load balancer backends",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 23,
+          "type": "table",
+          "title": "Load balancer backends",
+          "gridPos": {
+            "x": 0,
+            "y": 59,
+            "w": 24,
+            "h": 10
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "State"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "UP": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "DOWN": {
+                            "color": "red",
+                            "index": 1
+                          },
+                          "OUT OF SERVICE": {
+                            "color": "orange",
+                            "index": 2
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backend state"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "UP": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "DOWN": {
+                            "color": "red",
+                            "index": 1
+                          },
+                          "OUT OF SERVICE": {
+                            "color": "orange",
+                            "index": 2
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Falcon saw"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Yes": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "Not seen": {
+                            "color": "orange",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT s.source_name AS \"Load balancer\", s.vserver_type || ' ' || s.vserver AS \"Virtual server\", s.vip || coalesce(':' || s.vport, '') AS \"Address\", s.vserver_state AS \"State\", coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)') AS \"Backend\", s.backend_state AS \"Backend state\", coalesce(fa.hostname, lm.display_name) AS \"Server\", CASE WHEN fa.aid IS NULL THEN 'No sensor' WHEN EXISTS (SELECT 1 FROM server_listen_ports lp WHERE lp.aid = fa.aid AND lp.port::text = s.backend_port AND lp.last_seen > now() - interval '35 days') THEN 'Yes' ELSE 'Not seen' END AS \"Falcon saw\", s.via AS \"Via\" FROM front_end_services s LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT s.retired ORDER BY s.source_name, s.vserver, s.backend_ip LIMIT 3000"
+            }
+          ],
+          "description": "Every virtual server x backend pair, with the backend's state and whether Falcon saw the backend server listening on that port in 35 days."
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Published services behind a number",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 69,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 25,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 70,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Click any number above to list what it counts here, full screen, with every detail. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 26,
+      "type": "table",
+      "title": "Published services behind a number: ${focus} ${dkey}",
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Action"
             },
             "properties": [
               {
@@ -2138,17 +1672,45 @@
                   {
                     "type": "value",
                     "options": {
-                      "UP": {
-                        "color": "green",
+                      "Remove: the server behind it is retired": {
+                        "color": "red",
                         "index": 0
                       },
-                      "DOWN": {
+                      "Fix or remove: nothing on the load balancer serves it": {
                         "color": "red",
                         "index": 1
                       },
-                      "OUT OF SERVICE": {
-                        "color": "orange",
+                      "Fix: another VIP maps the same external address and port": {
+                        "color": "red",
                         "index": 2
+                      },
+                      "Identify: nothing we know holds the internal address": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "Check: the server has not been seen in 7 days": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Check: the server never listens on the published port": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "Narrow: the whole host is published (all ports)": {
+                        "color": "orange",
+                        "index": 6
+                      },
+                      "Protect: open to anyone, no Falcon sensor": {
+                        "color": "red",
+                        "index": 7
+                      },
+                      "Review: open to anyone": {
+                        "color": "text",
+                        "index": 8
+                      },
+                      "Delete: no enabled rule uses this VIP": {
+                        "color": "orange",
+                        "index": 9
                       }
                     }
                   }
@@ -2159,7 +1721,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Falcon saw"
+              "options": "Scope"
             },
             "properties": [
               {
@@ -2174,13 +1736,29 @@
                   {
                     "type": "value",
                     "options": {
-                      "Yes": {
-                        "color": "green",
+                      "Unrestricted": {
+                        "color": "red",
                         "index": 0
                       },
-                      "Not seen": {
+                      "Geo-restricted": {
                         "color": "orange",
                         "index": 1
+                      },
+                      "Broad": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Strict": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
                       }
                     }
                   }
@@ -2202,10 +1780,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(r.rules, '(no published rule)') AS \"Published by\", s.source_name AS \"Front end\", s.vserver_type || ' ' || s.vserver AS \"Virtual server\", s.vip || coalesce(':' || s.vport, '') AS \"Address\", s.protocol AS \"Type\", s.vserver_state AS \"State\", coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)') AS \"Backend\", s.backend_state AS \"Backend state\", coalesce(fa.hostname, lm.display_name) AS \"Server\", CASE WHEN fa.aid IS NULL THEN 'No sensor' WHEN EXISTS (SELECT 1 FROM server_listen_ports lp WHERE lp.aid = fa.aid AND lp.port::text = s.backend_port AND lp.last_seen > now() - interval '35 days') THEN 'Yes' ELSE 'Not seen' END AS \"Falcon saw\", s.via AS \"Via\" FROM front_end_services s LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, '') || ' (' || coalesce(p.ext_ip, '') || ')', ', ') AS rules FROM published_services p WHERE NOT p.retired AND p.int_ip = s.vip) r ON TRUE LEFT JOIN LATERAL (SELECT a.hostname, a.source_asset_id AS aid FROM assets a WHERE a.source = 'falcon' AND NOT a.retired AND s.backend_ip = ANY(a.ips) ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE LEFT JOIN LATERAL (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE WHERE NOT s.retired ORDER BY r.rules IS NULL, CASE WHEN upper(coalesce(s.vserver_state, '')) <> 'UP' THEN 0 WHEN upper(coalesce(s.backend_state, '')) <> 'UP' THEN 1 ELSE 2 END, s.source_name, s.vserver, s.backend_ip LIMIT 2000"
+          "rawSql": "SELECT coalesce(t.action, 'None') AS \"Action\", t.issues AS \"Issues\", t.target AS \"Server\", t.target_state AS \"Target\", t.target_seen::date AS \"Last seen\", t.port_state AS \"Port check\", t.scope AS \"Scope\", t.sources AS \"Sources\", t.ext AS \"External\", t.int_ip AS \"Internal\", t.ports AS \"Ports\", array_to_string(t.services, ', ') AS \"Services\", t.rule AS \"Rule\", t.object AS \"Object\", t.container AS \"Where\", t.devices AS \"Firewalls\", tm.teams AS \"Team\", t.site_label AS \"Site\", t.first_seen::date AS \"First seen\" FROM ( SELECT 'rule' AS kind, CASE WHEN 'Target retired' = ANY(c.issues) THEN 'Remove: the server behind it is retired' WHEN c.issues && ARRAY['Port not on front end', 'Front end down', 'No live backend'] THEN 'Fix or remove: nothing on the load balancer serves it' WHEN 'Conflicting NAT' = ANY(c.issues) THEN 'Fix: another VIP maps the same external address and port' WHEN 'Target unknown' = ANY(c.issues) THEN 'Identify: nothing we know holds the internal address' WHEN 'Target stale' = ANY(c.issues) THEN 'Check: the server has not been seen in 7 days' WHEN 'Port not seen' = ANY(c.issues) THEN 'Check: the server never listens on the published port' WHEN 'All ports' = ANY(c.issues) THEN 'Narrow: the whole host is published (all ports)' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' AND c.port_state = 'No sensor' THEN 'Protect: open to anyone, no Falcon sensor' WHEN CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END = 'unrestricted' THEN 'Review: open to anyone' END AS action, array_to_string(c.issues, ', ') AS issues, c.target_name AS target, c.target_state, c.target_seen, c.port_state, CASE CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END WHEN 'unrestricted' THEN 'Unrestricted' WHEN 'geo' THEN 'Geo-restricted' WHEN 'broad' THEN 'Broad' WHEN 'wan' THEN 'WAN only' ELSE 'Strict' END AS scope, array_position(ARRAY['unrestricted', 'geo', 'broad', 'strict', 'wan'], CASE WHEN c.exposure_reach = 'wan' THEN 'wan' ELSE c.scope END) AS scope_rank, coalesce(c.src_detail, '') AS sources, coalesce(c.ext_ip, '') || coalesce(':' || c.ext_port, '') AS ext, c.int_ip, coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports, CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services, c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container, array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen FROM published_checks c WHERE NOT c.retired UNION ALL SELECT 'unused', 'Delete: no enabled rule uses this VIP', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '', coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[], '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen FROM published_unused u WHERE NOT u.retired ) t LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(t.target, '.', 1))) tm ON TRUE WHERE t.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'All' THEN (true) WHEN 'Needs action' THEN (t.action IS NOT NULL) WHEN 'Action' THEN (t.action = ${dkey:sqlstring}) WHEN 'Action, open to anyone' THEN (t.action = ${dkey:sqlstring} AND t.scope = 'Unrestricted') WHEN 'Internet-facing' THEN (t.kind = 'rule' AND t.scope <> 'WAN only') WHEN 'Scope' THEN (t.kind = 'rule' AND t.scope = ${dkey:sqlstring}) WHEN 'No sensor' THEN (t.kind = 'rule' AND t.port_state = 'No sensor') WHEN 'Internal address' THEN (t.int_ip = ${dkey:sqlstring}) WHEN 'Rule' THEN (t.rule = ${dkey:sqlstring}) WHEN 'Service' THEN (t.kind = 'rule' AND ${dkey:sqlstring} = ANY(t.services)) WHEN 'Service, internet-facing' THEN (t.kind = 'rule' AND ${dkey:sqlstring} = ANY(t.services) AND t.scope <> 'WAN only') WHEN 'Service, open to anyone' THEN (t.kind = 'rule' AND ${dkey:sqlstring} = ANY(t.services) AND t.scope = 'Unrestricted') WHEN 'Service, WAN only' THEN (t.kind = 'rule' AND ${dkey:sqlstring} = ANY(t.services) AND t.scope = 'WAN only') ELSE false END ORDER BY array_position(ARRAY['Remove: the server behind it is retired', 'Fix or remove: nothing on the load balancer serves it', 'Fix: another VIP maps the same external address and port', 'Identify: nothing we know holds the internal address', 'Check: the server has not been seen in 7 days', 'Check: the server never listens on the published port', 'Narrow: the whole host is published (all ports)', 'Protect: open to anyone, no Falcon sensor', 'Review: open to anyone', 'Delete: no enabled rule uses this VIP'], t.action) NULLS LAST, t.scope_rank, t.int_ip, t.rule LIMIT 3000"
         }
       ],
-      "description": "Every virtual server on the load balancers the collector reads, with what it forwards to; the ones a firewall rule publishes first, then problems first."
+      "description": "What the number you clicked counts, one row per published service. Opened directly it's empty: click a number above. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

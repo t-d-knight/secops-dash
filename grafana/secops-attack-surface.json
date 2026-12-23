@@ -1,0 +1,1992 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_POSTGRESQL",
+      "label": "PostgreSQL",
+      "description": "Postgres datasource pointing at the secops_dashboard database",
+      "type": "datasource",
+      "pluginId": "postgres",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "id": null,
+  "uid": "secops-attack-surface",
+  "title": "Attack surface",
+  "description": "What we expose to the internet and how it's moving: published services by scope, external assets and risks, 7 and 30 day change, what was reduced or grew, and exposed hosts needing work.",
+  "tags": [
+    "secops",
+    "exposure"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1h",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "secops"
+      ],
+      "asDropdown": false,
+      "title": "SecOps",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "type": "query",
+        "label": "Site",
+        "datasource": {
+          "type": "postgres",
+          "uid": "${DS_POSTGRESQL}"
+        },
+        "query": "SELECT site_label FROM dim_site ORDER BY site_label = 'Ungrouped', site_label",
+        "definition": "SELECT site_label FROM dim_site",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Focus",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Attack surface**: what we expose to the internet, how that moved over the last 7 and 30 days, what changed, and which exposed hosts need work. Every number opens the items behind it (full detail, server, team) to export and hand on. Use the time range for the change lists (**Last 7 days** for a weekly look). Rule-level fixes: **Published Services & NAT**. Hover the **i** on any panel for exactly what it counts."
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "How it's moving",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Published services come from the firewall config, external assets and risks from the external scan (Hadrian). A service's **current** scope is used for its whole history, since the collector keeps only the latest. Narrowing a rule shows once the change log is built."
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "How it's moving",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change, 7 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change, 30 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Removed in range"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Now"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these items",
+                    "url": "/d/secops-attack-surface/?${site:queryparam}&${__url_time_range}&var-focus=Now&var-dkey=${__data.fields[\"Measure\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change, 7 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these items",
+                    "url": "/d/secops-attack-surface/?${site:queryparam}&${__url_time_range}&var-focus=Changed%20in%207%20days&var-dkey=${__data.fields[\"Measure\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change, 30 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these items",
+                    "url": "/d/secops-attack-surface/?${site:queryparam}&${__url_time_range}&var-focus=Changed%20in%2030%20days&var-dkey=${__data.fields[\"Measure\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Added in range"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these items",
+                    "url": "/d/secops-attack-surface/?${site:queryparam}&${__url_time_range}&var-focus=Added%20in%20range&var-dkey=${__data.fields[\"Measure\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Removed in range"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List these items",
+                    "url": "/d/secops-attack-surface/?${site:queryparam}&${__url_time_range}&var-focus=Removed%20in%20range&var-dkey=${__data.fields[\"Measure\"]:percentencode}&viewPanel=26"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT m.label AS \"Measure\", count(i.kind) FILTER (WHERE i.live) AS \"Now\", CASE WHEN min(i.history_from) <= current_date - 7 THEN count(i.kind) FILTER (WHERE (i.live AND i.opened::date > current_date - 7)) - count(i.kind) FILTER (WHERE (NOT i.live AND i.closed::date >= current_date - 7 AND i.opened::date <= current_date - 7)) END AS \"Change, 7 days\", CASE WHEN min(i.history_from) <= current_date - 30 THEN count(i.kind) FILTER (WHERE (i.live AND i.opened::date > current_date - 30)) - count(i.kind) FILTER (WHERE (NOT i.live AND i.closed::date >= current_date - 30 AND i.opened::date <= current_date - 30)) END AS \"Change, 30 days\", count(i.kind) FILTER (WHERE (i.opened >= date_trunc('day', '${__from:date}'::timestamptz) AND i.opened < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND i.opened::date > i.history_from)) AS \"Added in range\", count(i.kind) FILTER (WHERE (i.closed >= date_trunc('day', '${__from:date}'::timestamptz) AND i.closed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day')) AS \"Removed in range\", min(i.history_from) AS \"History from\" FROM (VALUES (0, 'pub_internet', 'Internet-facing published services'), (1, 'pub_unrestricted', '...open to anyone'), (2, 'pub_geo', '...geo-restricted'), (3, 'pub_broad', '...broad sources'), (4, 'pub_strict', '...strict (named sources)'), (5, 'pub_wan', 'Published to the WAN only'), (6, 'pub_unused', 'Unused VIPs'), (7, 'ext_assets', 'External assets (external scan)'), (8, 'ext_open', 'External risks open'), (9, 'ext_confirmed', '...confirmed'), (10, 'ext_crit_high', '...critical or high')) m(ord, key, label) LEFT JOIN attack_surface_items i ON m.key = ANY(i.measures) AND i.site_label IN ($site) GROUP BY m.ord, m.label ORDER BY m.ord"
+        }
+      ],
+      "description": "Each measure now, its change over 7 and 30 days (red = grew, green = shrank), and what was added and removed in the selected time range. Past counts are rebuilt from when each item was first seen and when it went; blank = the source hasn't been collected that long. Click any number for the items behind it."
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "What changed in the selected range",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Reduced in the selected range",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Removed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Fixed": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "Gone or archived": {
+                        "color": "green",
+                        "index": 2
+                      },
+                      "Added": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "Opened": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Appeared": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "Live": {
+                        "color": "text",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rating"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Unrestricted": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Geo-restricted": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Broad": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Strict": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT i.closed::date AS \"Date\", CASE i.kind WHEN 'External risk' THEN 'Fixed' WHEN 'External asset' THEN 'Gone or archived' ELSE 'Removed' END AS \"Change\", i.kind AS \"Kind\", i.item AS \"Item\", i.detail AS \"Detail\", i.rating AS \"Rating\", i.server AS \"Server\", i.team AS \"Team\", i.site_label AS \"Site\" FROM attack_surface_items i WHERE i.site_label IN ($site) AND (i.closed >= date_trunc('day', '${__from:date}'::timestamptz) AND i.closed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day') ORDER BY 1 DESC, 3, 4 LIMIT 2000"
+        }
+      ],
+      "description": "Published services and unused VIPs removed from the firewall config, external assets the scan stopped seeing (or that were archived), external risks fixed. Newest first."
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Grew in the selected range",
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Removed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Fixed": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "Gone or archived": {
+                        "color": "green",
+                        "index": 2
+                      },
+                      "Added": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "Opened": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Appeared": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "Live": {
+                        "color": "text",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rating"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Unrestricted": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Geo-restricted": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Broad": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Strict": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT i.opened::date AS \"Date\", CASE i.kind WHEN 'External risk' THEN 'Opened' WHEN 'External asset' THEN 'Appeared' ELSE 'Added' END AS \"Change\", i.kind AS \"Kind\", i.item AS \"Item\", i.detail AS \"Detail\", i.rating AS \"Rating\", i.server AS \"Server\", i.team AS \"Team\", i.site_label AS \"Site\" FROM attack_surface_items i WHERE i.site_label IN ($site) AND (i.opened >= date_trunc('day', '${__from:date}'::timestamptz) AND i.opened < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND i.opened::date > i.history_from) ORDER BY 1 DESC, 3, 4 LIMIT 2000"
+        }
+      ],
+      "description": "Published services and unused VIPs added, external assets first seen, external risks opened. Nothing first seen on a source's first collection counts (that's the baseline). Newest first."
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Exposed hosts: what needs doing",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer publishes it, or its own public address is in the external scan; **possibly public** = weaker evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load balancer, whatever the source list. Hadrian's external risks count as Public."
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Exposed hosts",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Exposed%20hosts&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND true"
+        }
+      ],
+      "description": "Managed hosts the exposure rules rate Public or Possibly public, or that a firewall rule publishes (directly or through a load balancer), from last night's run."
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Public",
+      "gridPos": {
+        "x": 3,
+        "y": 32,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Public&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND xe.tier = 'Public'"
+        }
+      ],
+      "description": "Exposed hosts rated Public: a firewall or load balancer publishes them, or the external scan sees their own public address."
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "With a KEV finding",
+      "gridPos": {
+        "x": 6,
+        "y": 32,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20KEV%20finding&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND coalesce(r.open_kev_count, 0) > 0"
+        }
+      ],
+      "description": "Exposed hosts with an open finding on CISA's known-exploited list: fix first."
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "With a critical finding",
+      "gridPos": {
+        "x": 10,
+        "y": 32,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20critical%20finding&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND coalesce(r.open_critical, 0) > 0"
+        }
+      ],
+      "description": "Exposed hosts with an open critical finding."
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Unsupported OS",
+      "gridPos": {
+        "x": 14,
+        "y": 32,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Unsupported%20OS&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND coalesce(i.os_is_eol, false)"
+        }
+      ],
+      "description": "Exposed hosts on an operating system past end of support."
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Not patched in 35+ days",
+      "gridPos": {
+        "x": 17,
+        "y": 32,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Not%20patched%20in%2035%2B%20days&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days'"
+        }
+      ],
+      "description": "Exposed servers and DCs whose last confirmed patch is 35+ days old."
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Sensor silent 7+ days",
+      "gridPos": {
+        "x": 21,
+        "y": 32,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List these hosts",
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Sensor%20silent%207%2B%20days&var-dkey=&viewPanel=27"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND a.last_seen < now() - interval '7 days'"
+        }
+      ],
+      "description": "Exposed hosts whose Falcon sensor hasn't checked in for 7+ days: no current patch or vulnerability data, no protection evidence."
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "Exposed hosts, worst first",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposure"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Public.*",
+                      "result": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Possibly public.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KEV"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Days since patched"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 36
+                    },
+                    {
+                      "color": "red",
+                      "value": 91
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 2000"
+        }
+      ],
+      "description": "Every exposed host with its findings, patch age, why it's rated exposed and its team. KEV and critical first."
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Trends",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Published services by scope",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unrestricted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Geo-restricted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Broad"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Strict"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WAN only"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT d AS time, i.rating AS metric, count(*) AS value FROM generate_series(('${__from:date}'::timestamptz)::date, ('${__to:date}'::timestamptz)::date, interval '1 day') d JOIN attack_surface_items i ON i.kind = 'Published service' AND i.site_label IN ($site) AND d::date >= i.history_from AND i.opened::date <= d::date AND (i.closed IS NULL OR i.closed::date >= d::date) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "description": "Published services live on each day, by who can reach them. Rebuilt from the config history, using each service's current scope."
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "External assets and risks",
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "External assets"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Risks: critical / high"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Risks: medium / low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-yellow"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT d AS time, CASE WHEN i.kind = 'External asset' THEN 'External assets' WHEN 'ext_crit_high' = ANY(i.measures) THEN 'Risks: critical / high' ELSE 'Risks: medium / low' END AS metric, count(*) AS value FROM generate_series(('${__from:date}'::timestamptz)::date, ('${__to:date}'::timestamptz)::date, interval '1 day') d JOIN attack_surface_items i ON i.kind IN ('External asset', 'External risk') AND i.site_label IN ($site) AND d::date >= i.history_from AND i.opened::date <= d::date AND (i.closed IS NULL OR i.closed::date >= d::date) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "description": "External assets the scan saw, and open external risks, on each day."
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Findings on exposed assets",
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Critical + high"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KEV"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(open_n) FILTER (WHERE severity IN ('critical', 'high')) AS \"Critical + high\", sum(kev) AS \"KEV\" FROM daily_exposure_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Open critical + high and KEV findings on exposed hosts, plus external risks (counted as Public), from the nightly snapshot."
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Exposed assets: critical + high opened vs fixed per week",
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 80,
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Opened"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fixed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT date_trunc('week', snapshot_date)::timestamp AS time, sum(opened) AS \"Opened\", sum(fixed) AS \"Fixed\" FROM daily_exposure_flow WHERE site_label IN ($site) AND severity IN ('critical', 'high') AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Critical and high findings first found and fixed on exposed assets, per week."
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 25,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Click a number above to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 26,
+      "type": "table",
+      "title": "Items behind a number: ${focus} ${dkey}",
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Removed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Fixed": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "Gone or archived": {
+                        "color": "green",
+                        "index": 2
+                      },
+                      "Added": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "Opened": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Appeared": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "Live": {
+                        "color": "text",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rating"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Unrestricted": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Geo-restricted": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Broad": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Strict": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "WAN only": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "Unused": {
+                        "color": "dark-yellow",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE WHEN i.live THEN 'Live' ELSE CASE i.kind WHEN 'External risk' THEN 'Fixed' WHEN 'External asset' THEN 'Gone or archived' ELSE 'Removed' END END AS \"Status\", i.kind AS \"Kind\", i.item AS \"Item\", i.detail AS \"Detail\", i.rating AS \"Rating\", i.server AS \"Server\", i.team AS \"Team\", i.site_label AS \"Site\", i.opened::date AS \"First seen\", i.closed::date AS \"Gone / fixed\" FROM attack_surface_items i WHERE i.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Now' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND i.live) WHEN 'Changed in 7 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 7) OR (NOT i.live AND i.closed::date >= current_date - 7 AND i.opened::date <= current_date - 7))) WHEN 'Changed in 30 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 30) OR (NOT i.live AND i.closed::date >= current_date - 30 AND i.opened::date <= current_date - 30))) WHEN 'Added in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.opened >= date_trunc('day', '${__from:date}'::timestamptz) AND i.opened < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND i.opened::date > i.history_from)) WHEN 'Removed in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.closed >= date_trunc('day', '${__from:date}'::timestamptz) AND i.closed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day')) ELSE false END ORDER BY i.live, coalesce(i.closed, i.opened) DESC LIMIT 3000"
+        }
+      ],
+      "description": "The items counted in the cell you clicked in How it's moving. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Exposed hosts behind a number: ${focus}",
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposure"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Public.*",
+                      "result": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Possibly public.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KEV"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Days since patched"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 36
+                    },
+                    {
+                      "color": "red",
+                      "value": 91
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Exposed hosts' THEN (true) WHEN 'Public' THEN (xe.tier = 'Public') WHEN 'With a KEV finding' THEN (coalesce(r.open_kev_count, 0) > 0) WHEN 'With a critical finding' THEN (coalesce(r.open_critical, 0) > 0) WHEN 'Unsupported OS' THEN (coalesce(i.os_is_eol, false)) WHEN 'Not patched in 35+ days' THEN (a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'Sensor silent 7+ days' THEN (a.last_seen < now() - interval '7 days') ELSE false END ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 3000"
+        }
+      ],
+      "description": "The hosts counted in the tile you clicked. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+    }
+  ]
+}
