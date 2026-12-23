@@ -1368,19 +1368,7 @@ def published_nat():
 # Built on view attack_surface_items (db_schema.py): past counts are rebuilt from when each item was first seen
 # and when it went, so they need no snapshot table, but use each item's current scope.
 AS_UID = "secops-attack-surface"
-AS_MEASURES = [
-    ("pub_internet", "Internet-facing published services"),
-    ("pub_unrestricted", "...open to anyone"),
-    ("pub_geo", "...geo-restricted"),
-    ("pub_broad", "...broad sources"),
-    ("pub_strict", "...strict (named sources)"),
-    ("pub_wan", "Published to the WAN only"),
-    ("pub_unused", "Unused VIPs"),
-    ("ext_assets", "External assets (external scan)"),
-    ("ext_open", "External risks open"),
-    ("ext_confirmed", "...confirmed"),
-    ("ext_crit_high", "...critical or high"),
-]
+AS_MEASURES = impact_spec.ATTACK_SURFACE_MEASURES   # shared with the nightly impact counts
 AS_KEY = "(CASE ${dkey:sqlstring} %s END)" % " ".join(f"WHEN '{l}' THEN '{k}'" for k, l in AS_MEASURES)
 AS_MK = f"{AS_KEY} = ANY(i.measures)"
 
@@ -1407,8 +1395,18 @@ AS_FOCUS = {
     "Added in range": f"{AS_MK} AND {AS_IN_ADDED}",
     "Removed in range": f"{AS_MK} AND {AS_IN_REMOVED}",
 }
-AS_CHANGE_COLORS = {"Removed": "green", "Fixed": "green", "Gone or archived": "green", "Added": "orange",
-                    "Opened": "orange", "Appeared": "orange", "Live": "text"}
+AS_CHANGE_COLORS = {"Removed": "green", "Fixed": "green", "Gone or archived": "green", "Narrowed": "green",
+                    "Less exposed": "green", "Added": "orange", "Opened": "orange", "Appeared": "orange",
+                    "Widened": "orange", "More exposed": "orange", "Live": "text"}
+# attack_surface_changes (collectors write it as they overwrite scope / reach / exposure tier), aliased c
+CHG_BASE = "attack_surface_changes c " + team_of("c.server")
+CHG_WHERE = f"c.site_label IN ($site) AND {rng_ts('c.changed_at')}"
+CHG_LABEL = ("CASE c.attribute WHEN 'exposure' THEN '' ELSE c.attribute || ': ' END || "
+             "coalesce(c.before, '?') || ' -> ' || coalesce(c.after, '?')")
+CHG_TILES = [("Rules narrowed", "Narrowed", [{"color": "text", "value": None}, {"color": "green", "value": 1}]),
+             ("Hosts less exposed", "Less exposed", [{"color": "text", "value": None}, {"color": "green", "value": 1}]),
+             ("Rules widened", "Widened", [{"color": "text", "value": None}, {"color": "orange", "value": 1}]),
+             ("Hosts more exposed", "More exposed", [{"color": "text", "value": None}, {"color": "orange", "value": 1}])]
 CHANGE_CELL = [{"color": "green", "value": None}, {"color": "text", "value": 0}, {"color": "red", "value": 1}]
 
 # Exposed hosts: managed Falcon hosts the exposure rules put in Public / Possibly public, or that a rule publishes
@@ -1416,7 +1414,7 @@ XH_BASE = ("asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.ret
            "LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid "
            "LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid "
            + team_of("a.hostname"))
-XH_WHERE = "(xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site)"
+XH_WHERE = f"{impact_spec.EXPOSED_HOST} AND a.site_label IN ($site)"
 XH_SERVER = "a.product_type IN ('server', 'domain_controller')"
 XH_FOCUS = {
     "Exposed hosts": "true",
@@ -1452,11 +1450,17 @@ AS_HELP = {
                        "was first seen and when it went; blank = the source hasn't been collected that long. Click "
                        "any number for the items behind it.",
     "Reduced in the selected range": "Published services and unused VIPs removed from the firewall config, external "
-                                     "assets the scan stopped seeing (or that were archived), external risks fixed. "
-                                     "Newest first.",
+                                     "assets the scan stopped seeing (or that were archived), external risks fixed, "
+                                     "rules narrowed and hosts made less exposed. Newest first.",
     "Grew in the selected range": "Published services and unused VIPs added, external assets first seen, external "
-                                  "risks opened. Nothing first seen on a source's first collection counts (that's "
-                                  "the baseline). Newest first.",
+                                  "risks opened, rules widened and hosts made more exposed. Nothing first seen on a "
+                                  "source's first collection counts (that's the baseline). Newest first.",
+    "Rules narrowed": "Published services whose source scope got narrower (e.g. open to anyone -> geo) or whose "
+                      "reach went from internet to WAN only, in the range.",
+    "Rules widened": "Published services whose source scope got wider, or that went from WAN only to internet.",
+    "Hosts less exposed": "Managed hosts whose exposure tier dropped (Public -> Possibly public -> Internal) or that "
+                          "stopped being published, in the range.",
+    "Hosts more exposed": "Managed hosts whose exposure tier rose or that became published, in the range.",
     "Exposed hosts": "Managed hosts the exposure rules rate Public or Possibly public, or that a firewall rule "
                      "publishes (directly or through a load balancer), from last night's run.",
     "Public": "Exposed hosts rated Public: a firewall or load balancer publishes them, or the external scan sees "
@@ -1488,7 +1492,7 @@ def attack_surface():
 
     b.row("How it's moving", note="Published services come from the firewall config, external assets and risks from "
           "the external scan (Hadrian). A service's **current** scope is used for its whole history, since the "
-          "collector keeps only the latest. Narrowing a rule shows once the change log is built.")
+          "collector keeps only the latest; narrowing a rule shows under **Tightened and loosened**.")
     m_vals = ", ".join(f"({n}, '{k}', '{l}')" for n, (k, l) in enumerate(AS_MEASURES))
     moving = b.table("How it's moving", f"""
         SELECT m.label AS "Measure", count(i.kind) FILTER (WHERE i.live) AS "Now",
@@ -1509,15 +1513,32 @@ def attack_surface():
                                 for c in ("Change, 7 days", "Change, 30 days")]
                      + fixed_colors([("Removed in range", "green")]))
 
+    b.row("Tightened and loosened in the selected range", note="What the nightly tables overwrite, logged as it "
+          "changes (from the first collection after this was deployed): a published service's source scope or reach "
+          "(**narrowed** = fewer sources can reach it, or internet -> WAN only), and a host's exposure tier.")
+    chg_stats = []
+    for label, change, th in CHG_TILES:
+        chg_stats.append((b.stat(label, f"SELECT count(*) FROM {CHG_BASE} WHERE {CHG_WHERE} AND c.change = '{change}'",
+                                 thresholds=th, w=6), change))
+
     b.row("What changed in the selected range")
     ledger = """
         SELECT {date}::date AS "Date", {label} AS "Change", i.kind AS "Kind", i.item AS "Item", i.detail AS "Detail",
                i.rating AS "Rating", i.server AS "Server", i.team AS "Team", i.site_label AS "Site"
         FROM attack_surface_items i WHERE i.site_label IN ($site) AND {cond}
+        UNION ALL
+        SELECT c.changed_at::date, c.change, c.object_type, c.item, c.detail, {chg_label}, c.server, tm.teams,
+               c.site_label
+        FROM {chg_base} WHERE {chg_where} AND c.change IN ({changes})
         ORDER BY 1 DESC, 3, 4 LIMIT 2000"""
-    b.table("Reduced in the selected range", ledger.format(date="i.closed", label=AS_GONE, cond=AS_IN_REMOVED),
+    common = {"chg_label": CHG_LABEL, "chg_base": CHG_BASE, "chg_where": CHG_WHERE}
+    b.table("Reduced in the selected range",
+            ledger.format(date="i.closed", label=AS_GONE, cond=AS_IN_REMOVED, changes="'Narrowed', 'Less exposed'",
+                          **common),
             w=12, h=11, overrides=[map_cell("Change", AS_CHANGE_COLORS), map_cell("Rating", NAT_SCOPE_COLORS)])
-    b.table("Grew in the selected range", ledger.format(date="i.opened", label=AS_NEW, cond=AS_IN_ADDED),
+    b.table("Grew in the selected range",
+            ledger.format(date="i.opened", label=AS_NEW, cond=AS_IN_ADDED, changes="'Widened', 'More exposed'",
+                          **common),
             w=12, h=11, overrides=[map_cell("Change", AS_CHANGE_COLORS), map_cell("Rating", NAT_SCOPE_COLORS)])
 
     b.row("Exposed hosts: what needs doing", note=EXPOSURE_NOTE)
@@ -1575,6 +1596,16 @@ def attack_surface():
         ORDER BY {XH_ORDER} LIMIT 3000""", h=12, overrides=XH_OVERRIDES)
     hosts["title"] = "Exposed hosts behind a number: ${focus}"
     hosts["description"] = "The hosts counted in the tile you clicked. " + EXPORT_HINT
+    chg = b.table("Changes behind a number", f"""
+        SELECT c.changed_at::date AS "Date", c.change AS "Change", c.object_type AS "Kind", c.item AS "Item",
+               c.attribute AS "What changed", c.before AS "Before", c.after AS "After", c.detail AS "Detail",
+               c.server AS "Server", tm.teams AS "Team", c.site_label AS "Site"
+        FROM {CHG_BASE} WHERE {CHG_WHERE} AND c.change = ${{focus:sqlstring}}
+        ORDER BY c.changed_at DESC, c.item LIMIT 3000""", h=12, overrides=[map_cell("Change", AS_CHANGE_COLORS)])
+    chg["title"] = "Changes behind a number: ${focus}"
+    chg["description"] = "The changes counted in the tile you clicked, in the selected range. " + EXPORT_HINT
+    for panel, change in chg_stats:
+        stat_link(panel, AS_UID, chg["id"], change, noun="these changes", keep_time=True)
     col_links(moving, AS_UID, items["id"], {"Now": "Now", "Change, 7 days": "Changed in 7 days",
                                             "Change, 30 days": "Changed in 30 days", "Added in range": "Added in range",
                                             "Removed in range": "Removed in range"}, "Measure", noun="these items",
@@ -2548,7 +2579,8 @@ COHORT_LEGEND = ("Colours are the target for each window: " + "; ".join(
     + ". Below that is red. Fixed in 7 days and fixed so far aren't coloured.")
 IMPACT_HELP = {
     "Scorecard: Day 0 vs now": "Each measure on the first day on record (Day 0) and on the latest night, for the "
-                               "selected sites (TEST left out). Rates are worked out from the summed counts. "
+                               "selected sites (TEST left out). A measure added later is compared from its own "
+                               "first day, shown as (from DD Mon). Rates are worked out from the summed counts. "
                                "Better/worse follows the direction that's good for that measure.",
     "Actions logged": "Everything in the action log: findings this programme surfaced that led to (or need) action.",
     "Remediated": "Marked Done with a closed date and a ticket ref or evidence note. Done without them is counted "
@@ -2563,6 +2595,9 @@ IMPACT_HELP = {
     "Devices with a known-exploited vulnerability": "Share of active devices with at least one open CISA KEV finding.",
     "Open critical / high past SLA": "Share of open critical and of open high findings past the remediation SLA.",
     "Enabled accounts that are stale": "Share of enabled accounts Falcon Identity flags stale.",
+    "Attack surface": "Internet-facing published services, those open to any source, unused VIPs and exposed hosts "
+                      "with a KEV finding, per night. Same counts as the Attack surface dashboard; the days before "
+                      "the nightly count began are rebuilt from first / last seen.",
     "Backlogs": "Counts that should fall: servers not patched in 90+ days, identity detections awaiting triage, "
                 "confirmed external risks, machines missing a sensor.",
     "Patch Tuesday cohorts": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts "
@@ -2620,16 +2655,20 @@ def impact():
                      for i, (_, label, num, den, good) in enumerate(impact_spec.SCORECARD))
     scorecard = f"""
         WITH d AS (SELECT min(snapshot_date) AS d0, max(snapshot_date) AS d1 FROM daily_impact_metrics),
-        m AS (SELECT metric, sum(value) FILTER (WHERE snapshot_date = d.d0) AS b,
+        f AS (SELECT metric, min(snapshot_date) AS f0 FROM daily_impact_metrics WHERE {IMP_SITES} GROUP BY metric),
+        m AS (SELECT metric, max(f.f0) AS f0, sum(value) FILTER (WHERE snapshot_date = f.f0) AS b,
                      sum(value) FILTER (WHERE snapshot_date = d.d1) AS c
-              FROM daily_impact_metrics, d WHERE {IMP_SITES} AND snapshot_date IN (d.d0, d.d1) GROUP BY metric),
+              FROM daily_impact_metrics JOIN f USING (metric), d
+              WHERE {IMP_SITES} AND (snapshot_date = f.f0 OR snapshot_date = d.d1) GROUP BY metric),
         s(ord, label, num, den, good) AS (VALUES {vals}),
         v AS (SELECT s.ord, s.label, s.good, s.den IS NOT NULL AS rate,
+                     CASE WHEN n.f0 > (SELECT d0 FROM d) THEN n.f0 END AS since,
                      CASE WHEN s.den IS NULL THEN n.b ELSE round(100.0 * n.b / NULLIF(dd.b, 0), 1) END AS b,
                      CASE WHEN s.den IS NULL THEN n.c ELSE round(100.0 * n.c / NULLIF(dd.c, 0), 1) END AS c
               FROM s LEFT JOIN m n ON n.metric = s.num LEFT JOIN m dd ON dd.metric = s.den)
         SELECT label AS "Measure",
-               CASE WHEN rate THEN b || '%' ELSE to_char(b, 'FM999,999,999') END AS "Day 0",
+               CASE WHEN rate THEN b || '%' ELSE to_char(b, 'FM999,999,999') END
+                   || coalesce(' (from ' || to_char(since, 'DD Mon') || ')', '') AS "Day 0",
                CASE WHEN rate THEN c || '%' ELSE to_char(c, 'FM999,999,999') END AS "Now",
                CASE WHEN c = b THEN 'no change'
                     ELSE (CASE WHEN c > b THEN '+' ELSE '' END) ||
@@ -2676,7 +2715,16 @@ def impact():
                sum(value) FILTER (WHERE metric = 'identity_triage') AS "Identity detections to triage",
                sum(value) FILTER (WHERE metric = 'ext_confirmed_open') AS "Confirmed external risks",
                sum(value) FILTER (WHERE metric = 'missing_sensors') AS "Machines missing a sensor"
-        FROM daily_impact_metrics WHERE {IMP_SITES} AND {rng_d('snapshot_date')} GROUP BY 1 ORDER BY 1""", w=24)
+        FROM daily_impact_metrics WHERE {IMP_SITES} AND {rng_d('snapshot_date')} GROUP BY 1 ORDER BY 1""", w=12)
+    b.ts("Attack surface", f"""
+        SELECT snapshot_date::timestamp AS time,
+               sum(value) FILTER (WHERE metric = 'pub_internet') AS "Internet-facing published services",
+               sum(value) FILTER (WHERE metric = 'pub_unrestricted') AS "...open to anyone",
+               sum(value) FILTER (WHERE metric = 'pub_unused') AS "Unused VIPs",
+               sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS "Exposed hosts with KEV"
+        FROM daily_impact_metrics WHERE {IMP_SITES} AND {rng_d('snapshot_date')} GROUP BY 1 ORDER BY 1""", w=12,
+         colors={"...open to anyone": "red", "Exposed hosts with KEV": "dark-red", "Unused VIPs": "dark-yellow",
+                 "Internet-facing published services": "blue"})
 
     b.row("Patch Tuesday cohorts", note="Time to patch, month by month: each cohort is fixed when it starts, so "
           "coverage growth can't move it. The first week after release is still collecting (hosts are rescanned).")

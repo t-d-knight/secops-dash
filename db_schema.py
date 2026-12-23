@@ -1502,6 +1502,31 @@ DDL_STATEMENTS = [
         ) AS conflict) c
     ) x;
     """,
+    # --- Attack surface change log (2026-12-24) -----------------------------
+    # What the nightly tables overwrite in place, recorded as it changes, so tightening work leaves a trace:
+    #   published_services (collector, before its upsert): a service's source scope or reach changed
+    #     change = 'Narrowed' | 'Widened'; before / after = scope (unrestricted .. strict) or reach (internet / wan)
+    #   asset_exposure (collector, before it replaces the table): a host's tier or published flag changed
+    #     change = 'Less exposed' | 'More exposed'; before / after = "Public, published" etc.
+    # Added / removed services and assets aren't logged here: attack_surface_items has their first / last seen.
+    # Rows are never updated; a change that flips back logs twice.
+    """
+    CREATE TABLE IF NOT EXISTS attack_surface_changes (
+        id            BIGSERIAL PRIMARY KEY,
+        changed_at    TIMESTAMPTZ NOT NULL,      -- the run that saw it
+        object_type   TEXT NOT NULL,             -- Published service | Host
+        object_key    TEXT NOT NULL,             -- source_name|service_key, or the Falcon aid
+        item          TEXT NOT NULL,             -- what a person reads: "ext -> int:port", hostname
+        detail        TEXT,                      -- rule / object, or why the tier changed
+        attribute     TEXT NOT NULL,             -- scope | reach | exposure
+        change        TEXT NOT NULL,             -- Narrowed | Widened | Less exposed | More exposed
+        before        TEXT,
+        after         TEXT,
+        server        TEXT,
+        site_label    TEXT NOT NULL
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_attack_surface_changes_at ON attack_surface_changes (changed_at);",
     # --- Attack surface items (Attack surface dashboard, 2026-12-23) ------
     # One row per thing that makes up the attack surface: published service, unused VIP, external asset, external
     # risk. opened = when it was first seen (first found, for a risk); closed = when it went away (a retired row's

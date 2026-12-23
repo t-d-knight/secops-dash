@@ -39,7 +39,7 @@ import ipaddress
 import re
 from typing import Any, Dict, List, Tuple
 
-from collectors.base import RunContext, TextArray, upsert_rows
+from collectors.base import RunContext, TextArray, log_attack_surface_changes, upsert_rows
 from collectors.published import ADAPTERS, REACHES, SCOPES, UNUSED_REASONS, Published, UnusedNat
 from http_client import make_session
 from site_resolver import SiteContext
@@ -85,6 +85,34 @@ def sync_front_ends(cur, ccfg: Dict[str, Any], log) -> int:
     for name, cidr in sorted(rows):
         cur.execute("INSERT INTO published_front_ends (name, cidr) VALUES (%s, %s)", (name, cidr))
     return len(rows)
+
+
+def scope_changes(cur, name: str, rows: List[Dict[str, Any]], when) -> List[Dict[str, Any]]:
+    """Live services whose source scope or reach differs from what's stored: attack_surface_changes rows.
+    Narrower = a scope later in SCOPES (unrestricted .. strict), or internet -> wan. A stored NULL (collected
+    before the column existed) isn't a change."""
+    cur.execute("SELECT service_key, src_scope, reach FROM published_services WHERE source_name = %s AND NOT retired",
+                (name,))
+    old = {k: (sc, re_) for k, sc, re_ in cur.fetchall()}
+    out = []
+    for r in rows:
+        if r["service_key"] not in old:
+            continue
+        o_scope, o_reach = old[r["service_key"]]
+        for attr, before, after, order in (("scope", o_scope, r["src_scope"], SCOPES),
+                                           ("reach", o_reach, r["reach"], REACHES)):
+            if before is None or after is None or before == after or before not in order or after not in order:
+                continue
+            out.append({
+                "changed_at": when, "object_type": "Published service",
+                "object_key": f"{name}|{r['service_key']}",
+                "item": f"{r['ext_ip'] or '?'}{':' + r['ext_port'] if r['ext_port'] else ''} -> "
+                        f"{r['int_ip']}{':' + r['int_port'] if r['int_port'] else ''}",
+                "detail": " / ".join(x for x in (f"rule {r['rule_id']}" + (f" {r['rule_name']}" if r['rule_name'] else ""),
+                                                 r["object_name"]) if x),
+                "attribute": attr, "change": "Narrowed" if order.index(after) > order.index(before) else "Widened",
+                "before": before, "after": after, "server": r["host_key"], "site_label": r["site_label"]})
+    return out
 
 
 def run(ctx: RunContext) -> Dict[str, Any]:
@@ -142,6 +170,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
             st["error"] = f"returned nothing, had {before} rows: kept them (check the source before trusting this)"
             failed.append(name)
             continue
+        st["changes_logged"] = log_attack_surface_changes(cur, scope_changes(cur, name, rows, ctx.run_started))
         upsert_rows(ctx.conn, "published_services", rows, ["source_name", "service_key"])
         cur.execute("UPDATE published_services SET retired = TRUE WHERE source_name = %s AND collected_at < %s "
                     "AND NOT retired", (name, ctx.run_started))

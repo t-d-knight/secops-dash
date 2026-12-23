@@ -32,9 +32,14 @@ def fetch(cur, exclude: Tuple[str, ...]) -> Dict[str, Any]:
     d: Dict[str, Any] = {}
     cur.execute("SELECT min(snapshot_date), max(snapshot_date) FROM daily_impact_metrics")
     d["d0"], d["d1"] = cur.fetchone()
+    # A measure added after Day 0 (attack surface, 2026-12-24) starts from its own first day, shown as "from"
+    cur.execute("""SELECT metric, min(snapshot_date) FROM daily_impact_metrics WHERE site_label <> ALL(%s)
+                   GROUP BY 1""", (list(exclude),))
+    first: Dict[str, dt.date] = dict(cur.fetchall())
+    days = sorted({x for x in (d["d0"], d["d1"], *first.values()) if x})
     cur.execute("""SELECT snapshot_date, metric, sum(value) FROM daily_impact_metrics
-                   WHERE snapshot_date IN (%s, %s) AND site_label <> ALL(%s) GROUP BY 1, 2""",
-                (d["d0"], d["d1"], list(exclude)))
+                   WHERE snapshot_date = ANY(%s) AND site_label <> ALL(%s) GROUP BY 1, 2""",
+                (days, list(exclude)))
     vals: Dict[Tuple[dt.date, str], int] = {(r[0], r[1]): int(r[2]) for r in cur.fetchall()}
     rows = []
     for key, label, num, den, good in SCORECARD:
@@ -44,8 +49,10 @@ def fetch(cur, exclude: Tuple[str, ...]) -> Dict[str, Any]:
                 return n
             dd = vals.get((day, den))
             return None if n is None or not dd else round(100.0 * n / dd, 1)
-        b, c = val(d["d0"]), val(d["d1"])
-        rows.append((label, b, c, den is not None, good))
+        start = first.get(num, d["d0"])
+        since = start if start and d["d0"] and start > d["d0"] else None
+        b, c = val(start), val(d["d1"])
+        rows.append((label, b, c, den is not None, good, since))
     d["scorecard"] = rows
     cur.execute("""SELECT cohort, sum(findings), sum(hosts), sum(expired), sum(closed_7), sum(closed_14), sum(closed_30),
                           sum(closed_60), sum(closed_now), max(days_elapsed)
@@ -170,9 +177,10 @@ def build_html(d: Dict[str, Any], as_at: dt.date) -> str:
                 "open items with no owner team"),
     ])
     score_rows = ""
-    for label, b, c, rate, good in d["scorecard"]:
+    for label, b, c, rate, good, since in d["scorecard"]:
         txt, color = _change(b, c, rate, good)
-        score_rows += (f'<tr><td>{html.escape(label)}</td><td class="num">{_fmt(b, rate)}</td>'
+        frm = f' <span style="color:{er.MUTED}">(from {since:%d %b})</span>' if since else ""
+        score_rows += (f'<tr><td>{html.escape(label)}</td><td class="num">{_fmt(b, rate)}{frm}</td>'
                        f'<td class="num">{_fmt(c, rate)}</td><td class="num" style="color:{color}">{txt}</td></tr>')
     cohort_rows = "".join(
         f'<tr><td>{c[0]:%b %Y} <span style="color:{er.MUTED}">({c[0]:%d %b})</span></td>'
@@ -209,7 +217,8 @@ date. Awaiting owner is part of the open count.</p>
 <table><tr><th>Measure</th><th class="num">Day 0</th><th class="num">Now</th><th class="num">Change</th></tr>
 {score_rows}</table>
 <p class="legend-row">Green = moved the right way, red = the wrong way. Percentages are of the relevant total (active
-servers, active devices, open findings, enabled accounts); "pts" = percentage points.</p>
+servers, active devices, open findings, enabled accounts); "pts" = percentage points. "(from ...)" = a measure added
+after Day 0, compared from its first recorded day.</p>
 <h2>Time to patch &mdash; Patch Tuesday cohorts</h2>
 <table><tr><th>Patch Tuesday</th><th class="num">Findings</th><th class="num">Devices</th>
 <th class="num">Fixed in 7 days</th><th class="num">14 days</th><th class="num">30 days</th><th class="num">60 days</th>

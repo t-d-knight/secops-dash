@@ -166,6 +166,18 @@ def upsert_rows(conn, table: str, rows: Iterable[Dict[str, Any]], key_cols: List
     return len(rows)
 
 
+AS_CHANGE_COLS = ("changed_at", "object_type", "object_key", "item", "detail", "attribute", "change", "before",
+                  "after", "server", "site_label")
+
+
+def log_attack_surface_changes(cur, changes: List[Dict[str, Any]]) -> int:
+    """Append rows to attack_surface_changes (db_schema.py): what a nightly table is about to overwrite."""
+    if changes:
+        execute_values(cur, f"INSERT INTO attack_surface_changes ({', '.join(AS_CHANGE_COLS)}) VALUES %s",
+                       [tuple(c.get(k) for k in AS_CHANGE_COLS) for c in changes])
+    return len(changes)
+
+
 class TextArray(list):
     """Marker: store this list as a Postgres text[] rather than JSONB."""
 

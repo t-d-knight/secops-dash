@@ -487,10 +487,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH d AS (SELECT min(snapshot_date) AS d0, max(snapshot_date) AS d1 FROM daily_impact_metrics), m AS (SELECT metric, sum(value) FILTER (WHERE snapshot_date = d.d0) AS b, sum(value) FILTER (WHERE snapshot_date = d.d1) AS c FROM daily_impact_metrics, d WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date IN (d.d0, d.d1) GROUP BY metric), s(ord, label, num, den, good) AS (VALUES (0, 'Servers patched within 35 days', 'servers_patched_35d', 'servers_active', 'up'), (1, 'Servers not patched in 90+ days', 'servers_unpatched_90d', NULL, 'down'), (2, 'Servers not restarted in 35+ days', 'servers_up_35d', NULL, 'down'), (3, 'Domain controllers needing attention', 'dcs_attention', NULL, 'down'), (4, 'Devices with a known-exploited vulnerability', 'hosts_with_kev', 'hosts_active', 'down'), (5, 'Open critical past SLA', 'crit_past_sla', 'crit_open', 'down'), (6, 'Open high past SLA', 'high_past_sla', 'high_open', 'down'), (7, 'Devices on an unsupported OS', 'unsupported_os', NULL, 'down'), (8, 'Machines missing a sensor', 'missing_sensors', NULL, 'down'), (9, 'Sensors not reporting', 'silent_sensors', 'managed_hosts', 'down'), (10, '...on machines still in use', 'silent_in_use', NULL, 'down'), (11, 'Enabled accounts that are stale', 'stale_accounts', 'enabled_accounts', 'down'), (12, 'People without MFA', 'people_no_mfa', NULL, 'down'), (13, 'Unused VPN / remote-app accounts', 'unused_access_accounts', NULL, 'down'), (14, 'Identity detections awaiting triage', 'identity_triage', NULL, 'down'), (15, 'Confirmed external risks open', 'ext_confirmed_open', NULL, 'down'), (16, 'Leaked credentials (enabled accounts)', 'leaked_creds', NULL, 'down')), v AS (SELECT s.ord, s.label, s.good, s.den IS NOT NULL AS rate, CASE WHEN s.den IS NULL THEN n.b ELSE round(100.0 * n.b / NULLIF(dd.b, 0), 1) END AS b, CASE WHEN s.den IS NULL THEN n.c ELSE round(100.0 * n.c / NULLIF(dd.c, 0), 1) END AS c FROM s LEFT JOIN m n ON n.metric = s.num LEFT JOIN m dd ON dd.metric = s.den) SELECT label AS \"Measure\", CASE WHEN rate THEN b || '%' ELSE to_char(b, 'FM999,999,999') END AS \"Day 0\", CASE WHEN rate THEN c || '%' ELSE to_char(c, 'FM999,999,999') END AS \"Now\", CASE WHEN c = b THEN 'no change' ELSE (CASE WHEN c > b THEN '+' ELSE '' END) || CASE WHEN rate THEN round(c - b, 1) || ' pts' ELSE to_char(c - b, 'FM999,999,999') END END AS \"Change\", CASE WHEN c = b OR c IS NULL OR b IS NULL THEN 'Same' WHEN (c > b) = (good = 'up') THEN 'Better' ELSE 'Worse' END AS \"Direction\" FROM v ORDER BY ord"
+          "rawSql": "WITH d AS (SELECT min(snapshot_date) AS d0, max(snapshot_date) AS d1 FROM daily_impact_metrics), f AS (SELECT metric, min(snapshot_date) AS f0 FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) GROUP BY metric), m AS (SELECT metric, max(f.f0) AS f0, sum(value) FILTER (WHERE snapshot_date = f.f0) AS b, sum(value) FILTER (WHERE snapshot_date = d.d1) AS c FROM daily_impact_metrics JOIN f USING (metric), d WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND (snapshot_date = f.f0 OR snapshot_date = d.d1) GROUP BY metric), s(ord, label, num, den, good) AS (VALUES (0, 'Servers patched within 35 days', 'servers_patched_35d', 'servers_active', 'up'), (1, 'Servers not patched in 90+ days', 'servers_unpatched_90d', NULL, 'down'), (2, 'Servers not restarted in 35+ days', 'servers_up_35d', NULL, 'down'), (3, 'Domain controllers needing attention', 'dcs_attention', NULL, 'down'), (4, 'Devices with a known-exploited vulnerability', 'hosts_with_kev', 'hosts_active', 'down'), (5, 'Open critical past SLA', 'crit_past_sla', 'crit_open', 'down'), (6, 'Open high past SLA', 'high_past_sla', 'high_open', 'down'), (7, 'Devices on an unsupported OS', 'unsupported_os', NULL, 'down'), (8, 'Machines missing a sensor', 'missing_sensors', NULL, 'down'), (9, 'Sensors not reporting', 'silent_sensors', 'managed_hosts', 'down'), (10, '...on machines still in use', 'silent_in_use', NULL, 'down'), (11, 'Enabled accounts that are stale', 'stale_accounts', 'enabled_accounts', 'down'), (12, 'People without MFA', 'people_no_mfa', NULL, 'down'), (13, 'Unused VPN / remote-app accounts', 'unused_access_accounts', NULL, 'down'), (14, 'Identity detections awaiting triage', 'identity_triage', NULL, 'down'), (15, 'Confirmed external risks open', 'ext_confirmed_open', NULL, 'down'), (16, 'Leaked credentials (enabled accounts)', 'leaked_creds', NULL, 'down'), (17, 'Internet-facing published services', 'pub_internet', NULL, 'down'), (18, '...open to anyone', 'pub_unrestricted', NULL, 'down'), (19, 'Unused VIPs on the firewalls', 'pub_unused', NULL, 'down'), (20, 'Exposed hosts with a known-exploited vulnerability', 'exposed_hosts_kev', NULL, 'down')), v AS (SELECT s.ord, s.label, s.good, s.den IS NOT NULL AS rate, CASE WHEN n.f0 > (SELECT d0 FROM d) THEN n.f0 END AS since, CASE WHEN s.den IS NULL THEN n.b ELSE round(100.0 * n.b / NULLIF(dd.b, 0), 1) END AS b, CASE WHEN s.den IS NULL THEN n.c ELSE round(100.0 * n.c / NULLIF(dd.c, 0), 1) END AS c FROM s LEFT JOIN m n ON n.metric = s.num LEFT JOIN m dd ON dd.metric = s.den) SELECT label AS \"Measure\", CASE WHEN rate THEN b || '%' ELSE to_char(b, 'FM999,999,999') END || coalesce(' (from ' || to_char(since, 'DD Mon') || ')', '') AS \"Day 0\", CASE WHEN rate THEN c || '%' ELSE to_char(c, 'FM999,999,999') END AS \"Now\", CASE WHEN c = b THEN 'no change' ELSE (CASE WHEN c > b THEN '+' ELSE '' END) || CASE WHEN rate THEN round(c - b, 1) || ' pts' ELSE to_char(c - b, 'FM999,999,999') END END AS \"Change\", CASE WHEN c = b OR c IS NULL OR b IS NULL THEN 'Same' WHEN (c > b) = (good = 'up') THEN 'Better' ELSE 'Worse' END AS \"Direction\" FROM v ORDER BY ord"
         }
       ],
-      "description": "Each measure on the first day on record (Day 0) and on the latest night, for the selected sites (TEST left out). Rates are worked out from the summed counts. Better/worse follows the direction that's good for that measure."
+      "description": "Each measure on the first day on record (Day 0) and on the latest night, for the selected sites (TEST left out). A measure added later is compared from its own first day, shown as (from DD Mon). Rates are worked out from the summed counts. Better/worse follows the direction that's good for that measure."
     },
     {
       "id": 11,
@@ -774,7 +774,7 @@
       "gridPos": {
         "x": 0,
         "y": 40,
-        "w": 24,
+        "w": 12,
         "h": 8
       },
       "datasource": {
@@ -809,6 +809,107 @@
     },
     {
       "id": 18,
+      "type": "timeseries",
+      "title": "Attack surface",
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "...open to anyone"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposed hosts with KEV"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unused VIPs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Internet-facing published services"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(value) FILTER (WHERE metric = 'pub_internet') AS \"Internet-facing published services\", sum(value) FILTER (WHERE metric = 'pub_unrestricted') AS \"...open to anyone\", sum(value) FILTER (WHERE metric = 'pub_unused') AS \"Unused VIPs\", sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS \"Exposed hosts with KEV\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Internet-facing published services, those open to any source, unused VIPs and exposed hosts with a KEV finding, per night. Same counts as the Attack surface dashboard; the days before the nightly count began are rebuilt from first / last seen."
+    },
+    {
+      "id": 19,
       "type": "row",
       "title": "Patch Tuesday cohorts",
       "collapsed": false,
@@ -821,7 +922,7 @@
       "panels": []
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "text",
       "title": "",
       "gridPos": {
@@ -836,7 +937,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 21,
       "type": "table",
       "title": "Patch Tuesday cohorts",
       "gridPos": {
@@ -1037,7 +1138,7 @@
       "description": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until that many days have passed). The comparable, month-on-month measure of time to patch. Colours are the target for each window: 14 days green from 70%, amber from 50%; 30 days green from 90%, amber from 75%; 60 days green from 95%, amber from 85%. Below that is red. Fixed in 7 days and fixed so far aren't coloured."
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "row",
       "title": "Stuck after 60 days",
       "collapsed": false,
@@ -1050,7 +1151,7 @@
       "panels": []
     },
     {
-      "id": 22,
+      "id": 23,
       "type": "text",
       "title": "",
       "gridPos": {
@@ -1065,7 +1166,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 24,
       "type": "stat",
       "title": "Findings open at 60 days",
       "gridPos": {
@@ -1117,7 +1218,7 @@
       "description": "In the latest cohort that is 60+ days old: its findings not fixed within 60 days (expired ones left out, as in the percentages)."
     },
     {
-      "id": 24,
+      "id": 25,
       "type": "stat",
       "title": "Hosts with findings open at 60 days",
       "gridPos": {
@@ -1169,7 +1270,7 @@
       "description": "Hosts with at least one of those findings."
     },
     {
-      "id": 25,
+      "id": 26,
       "type": "stat",
       "title": "Hosts holding 80% of them",
       "gridPos": {
@@ -1221,7 +1322,7 @@
       "description": "The fewest hosts that together hold 80% of the findings open at 60 days. Small compared with the hosts count = a few problem machines; close to it = spread wide."
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "stat",
       "title": "Still open now",
       "gridPos": {
@@ -1273,7 +1374,7 @@
       "description": "Of the findings open at 60 days, how many are still open today."
     },
     {
-      "id": 27,
+      "id": 28,
       "type": "table",
       "title": "Stuck by check-in and type",
       "gridPos": {
@@ -1308,7 +1409,7 @@
       "description": "Where the tail sits. Hosts silent for weeks or gone from Falcon can't patch until they're back (or retired); hosts seen this week are patchable now."
     },
     {
-      "id": 28,
+      "id": 29,
       "type": "table",
       "title": "Stuck by site",
       "gridPos": {
@@ -1399,7 +1500,7 @@
       "description": "Per site: hosts in the cohort, how many still had findings open at day 60, and the site's 60-day fix rate against the same target as the cohort table."
     },
     {
-      "id": 29,
+      "id": 30,
       "type": "table",
       "title": "Stuck servers by team",
       "gridPos": {
@@ -1434,7 +1535,7 @@
       "description": "Servers and DCs with findings from the cohort still open at day 60, by their team in LogicMonitor (matched by short hostname, so silent servers keep their team). A server with two teams counts in both, so rows can add up to more than the total. **(no team)** = no team set in LogicMonitor, or not in it at all. Workstations aren't included (they have no team), nor are hosts gone from Falcon entirely (their type is unknown)."
     },
     {
-      "id": 30,
+      "id": 31,
       "type": "table",
       "title": "Stuck hosts",
       "gridPos": {
@@ -1469,7 +1570,7 @@
       "description": "Hosts with findings from the cohort still open at day 60, most first. Team is shown for servers only (from LogicMonitor). Last patch confirmed is Falcon's installed-patches date."
     },
     {
-      "id": 31,
+      "id": 32,
       "type": "row",
       "title": "Action log",
       "collapsed": false,
@@ -1482,7 +1583,7 @@
       "panels": []
     },
     {
-      "id": 32,
+      "id": 33,
       "type": "table",
       "title": "Action log",
       "gridPos": {

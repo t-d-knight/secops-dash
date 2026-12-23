@@ -65,6 +65,30 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: attack surface change log; attack surface counts in the impact scorecard
+- **Status:** pushed to `main`, not deployed. After `./deploy.sh` (new table): `venv/bin/python3 impact.py
+  --backfill-attack-surface` once, to rebuild past days' counts. The change log starts with the first nightly run.
+- **Why:** owner, 2026-12-24: management want to see progress, and the numbers have to agree wherever they show.
+- **Changed:** schema: table `attack_surface_changes`. Collectors: published_services logs a service's scope /
+  reach changing (Narrowed / Widened) before its upsert; asset_exposure logs a host's tier / published flag
+  changing (Less / More exposed) before it replaces the table, not on a partial run. impact_spec: the attack
+  surface measures (shared with the dashboard), six METRICS, four SCORECARD rows. impact.py counts them from
+  attack_surface_items / asset_exposure; `--backfill-attack-surface` fills past impact days, gaps only. Scorecard
+  (impact report and dashboard): a measure added after Day 0 compares from its own first day, "(from DD Mon)".
+  Dashboards: Attack surface gets "Tightened and loosened" tiles, the changes in its Reduced / Grew lists and a
+  changes drill panel; Programme impact gets an Attack surface trend. Sample impact report refreshed.
+- **Verified:** e2e 344 passed, 465 dashboard queries clean; new checks: unrestricted -> strict logged Narrowed,
+  Public + published -> Internal logged Less exposed, the "Rules narrowed" tile counts it, impact counts equal the
+  dashboard's, backfill fills a past day and leaves the nightly count. 3 failures, all the known before-11:00
+  AEDT date checks (stale sensors x2, action outcome case 5; rollups / impact outcomes untouched). "(from DD Mon)"
+  checked against the demo DB in both the report and the dashboard query.
+- **Report numbers:** demo_samples before / after (same morning): the impact report gains 4 rows; other figures in
+  the scorecard and impact samples moved by a few units because the demo generator draws one random number per
+  metric row, so new metrics shift later draws (old code run twice shows the exec report drifts on its own too).
+  No existing measure's definition changed.
+- **Not verified / open:** live. Whether asset_exposure tiers flap night to night (DNS, Falcon's exposure flag)
+  enough to flood the log: watch the first week's "Hosts more / less exposed" counts.
+
 ### 2026-12-24, Claude for TK: Attack surface dashboard; Published Services & NAT reworked
 - **Status:** pushed to `main`, not deployed. `./deploy.sh` runs ensure_schema (new view) and pushes both dashboards.
 - **Why:** owner, 2026-12-23: wanted an actionable attack surface view (what was reduced or grew over 7-30

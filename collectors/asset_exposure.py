@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Set
 from psycopg2.extras import execute_values
 
 import cve_watch as cw
-from collectors.base import RunContext
+from collectors.base import RunContext, log_attack_surface_changes
 from collectors.falcon_client import FalconClient
 from collectors.published.base import SCOPES
 from hostkeys import HostKeys
@@ -50,6 +50,33 @@ def published_info(nic: Set[str], published: Dict[str, List[Dict[str, Any]]]):
             if scope is None or SCOPES.index(sc) < SCOPES.index(scope):
                 scope = sc
     return bool(via), sorted(via), scope
+
+
+TIER_RANK = {"Internal": 0, "Possibly public": 1, "Public": 2}
+
+
+def _exposure_label(tier: str, published: bool) -> str:
+    return tier + (", published" if published else "")
+
+
+def exposure_changes(cur, rows: List[tuple]) -> List[Dict[str, Any]]:
+    """Hosts whose tier or published flag differs from last night's table: attack_surface_changes rows. Hosts new
+    to the table or gone from it aren't changes (a new sensor, a retired host); nor is the first run (empty)."""
+    cur.execute("SELECT aid, tier, published FROM asset_exposure")
+    old = {aid: (tier, pub) for aid, tier, pub in cur.fetchall()}
+    out = []
+    for r in rows:
+        aid, hostname, site, tier, pub, reason, when = r[0], r[2], r[3], r[5], r[6], r[9], r[11]
+        if aid not in old or old[aid] == (tier, pub):
+            continue
+        o_tier, o_pub = old[aid]
+        more = (TIER_RANK.get(tier, 0), pub) > (TIER_RANK.get(o_tier, 0), o_pub)
+        out.append({"changed_at": when, "object_type": "Host", "object_key": aid, "item": hostname or aid,
+                    "detail": (reason or "")[:500], "attribute": "exposure",
+                    "change": "More exposed" if more else "Less exposed",
+                    "before": _exposure_label(o_tier, o_pub), "after": _exposure_label(tier, pub),
+                    "server": hostname, "site_label": site or "Ungrouped"})
+    return out
 
 
 def run(ctx: RunContext) -> Dict[str, Any]:
@@ -89,6 +116,10 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         pub, via, scope = published_info(nic, published)
         rows.append((aid, hk, a["hostname"], a["site_label"], a["product_type"], tier, pub, via, scope,
                      reason[:4000], names, ctx.run_started))
+    if stats.get("partial"):    # a signal was skipped: hosts would "drop" tiers that are really unknown tonight
+        stats["changes_logged"] = "skipped (partial run)"
+    else:
+        stats["changes_logged"] = log_attack_surface_changes(cur, exposure_changes(cur, rows))
     cur.execute("DELETE FROM asset_exposure")
     if rows:
         execute_values(cur, f"INSERT INTO asset_exposure ({', '.join(COLS)}) VALUES %s", rows, page_size=2000)

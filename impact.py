@@ -37,7 +37,8 @@ import exec_report as er
 import os_lifecycle
 from db import pg_connect
 
-from impact_spec import METRICS, SCORECARD  # noqa: F401 (re-exported)
+from impact_spec import (ATTACK_SURFACE_METRICS, EXPOSED_HOST, METRICS,  # noqa: F401 (re-exported)
+                         SCORECARD)
 
 SRV_ACTIVE = ("FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id "
               "LEFT JOIN host_insights i ON i.aid = a.source_asset_id "
@@ -66,7 +67,23 @@ def site_metrics(cur, cfg: Dict[str, Any], site: str, p: er.Period, days_last_se
         WHERE a.source = 'falcon' AND NOT a.retired AND a.last_seen > now() - interval '7 days' AND a.site_label = %(site)s""",
                 {"site": site})
     kev_hosts = cur.fetchone()[0]
+    # attack surface: counted exactly as the Attack surface dashboard counts them
+    cur.execute("""
+        SELECT count(*) FILTER (WHERE 'pub_internet' = ANY(measures) AND live),
+               count(*) FILTER (WHERE 'pub_unrestricted' = ANY(measures) AND live),
+               count(*) FILTER (WHERE 'pub_unused' = ANY(measures) AND live),
+               count(*) FILTER (WHERE 'ext_assets' = ANY(measures) AND live)
+        FROM attack_surface_items WHERE site_label = %(site)s""", {"site": site})
+    surf = cur.fetchone()
+    cur.execute(f"""
+        SELECT count(*), count(*) FILTER (WHERE coalesce(r.open_kev_count, 0) > 0)
+        FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid
+        LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid
+        WHERE {EXPOSED_HOST} AND a.site_label = %(site)s""", {"site": site})
+    exp = cur.fetchone()
     return {
+        "pub_internet": surf[0], "pub_unrestricted": surf[1], "pub_unused": surf[2], "ext_assets": surf[3],
+        "exposed_hosts": exp[0], "exposed_hosts_kev": exp[1],
         "servers_active": srv[0], "servers_patched_35d": srv[1], "servers_unpatched_90d": srv[2],
         "servers_up_35d": srv[3], "dcs_active": srv[4], "dcs_attention": srv[5],
         "hosts_active": es["active"], "hosts_with_kev": kev_hosts, "kev_open": v["kev_open"],
@@ -105,6 +122,29 @@ def rollup_metrics(conn, cfg: Dict[str, Any], snapshot_date: dt.date) -> int:
                     rows)
     conn.commit()
     return len(rows)
+
+
+def backfill_attack_surface(conn) -> int:
+    """The ATTACK_SURFACE_METRICS for past days, rebuilt from attack_surface_items (first seen / gone), on days
+    that already have impact rows and from each source's first collection on. Only fills gaps: a day's nightly
+    count, where there is one, stays. Uses each item's current scope, as the dashboard does."""
+    cur = conn.cursor()
+    keys = list(ATTACK_SURFACE_METRICS)
+    cur.execute("""
+        INSERT INTO daily_impact_metrics (snapshot_date, site_label, metric, value)
+        SELECT d.snapshot_date, s.site_label, k.metric,
+               count(i.kind) FILTER (WHERE d.snapshot_date >= i.history_from AND i.opened::date <= d.snapshot_date
+                                     AND (i.closed IS NULL OR i.closed::date >= d.snapshot_date))
+        FROM (SELECT DISTINCT snapshot_date FROM daily_impact_metrics) d
+        CROSS JOIN (SELECT DISTINCT site_label FROM daily_impact_metrics) s
+        CROSS JOIN unnest(%(keys)s::text[]) k(metric)
+        LEFT JOIN attack_surface_items i ON i.site_label = s.site_label AND k.metric = ANY(i.measures)
+        WHERE d.snapshot_date >= (SELECT min(history_from) FROM attack_surface_items WHERE k.metric = ANY(measures))
+        GROUP BY 1, 2, 3
+        ON CONFLICT (snapshot_date, site_label, metric) DO NOTHING""", {"keys": keys})
+    n = cur.rowcount
+    conn.commit()
+    return n
 
 
 # ------------------------------------------------------------------ cohorts
@@ -286,12 +326,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--only", choices=["metrics", "cohorts", "actions"])
+    ap.add_argument("--backfill-attack-surface", action="store_true",
+                    help="fill past days' attack surface counts from first / last seen, then exit")
     args = ap.parse_args()
     cfg = config_mod.load_config(args.config)
     db_schema.ensure_schema(cfg)
     conn = pg_connect(cfg)
     today = dt.date.today()
     rc = 0
+    if args.backfill_attack_surface:
+        try:
+            print(f"[impact] attack surface backfill: {backfill_attack_surface(conn)} rows added")
+        finally:
+            conn.close()
+        return 0
     try:
         if args.only in (None, "metrics"):
             print(f"[impact] metrics: {rollup_metrics(conn, cfg, today)} rows for {today}")

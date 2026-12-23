@@ -2140,6 +2140,68 @@ def main() -> int:
     cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid90', 'aid91', 'u50', 'aid92')")
     conn.commit()
 
+    print("== attack surface: change log, impact counts match the dashboard, backfill")
+    # a service stored as open to anyone that the firewall now has as strict -> logged Narrowed on the next run
+    svc = q(cur, "SELECT source_name, service_key FROM published_services WHERE NOT retired AND src_scope = 'strict' "
+                 "ORDER BY 1, 2 LIMIT 1")[0]
+    cur.execute("UPDATE published_services SET src_scope = 'unrestricted' WHERE source_name = %s AND service_key = %s",
+                svc)
+    conn.commit()
+    rc = run("collect.py", "--only", "published_services")
+    chg = q(cur, "SELECT change, attribute, before, after FROM attack_surface_changes WHERE object_key = %s",
+            f"{svc[0]}|{svc[1]}")
+    conn.commit()
+    check(rc == 0 and chg == [("Narrowed", "scope", "unrestricted", "strict")],
+          f"published service scope unrestricted -> strict logged as Narrowed: {chg}")
+    # a host stored as Public + published that tonight's rules rate lower -> logged Less exposed
+    hx = q(cur, "SELECT aid, tier, published FROM asset_exposure WHERE tier = 'Internal' AND NOT published "
+                "ORDER BY aid LIMIT 1")[0]
+    cur.execute("UPDATE asset_exposure SET tier = 'Public', published = TRUE WHERE aid = %s", (hx[0],))
+    conn.commit()
+    rc = run("collect.py", "--only", "asset_exposure")
+    st = q(cur, "SELECT status, stats->>'changes_logged' FROM collector_runs WHERE collector = 'asset_exposure' "
+                "ORDER BY started_at DESC LIMIT 1")[0]
+    chg = q(cur, "SELECT change, before, after FROM attack_surface_changes WHERE object_key = %s", hx[0])
+    conn.commit()
+    if st[0] == "partial":
+        check(rc == 0 and st[1] == "skipped (partial run)" and chg == [],
+              f"partial asset_exposure run logs no tier changes: {st} {chg}")
+    else:
+        check(rc == 0 and chg == [("Less exposed", "Public, published", "Internal")],
+              f"host Public + published -> Internal logged as Less exposed: {st} {chg}")
+    d = json.load(open(os.path.join(ROOT, "grafana", "secops-attack-surface.json")))
+    tiles = {p["title"]: p["targets"][0]["rawSql"] for p in walk_panels(d["panels"]) if p.get("targets")}
+    cur.execute(dash_sql(tiles["Rules narrowed"]))
+    check(cur.fetchone()[0] >= 1, "Attack surface 'Rules narrowed' tile counts the logged change")
+    conn.commit()
+    # the nightly impact counts are the dashboard's own: same view, same definitions
+    check(run("impact.py", "--only", "metrics") == 0, "impact.py metrics (with attack surface counts) exited 0")
+    imp = dict(q(cur, "SELECT metric, sum(value) FROM daily_impact_metrics WHERE snapshot_date = "
+                      "(SELECT max(snapshot_date) FROM daily_impact_metrics) AND metric LIKE 'pub_%%' GROUP BY 1"))
+    cur.execute(dash_sql(tiles["How it's moving"]))
+    moving = {r[0]: r[1] for r in cur.fetchall()}
+    conn.commit()
+    check(imp.get("pub_internet") == moving["Internet-facing published services"]
+          and imp.get("pub_unrestricted") == moving["...open to anyone"] and imp.get("pub_unused") == moving["Unused VIPs"],
+          f"impact counts equal the Attack surface dashboard's: {imp} vs {moving}")
+    # backfill: past impact days gain rebuilt counts, today's nightly count is left alone
+    cur.execute("INSERT INTO daily_impact_metrics (snapshot_date, site_label, metric, value) "
+                "VALUES (current_date - 5, 'Riverside Health', 'hosts_active', 1) ON CONFLICT DO NOTHING")
+    cur.execute("UPDATE published_services SET first_seen = first_seen - interval '10 days'")
+    conn.commit()
+    before = q(cur, "SELECT sum(value) FROM daily_impact_metrics WHERE snapshot_date = (SELECT max(snapshot_date) "
+                    "FROM daily_impact_metrics) AND metric = 'pub_internet'")[0][0]
+    rc = run("impact.py", "--backfill-attack-surface")
+    past = q(cur, "SELECT count(*) FROM daily_impact_metrics WHERE snapshot_date = current_date - 5 "
+                  "AND metric = 'pub_internet'")[0][0]
+    after = q(cur, "SELECT sum(value) FROM daily_impact_metrics WHERE snapshot_date = (SELECT max(snapshot_date) "
+                   "FROM daily_impact_metrics) AND metric = 'pub_internet'")[0][0]
+    cur.execute("UPDATE published_services SET first_seen = first_seen + interval '10 days'")
+    cur.execute("DELETE FROM daily_impact_metrics WHERE snapshot_date = current_date - 5")
+    conn.commit()
+    check(rc == 0 and past >= 1 and before == after,
+          f"backfill fills past days and keeps the nightly count: {past} past rows, {before} -> {after}")
+
     # a second watch beside the first: its own CVEs, rows and per-CVE table; the oldest watch is listed first
     cfg_two = os.path.join(tmp, "config-two-watches.yaml")
     base_cfg = open(cfgp).read()

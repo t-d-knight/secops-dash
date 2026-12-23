@@ -40,7 +40,35 @@ METRICS: Dict[str, str] = {
     "ext_crit_high_open": "Critical/high external risks open",
     "ext_crit_high_overdue": "...open past their SLA",
     "leaked_creds": "Infostealer leaks naming an enabled account",
+    # attack surface (2026-12-24): the same definitions as the Attack surface dashboard (ATTACK_SURFACE_MEASURES,
+    # view attack_surface_items; EXPOSED_HOST on asset_exposure)
+    "pub_internet": "Internet-facing published services",
+    "pub_unrestricted": "...open to any internet source",
+    "pub_unused": "Unused VIPs on the firewalls",
+    "ext_assets": "External assets the external scan sees",
+    "exposed_hosts": "Managed hosts rated Public / Possibly public, or published",
+    "exposed_hosts_kev": "...with an open known-exploited (KEV) vulnerability",
 }
+
+# The Attack surface dashboard's measures: (key in attack_surface_items.measures, label). The pub_* / ext_assets
+# keys double as METRICS keys, counted from the same view, so the dashboard and the impact trend can't disagree.
+ATTACK_SURFACE_MEASURES: List[Tuple[str, str]] = [
+    ("pub_internet", "Internet-facing published services"),
+    ("pub_unrestricted", "...open to anyone"),
+    ("pub_geo", "...geo-restricted"),
+    ("pub_broad", "...broad sources"),
+    ("pub_strict", "...strict (named sources)"),
+    ("pub_wan", "Published to the WAN only"),
+    ("pub_unused", "Unused VIPs"),
+    ("ext_assets", "External assets (external scan)"),
+    ("ext_open", "External risks open"),
+    ("ext_confirmed", "...confirmed"),
+    ("ext_crit_high", "...critical or high"),
+]
+# METRICS rebuilt for past days from attack_surface_items (impact.py --backfill-attack-surface)
+ATTACK_SURFACE_METRICS = ("pub_internet", "pub_unrestricted", "pub_unused", "ext_assets")
+# An exposed host, on asset_exposure aliased xe (joined to the managed Falcon asset)
+EXPOSED_HOST = "(xe.tier <> 'Internal' OR xe.published)"
 
 # What the dashboard / report show: (key, label, numerator, denominator or None, good direction)
 SCORECARD: List[Tuple[str, str, str, Optional[str], str]] = [
@@ -61,6 +89,10 @@ SCORECARD: List[Tuple[str, str, str, Optional[str], str]] = [
     ("triage", "Identity detections awaiting triage", "identity_triage", None, "down"),
     ("ext", "Confirmed external risks open", "ext_confirmed_open", None, "down"),
     ("leaks", "Leaked credentials (enabled accounts)", "leaked_creds", None, "down"),
+    ("pub", "Internet-facing published services", "pub_internet", None, "down"),
+    ("pub_open", "...open to anyone", "pub_unrestricted", None, "down"),
+    ("unused_vips", "Unused VIPs on the firewalls", "pub_unused", None, "down"),
+    ("exp_kev", "Exposed hosts with a known-exploited vulnerability", "exposed_hosts_kev", None, "down"),
 ]
 
 # Action-log outcomes. Accepted risk is not remediation, and "Done" only counts as
