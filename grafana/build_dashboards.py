@@ -172,10 +172,20 @@ class Builder:
                                     "reduceOptions": {"values": True, "calcs": [], "fields": ""}})
 
 
-def bg(col, mode="continuous-GrYlRd"):
-    return {"matcher": {"id": "byName", "options": col},
-            "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
-                           {"id": "color", "value": {"mode": mode}}]}
+def bg(col, mode="continuous-GrYlRd", minmax=None):
+    """Gradient cell colour. Grafana scales a continuous scheme to the min and max of every numeric field in the
+    table unless told otherwise, so a big count column (findings, enabled accounts) squashes the gradient into one
+    colour. Pin the range with minmax (e.g. (0, 100) for percentages), or else scale to this column alone.
+    Empty cells stay uncoloured."""
+    props = [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+             {"id": "color", "value": {"mode": mode}},
+             {"id": "mappings", "value": [{"type": "special", "options": {
+                 "match": "null", "result": {"color": "transparent", "index": 0}}}]}]
+    if minmax:
+        props += [{"id": "min", "value": minmax[0]}, {"id": "max", "value": minmax[1]}]
+    else:
+        props.append({"id": "fieldMinMax", "value": True})
+    return {"matcher": {"id": "byName", "options": col}, "properties": props}
 
 
 def thresh_bg(col, steps):
@@ -2340,7 +2350,7 @@ def impact():
                round(100.0 * sum(closed_now) / NULLIF(sum(findings) - sum(expired), 0), 1) AS "Fixed so far %",
                max(days_elapsed) AS "Days since"
         FROM patch_cohort_metrics WHERE {IMP_SITES} GROUP BY 1 ORDER BY 1 DESC""", h=7,
-            overrides=[bg(c, "continuous-RdYlGr") for c in ("Fixed in 7 days %", "14 days %", "30 days %", "60 days %", "Fixed so far %")])
+            overrides=[bg(c, "continuous-RdYlGr", (0, 100)) for c in ("Fixed in 7 days %", "14 days %", "30 days %", "60 days %", "Fixed so far %")])
 
     b.row("Action log")
     order = " ".join(f"WHEN '{k}' THEN {i}" for i, (k, _, _) in enumerate(impact_spec.OUTCOMES))

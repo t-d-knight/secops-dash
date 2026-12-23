@@ -964,3 +964,12 @@ removal date says "shortest period that covers the need" until a standard is con
 Owner: route B is not emergency only; media ingest workstations and technician laptops that deliver firmware are
 genuine standing cases. Split into B1 (approved standing use, review date) and B2 (emergency, removal date), both
 Highest risk; leftover-tag sweep checks for a B1 record or open B2 ticket. Docs-only.
+
+## 2026-12-23 — Gradient cells stuck on one colour
+
+Owner: the Patch Tuesday cohort percentages stayed red whatever the progress. Grafana scales a continuous colour
+scheme to the min and max of every numeric field in the table, so the Findings count set the range and every
+percentage sat at the bottom of it. `bg()` now takes `minmax` (cohort % columns pinned to 0-100) and otherwise sets
+`fieldMinMax` so each column scales to itself; empty cells (cohort windows not yet elapsed) map to transparent.
+Applies to every `bg()` column on all dashboards. Checked statically and by e2e; not yet viewed in live Grafana
+(`fieldMinMax` needs Grafana 10.2 or later; older versions ignore it).
