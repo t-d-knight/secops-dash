@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import config as config_mod
 import exec_report as er
 from db import pg_connect
-from impact_spec import EXCLUDE_SITES, OUTCOMES, OUTCOME_SQL, SCORECARD
+from impact_spec import COHORT_TARGETS, EXCLUDE_SITES, OUTCOMES, OUTCOME_SQL, SCORECARD, cohort_band
 
 GREEN, RED, ORANGE = er.GOOD, er.SEVERITY_COLOR["critical"], er.SEVERITY_COLOR["high"]
 OUTCOME_ORDER = {k: i for i, (k, _, _) in enumerate(OUTCOMES)}
@@ -81,6 +81,23 @@ def _change(b: Optional[float], c: Optional[float], rate: bool, good: str) -> Tu
 
 def _pct(n: Optional[int], d: int) -> str:
     return "&ndash;" if n is None or not d else f"{100.0 * n / d:.0f}%"
+
+
+COHORT_KEYS = ("closed_7", "closed_14", "closed_30", "closed_60", "closed_now")
+BAND_FILL = {"green": "#dcfce7", "amber": "#fef3c7", "red": "#fee2e2"}
+
+
+def _cohort_td(key: str, n: Optional[int], d: int) -> str:
+    """A cohort percentage, shaded against impact_spec.COHORT_TARGETS (the dashboard's bands)."""
+    band = cohort_band(key, None if n is None or not d else 100.0 * n / d)
+    style = f' style="background:{BAND_FILL[band]}"' if band else ""
+    return f'<td class="num"{style}>{_pct(n, d)}</td>'
+
+
+def cohort_legend() -> str:
+    parts = [f"{label} green from {COHORT_TARGETS[k][1]:g}%, amber from {COHORT_TARGETS[k][0]:g}%"
+             for k, label in (("closed_14", "14 days"), ("closed_30", "30 days"), ("closed_60", "60 days"))]
+    return "Shading is the target for each window: " + "; ".join(parts) + "; below that is red."
 
 
 def header(as_at: dt.date, page: str) -> str:
@@ -160,7 +177,7 @@ def build_html(d: Dict[str, Any], as_at: dt.date) -> str:
     cohort_rows = "".join(
         f'<tr><td>{c[0]:%b %Y} <span style="color:{er.MUTED}">({c[0]:%d %b})</span></td>'
         f'<td class="num">{int(c[1]):,}</td><td class="num">{int(c[2]):,}</td>'
-        + "".join(f'<td class="num">{_pct(x, int(c[1]) - int(c[3]))}</td>' for x in c[4:9])
+        + "".join(_cohort_td(key, x, int(c[1]) - int(c[3])) for key, x in zip(COHORT_KEYS, c[4:9]))
         + f'<td class="num">{int(c[9])}</td></tr>' for c in d["cohorts"])
     act_rows = "".join(
         f'<tr><td>{a[0]:%d %b} </td><td>{html.escape(a[1] or "")}'
@@ -200,7 +217,7 @@ servers, active devices, open findings, enabled accounts); "pts" = percentage po
 {cohort_rows or '<tr><td colspan="9" class="empty">No cohort yet.</td></tr>'}</table>
 <p class="legend-row">Each month's Microsoft findings that appeared in the week after Patch Tuesday, on devices already
 being assessed, and the share fixed within each window ("&ndash;" until that many days have passed). Each month is
-measured the same way, so improvement shows month on month.</p>
+measured the same way, so improvement shows month on month. {cohort_legend()}</p>
 <footer>Page 1 of 2 &mdash; {foot}</footer>
 </div>
 <div class="page">

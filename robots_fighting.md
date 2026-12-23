@@ -973,3 +973,15 @@ percentage sat at the bottom of it. `bg()` now takes `minmax` (cohort % columns 
 `fieldMinMax` so each column scales to itself; empty cells (cohort windows not yet elapsed) map to transparent.
 Applies to every `bg()` column on all dashboards. Checked statically and by e2e; not yet viewed in live Grafana
 (`fieldMinMax` needs Grafana 10.2 or later; older versions ignore it).
+
+## 2026-12-23 — Cohort targets and stuck-after-60-days
+
+Owner: gradient colours on the cohorts didn't say whether a figure was good enough; wanted fair targets (not praise
+for 60% at 30 days, not red for missing 95%) and a view of the tail. `impact_spec.COHORT_TARGETS` holds per-window
+amber/green bands (14 d 50/70, 30 d 75/90, 60 d 85/95; 7 d and "so far" uncoloured), used by the dashboard table and
+the monthly impact report's shading. Kept in code, not config.yaml: dashboards are built in the repo, not on the
+server. New `patch_cohort_stuck` table (impact.py cohorts, cohorts 60+ days old): per host, findings open at day 60
+and still open now, expired left out so it reconciles to findings - expired - closed_60. New "Stuck after 60 days"
+section on the impact dashboard: totals, hosts holding 80%, by check-in/type, by site (with the 60-day band), host
+list. Adds one extra scan per 60-day-old cohort to the nightly impact run. e2e: seeded cohort, reconciliation,
+bands, panel and report checks (339 passing). Not yet run against live data.

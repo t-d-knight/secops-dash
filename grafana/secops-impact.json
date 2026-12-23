@@ -855,49 +855,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Fixed in 7 days %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "14 days %"
             },
             "properties": [
@@ -908,9 +865,29 @@
                 }
               },
               {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 50
+                    },
+                    {
+                      "color": "green",
+                      "value": 70
+                    }
+                  ]
+                }
+              },
+              {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-RdYlGr"
+                  "mode": "thresholds"
                 }
               },
               {
@@ -927,14 +904,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
               }
             ]
           },
@@ -951,9 +920,29 @@
                 }
               },
               {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 75
+                    },
+                    {
+                      "color": "green",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-RdYlGr"
+                  "mode": "thresholds"
                 }
               },
               {
@@ -970,14 +959,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
               }
             ]
           },
@@ -994,9 +975,29 @@
                 }
               },
               {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 85
+                    },
+                    {
+                      "color": "green",
+                      "value": 95
+                    }
+                  ]
+                }
+              },
+              {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-RdYlGr"
+                  "mode": "thresholds"
                 }
               },
               {
@@ -1013,57 +1014,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Fixed so far %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
               }
             ]
           }
@@ -1084,12 +1034,12 @@
           "rawSql": "SELECT cohort AS \"Patch Tuesday\", sum(findings) AS \"Findings\", sum(hosts) AS \"Hosts\", round(100.0 * sum(closed_7) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed in 7 days %\", round(100.0 * sum(closed_14) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"14 days %\", round(100.0 * sum(closed_30) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"30 days %\", round(100.0 * sum(closed_60) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"60 days %\", round(100.0 * sum(closed_now) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed so far %\", max(days_elapsed) AS \"Days since\" FROM patch_cohort_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) GROUP BY 1 ORDER BY 1 DESC"
         }
       ],
-      "description": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until that many days have passed). The comparable, month-on-month measure of time to patch."
+      "description": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until that many days have passed). The comparable, month-on-month measure of time to patch. Colours are the target for each window: 14 days green from 70%, amber from 50%; 30 days green from 90%, amber from 75%; 60 days green from 95%, amber from 85%. Below that is red. Fixed in 7 days and fixed so far aren't coloured."
     },
     {
       "id": 21,
       "type": "row",
-      "title": "Action log",
+      "title": "Stuck after 60 days",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1101,11 +1051,408 @@
     },
     {
       "id": 22,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The latest cohort that has reached 60 days: the findings still open at day 60, by host. Is the tail a few problem machines, or spread across the fleet?"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Findings open at 60 days",
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(sum(s.open_at_60), 0) FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST'])"
+        }
+      ],
+      "description": "In the latest cohort that is 60+ days old: its findings not fixed within 60 days (expired ones left out, as in the percentages)."
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Hosts with findings open at 60 days",
+      "gridPos": {
+        "x": 6,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST'])"
+        }
+      ],
+      "description": "Hosts with at least one of those findings."
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "Hosts holding 80% of them",
+      "gridPos": {
+        "x": 12,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT s.open_at_60, sum(s.open_at_60) OVER (ORDER BY s.open_at_60 DESC, s.source_asset_id) AS cum, sum(s.open_at_60) OVER () AS tot FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST'])) r WHERE cum - open_at_60 < 0.8 * tot"
+        }
+      ],
+      "description": "The fewest hosts that together hold 80% of the findings open at 60 days. Small compared with the hosts count = a few problem machines; close to it = spread wide."
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "Still open now",
+      "gridPos": {
+        "x": 18,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(sum(s.open_now), 0) FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST'])"
+        }
+      ],
+      "description": "Of the findings open at 60 days, how many are still open today."
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Stuck by check-in and type",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", count(*) AS \"Hosts\", sum(s.open_at_60) AS \"Open at 60 days\", round(100.0 * sum(s.open_at_60) / NULLIF(sum(sum(s.open_at_60)) OVER (), 0), 1) AS \"% of stuck\", sum(s.open_now) AS \"Still open now\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) GROUP BY 1, 2 ORDER BY 4 DESC"
+        }
+      ],
+      "description": "Where the tail sits. Hosts silent for weeks or gone from Falcon can't patch until they're back (or retired); hosts seen this week are patchable now."
+    },
+    {
+      "id": 28,
+      "type": "table",
+      "title": "Stuck by site",
+      "gridPos": {
+        "x": 12,
+        "y": 65,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "60 days %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 85
+                    },
+                    {
+                      "color": "green",
+                      "value": 95
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT m.site_label AS \"Site\", m.hosts AS \"Cohort hosts\", coalesce(x.hosts, 0) AS \"Hosts stuck\", coalesce(x.open60, 0) AS \"Open at 60 days\", round(100.0 * m.closed_60 / NULLIF(m.findings - m.expired, 0), 1) AS \"60 days %\", coalesce(x.opennow, 0) AS \"Still open now\" FROM patch_cohort_metrics m LEFT JOIN (SELECT s.site_label, count(*) AS hosts, sum(s.open_at_60) AS open60, sum(s.open_now) AS opennow FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) GROUP BY 1) x ON x.site_label = m.site_label WHERE m.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND m.site_label IN ($site) AND m.site_label <> ALL(ARRAY['TEST']) ORDER BY 4 DESC"
+        }
+      ],
+      "description": "Per site: hosts in the cohort, how many still had findings open at day 60, and the site's 60-day fix rate against the same target as the cohort table."
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Stuck hosts",
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT s.cohort AS \"Patch Tuesday\", coalesce(a.hostname, s.source_asset_id) AS \"Host\", s.site_label AS \"Site\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", a.os_version AS \"OS\", CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", a.last_seen AS \"Last seen\", s.open_at_60 AS \"Open at 60 days\", s.open_now AS \"Still open now\", s.findings AS \"Cohort findings\", p.last_patch_confirmed AS \"Last patch confirmed\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) ORDER BY s.open_at_60 DESC, 2 LIMIT 500"
+        }
+      ],
+      "description": "Hosts with findings from the cohort still open at day 60, most first. Last patch confirmed is Falcon's installed-patches date."
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Action log",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 31,
       "type": "table",
       "title": "Action log",
       "gridPos": {
         "x": 0,
-        "y": 59,
+        "y": 84,
         "w": 24,
         "h": 12
       },

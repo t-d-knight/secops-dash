@@ -161,6 +161,12 @@ def check(cond, msg):
         failures.append(msg)
 
 
+def walk_panels(ps):
+    for p in ps:
+        yield p
+        yield from walk_panels(p.get("panels", []))
+
+
 def q(cur, sql, *a):
     cur.execute(sql, a)
     return cur.fetchall()
@@ -1063,6 +1069,72 @@ def main() -> int:
     check(not bad, f"action outcomes: Done needs a closed date + ticket/evidence, accepted risk needs an approver and "
                    f"an unexpired review date (case, expected, got): {bad}")
     conn.commit()
+
+    print("== patch cohort bands and stuck-after-60-days")
+    # a Patch Tuesday cohort old enough to have a 60-day figure (second Tuesday of the month 75 days back)
+    first = (dt.date.today() - dt.timedelta(days=75)).replace(day=8)
+    release = first + dt.timedelta(days=(1 - first.weekday()) % 7)
+    lo = dt.datetime.combine(release + dt.timedelta(days=1), dt.time(), dt.timezone.utc)
+    now_ts = dt.datetime.now(dt.timezone.utc)
+    cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, site_label) VALUES
+                   ('falcon', 'coh-a', 'COH-SRV1', 'server', %s, 'Riverside Health'),
+                   ('falcon', 'coh-b', 'COH-WS1', 'workstation', %s, 'Riverside Health')""",
+                (now_ts, now_ts - dt.timedelta(days=40)))
+    # coh-a: 10 findings, 8 fixed in 20 days, 1 at day 65, 1 still open -> 2 open at 60, 1 now
+    # coh-b: 5 open (+1 expired, left out) -> 5 / 5.  coh-c (not in assets): 4 fixed by day 10 -> not stuck
+    rows = [("coh-a", "FIXED", 20)] * 8 + [("coh-a", "FIXED", 65), ("coh-a", "OPEN", None)] \
+        + [("coh-b", "OPEN", None)] * 5 + [("coh-b", "EXPIRED", None)] + [("coh-c", "FIXED", 10)] * 4
+    site = {"coh-a": "Riverside Health", "coh-b": "Riverside Health", "coh-c": "Lakeside Health"}
+    for aid in site:      # assessed before the release, so the host counts in the cohort
+        cur.execute("""INSERT INTO vuln_findings (source, source_asset_id, source_rule_id, state, severity, first_found,
+                       last_found, product_vendor, site_label) VALUES ('falcon_spotlight', %s, 'base', 'OPEN', 'low',
+                       %s, %s, 'other', %s)""", (aid, lo - dt.timedelta(days=30), now_ts, site[aid]))
+    for i, (aid, state, fixed) in enumerate(rows):
+        cur.execute("""INSERT INTO vuln_findings (source, source_asset_id, source_rule_id, state, severity, first_found,
+                       last_found, last_fixed, product_vendor, site_label) VALUES ('falcon_spotlight', %s, %s, %s,
+                       'high', %s, %s, %s, 'microsoft', %s)""",
+                    (aid, f"coh-{i}", state, lo + dt.timedelta(days=2), now_ts,
+                     None if fixed is None else lo + dt.timedelta(days=fixed), site[aid]))
+    conn.commit()
+    check(run("impact.py", "--only", "cohorts") == 0, "impact.py cohorts exited 0")
+    got = {r[0]: tuple(r[1:]) for r in q(cur, """SELECT source_asset_id, findings, open_at_60, open_now
+                                                  FROM patch_cohort_stuck WHERE source_asset_id LIKE 'coh-%%'""")}
+    check(got == {"coh-a": (10, 2, 1), "coh-b": (5, 5, 5)},
+          f"stuck hosts: open at day 60 and now per host, expired left out, fully fixed host absent: {got}")
+    off = q(cur, """SELECT m.cohort, m.site_label, m.findings - m.expired - m.closed_60, coalesce(sum(s.open_at_60), 0)
+                    FROM patch_cohort_metrics m LEFT JOIN patch_cohort_stuck s
+                      ON s.cohort = m.cohort AND s.site_label = m.site_label
+                    WHERE m.closed_60 IS NOT NULL GROUP BY 1, 2, 3 HAVING m.findings - m.expired - m.closed_60
+                          <> coalesce(sum(s.open_at_60), 0)""")
+    check(not off and q(cur, "SELECT count(*) FROM patch_cohort_stuck")[0][0] > 0,
+          f"stuck rows reconcile to the cohort's 60-day figure for every cohort and site: {off}")
+    check(not q(cur, """SELECT 1 FROM patch_cohort_stuck s JOIN patch_cohort_metrics m USING (cohort)
+                         WHERE m.closed_60 IS NULL"""), "no stuck rows for a cohort younger than 60 days")
+    import impact_spec
+    bands = [impact_spec.cohort_band(k, v) for k, v in
+             (("closed_60", 95), ("closed_60", 94.9), ("closed_60", 84.9), ("closed_14", 70), ("closed_7", 99),
+              ("closed_30", None))]
+    check(bands == ["green", "amber", "red", "green", None, None],
+          f"cohort bands: green from the target, amber below it, red below amber, none for 7 days or no value: {bands}")
+    imp_dash = json.load(open(os.path.join(ROOT, "grafana", "secops-impact.json")))
+    ip = {p.get("title"): p for p in walk_panels(imp_dash.get("panels", []))}
+    steps = {o["matcher"]["options"]: [st.get("value") for prop in o["properties"] if prop["id"] == "thresholds"
+                                       for st in prop["value"]["steps"]]
+             for o in ip["Patch Tuesday cohorts"]["fieldConfig"]["overrides"]}
+    want = {"14 days %": [None, *impact_spec.COHORT_TARGETS["closed_14"]],
+            "30 days %": [None, *impact_spec.COHORT_TARGETS["closed_30"]],
+            "60 days %": [None, *impact_spec.COHORT_TARGETS["closed_60"]]}
+    check(steps == want, f"cohort table colours come from COHORT_TARGETS, 7 days and so far uncoloured: {steps}")
+    cur.execute(dash_sql(ip["Stuck hosts"]["targets"][0]["rawSql"]))
+    cols = [c[0] for c in cur.description]
+    hosts = {r[cols.index("Host")]: (r[cols.index("Check-in")], r[cols.index("Type")], r[cols.index("Open at 60 days")])
+             for r in cur.fetchall()}
+    check(hosts.get("COH-SRV1") == ("Seen in last 7 days", "Server", 2)
+          and hosts.get("COH-WS1") == ("Silent 30+ days", "Workstation", 5)
+          and hosts.get("coh-c") is None,
+          f"stuck hosts panel: check-in bucket, type and open-at-60 per host: "
+          f"{ {k: v for k, v in hosts.items() if k.upper().startswith('COH')} }")
+    conn.commit()
     imp_out = os.path.join(tmp, "impact")
     check(run("impact_report.py", "--out-dir", imp_out, "--no-pdf") == 0, "impact_report.py exited 0")
     imp_html = "".join(open(f).read() for f in glob.glob(os.path.join(imp_out, "*.html")))
@@ -1070,6 +1142,12 @@ def main() -> int:
           and "10 issues logged: 2 remediated, 3 accepted as risk, 3 still open and 2 marked Done with no evidence"
           in imp_html,
           "impact report keeps outcomes separate (no combined 'Resolved') and its headline reconciles to the log")
+    check("Shading is the target for each window" in imp_html
+          and any(f"background:{f}" in imp_html for f in ("#dcfce7", "#fef3c7", "#fee2e2")),
+          "impact report shades cohort percentages against the same targets as the dashboard")
+    cur.execute("DELETE FROM vuln_findings WHERE source_asset_id LIKE 'coh-%'")
+    cur.execute("DELETE FROM assets WHERE source_asset_id LIKE 'coh-%'")
+    conn.commit()
 
     print("== cve watch")
     conn.commit()

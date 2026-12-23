@@ -278,6 +278,21 @@ DDL_STATEMENTS = [
         PRIMARY KEY (cohort, site_label)
     );
     """,
+    # The findings still open at day 60, per host, for cohorts at least 60 days old: whether the tail
+    # is a few problem machines or spread across the fleet. EXPIRED findings are left out, as in the
+    # cohort percentages, so per cohort and site: sum(open_at_60) = findings - expired - closed_60.
+    """
+    CREATE TABLE IF NOT EXISTS patch_cohort_stuck (
+        cohort           DATE NOT NULL,
+        source_asset_id  TEXT NOT NULL,
+        site_label       TEXT NOT NULL,
+        findings         INTEGER NOT NULL,     -- this host's cohort findings (EXPIRED left out)
+        open_at_60       INTEGER NOT NULL,     -- ...not fixed within 60 days
+        open_now         INTEGER NOT NULL,     -- ...still open today
+        computed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (cohort, source_asset_id)
+    );
+    """,
     """
     CREATE TABLE IF NOT EXISTS impact_actions (
         row_no      INTEGER PRIMARY KEY,       -- row in the workbook

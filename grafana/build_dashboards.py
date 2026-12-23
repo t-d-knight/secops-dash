@@ -179,8 +179,7 @@ def bg(col, mode="continuous-GrYlRd", minmax=None):
     Empty cells stay uncoloured."""
     props = [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
              {"id": "color", "value": {"mode": mode}},
-             {"id": "mappings", "value": [{"type": "special", "options": {
-                 "match": "null", "result": {"color": "transparent", "index": 0}}}]}]
+             NULL_CLEAR]
     if minmax:
         props += [{"id": "min", "value": minmax[0]}, {"id": "max", "value": minmax[1]}]
     else:
@@ -188,11 +187,22 @@ def bg(col, mode="continuous-GrYlRd", minmax=None):
     return {"matcher": {"id": "byName", "options": col}, "properties": props}
 
 
+NULL_CLEAR = {"id": "mappings", "value": [{"type": "special", "options": {
+    "match": "null", "result": {"color": "transparent", "index": 0}}}]}
+
+
 def thresh_bg(col, steps):
     return {"matcher": {"id": "byName", "options": col},
             "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
                            {"id": "thresholds", "value": {"mode": "absolute", "steps": steps}},
-                           {"id": "color", "value": {"mode": "thresholds"}}]}
+                           {"id": "color", "value": {"mode": "thresholds"}}, NULL_CLEAR]}
+
+
+def cohort_bg(col, key):
+    """Red / amber / green against impact_spec.COHORT_TARGETS for that window."""
+    amber, green = impact_spec.COHORT_TARGETS[key]
+    return thresh_bg(col, [{"color": "red", "value": None}, {"color": "orange", "value": amber},
+                           {"color": "green", "value": green}])
 
 
 def sev_cell(col="Severity"):
@@ -2238,6 +2248,12 @@ def servers():
 # =====================================================================
 #  7. Impact (programme impact since Day 0)
 # =====================================================================
+COHORT_COLS = {"14 days %": "closed_14", "30 days %": "closed_30", "60 days %": "closed_60"}
+# targets live in impact_spec.COHORT_TARGETS (shared with the monthly impact report)
+COHORT_LEGEND = ("Colours are the target for each window: " + "; ".join(
+    f"{col.replace(' %', '')} green from {impact_spec.COHORT_TARGETS[k][1]:g}%, amber from "
+    f"{impact_spec.COHORT_TARGETS[k][0]:g}%" for col, k in COHORT_COLS.items())
+    + ". Below that is red. Fixed in 7 days and fixed so far aren't coloured.")
 IMPACT_HELP = {
     "Scorecard: Day 0 vs now": "Each measure on the first day on record (Day 0) and on the latest night, for the "
                                "selected sites (TEST left out). Rates are worked out from the summed counts. "
@@ -2259,10 +2275,30 @@ IMPACT_HELP = {
                 "confirmed external risks, machines missing a sensor.",
     "Patch Tuesday cohorts": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts "
                              "already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until "
-                             "that many days have passed). The comparable, month-on-month measure of time to patch.",
+                             "that many days have passed). The comparable, month-on-month measure of time to patch. " + COHORT_LEGEND,
+    "Findings open at 60 days": "In the latest cohort that is 60+ days old: its findings not fixed within 60 days "
+                                "(expired ones left out, as in the percentages).",
+    "Hosts with findings open at 60 days": "Hosts with at least one of those findings.",
+    "Hosts holding 80% of them": "The fewest hosts that together hold 80% of the findings open at 60 days. Small "
+                                 "compared with the hosts count = a few problem machines; close to it = spread wide.",
+    "Still open now": "Of the findings open at 60 days, how many are still open today.",
+    "Stuck by check-in and type": "Where the tail sits. Hosts silent for weeks or gone from Falcon can't patch until "
+                                  "they're back (or retired); hosts seen this week are patchable now.",
+    "Stuck by site": "Per site: hosts in the cohort, how many still had findings open at day 60, and the site's "
+                     "60-day fix rate against the same target as the cohort table.",
+    "Stuck hosts": "Hosts with findings from the cohort still open at day 60, most first. Last patch confirmed is "
+                   "Falcon's installed-patches date.",
     "Action log": "From the Impact action log workbook on SharePoint (Metrics > Impact), loaded nightly.",
 }
 IMP_SITES = "site_label IN ($site) AND site_label <> ALL(ARRAY[" + ", ".join(f"'{x}'" for x in impact_spec.EXCLUDE_SITES) + "])"
+# the stuck-after-60-days panels show the latest cohort that has reached 60 days
+STUCK_COHORT = "(SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL)"
+STUCK = (f"patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id "
+         f"WHERE s.cohort = {STUCK_COHORT} AND " + IMP_SITES.replace("site_label", "s.site_label"))
+STUCK_CHECKIN = ("CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' "
+                 "WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' "
+                 "WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END")
+STUCK_TYPE = "CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END"
 
 
 def _impact_rate(num, den, label):
@@ -2350,7 +2386,41 @@ def impact():
                round(100.0 * sum(closed_now) / NULLIF(sum(findings) - sum(expired), 0), 1) AS "Fixed so far %",
                max(days_elapsed) AS "Days since"
         FROM patch_cohort_metrics WHERE {IMP_SITES} GROUP BY 1 ORDER BY 1 DESC""", h=7,
-            overrides=[bg(c, "continuous-RdYlGr", (0, 100)) for c in ("Fixed in 7 days %", "14 days %", "30 days %", "60 days %", "Fixed so far %")])
+            overrides=[cohort_bg(c, k) for c, k in COHORT_COLS.items()])
+
+    b.row("Stuck after 60 days", note="The latest cohort that has reached 60 days: the findings still open at day "
+          "60, by host. Is the tail a few problem machines, or spread across the fleet?")
+    b.stat("Findings open at 60 days", f"SELECT coalesce(sum(s.open_at_60), 0) FROM {STUCK}", w=6,
+           thresholds=NEUTRAL)
+    b.stat("Hosts with findings open at 60 days", f"SELECT count(*) FROM {STUCK}", w=6, thresholds=NEUTRAL)
+    b.stat("Hosts holding 80% of them", f"""
+        SELECT count(*) FROM (SELECT s.open_at_60, sum(s.open_at_60) OVER (ORDER BY s.open_at_60 DESC, s.source_asset_id) AS cum,
+                                     sum(s.open_at_60) OVER () AS tot FROM {STUCK}) r
+        WHERE cum - open_at_60 < 0.8 * tot""", w=6, thresholds=NEUTRAL)
+    b.stat("Still open now", f"SELECT coalesce(sum(s.open_now), 0) FROM {STUCK}", w=6, thresholds=NEUTRAL)
+    b.table("Stuck by check-in and type", f"""
+        SELECT {STUCK_CHECKIN} AS "Check-in", {STUCK_TYPE} AS "Type", count(*) AS "Hosts",
+               sum(s.open_at_60) AS "Open at 60 days",
+               round(100.0 * sum(s.open_at_60) / NULLIF(sum(sum(s.open_at_60)) OVER (), 0), 1) AS "% of stuck",
+               sum(s.open_now) AS "Still open now"
+        FROM {STUCK} GROUP BY 1, 2 ORDER BY 4 DESC""", w=12, h=8)
+    b.table("Stuck by site", f"""
+        SELECT m.site_label AS "Site", m.hosts AS "Cohort hosts", coalesce(x.hosts, 0) AS "Hosts stuck",
+               coalesce(x.open60, 0) AS "Open at 60 days",
+               round(100.0 * m.closed_60 / NULLIF(m.findings - m.expired, 0), 1) AS "60 days %",
+               coalesce(x.opennow, 0) AS "Still open now"
+        FROM patch_cohort_metrics m
+        LEFT JOIN (SELECT s.site_label, count(*) AS hosts, sum(s.open_at_60) AS open60, sum(s.open_now) AS opennow
+                   FROM {STUCK} GROUP BY 1) x ON x.site_label = m.site_label
+        WHERE m.cohort = {STUCK_COHORT} AND {IMP_SITES.replace("site_label", "m.site_label")}
+        ORDER BY 4 DESC""", w=12, h=8, overrides=[cohort_bg("60 days %", "closed_60")])
+    b.table("Stuck hosts", f"""
+        SELECT s.cohort AS "Patch Tuesday", coalesce(a.hostname, s.source_asset_id) AS "Host", s.site_label AS "Site",
+               {STUCK_TYPE} AS "Type", a.os_version AS "OS", {STUCK_CHECKIN} AS "Check-in", a.last_seen AS "Last seen",
+               s.open_at_60 AS "Open at 60 days", s.open_now AS "Still open now", s.findings AS "Cohort findings",
+               p.last_patch_confirmed AS "Last patch confirmed"
+        FROM {STUCK.replace(" WHERE ", " LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id WHERE ", 1)}
+        ORDER BY s.open_at_60 DESC, 2 LIMIT 500""", h=10)
 
     b.row("Action log")
     order = " ".join(f"WHEN '{k}' THEN {i}" for i, (k, _, _) in enumerate(impact_spec.OUTCOMES))

@@ -86,3 +86,22 @@ OUTCOME_SQL = f"""CASE
          AND {_SET.format('approved_by')} THEN 'accepted'
     WHEN status = 'Accepted risk' THEN 'accepted_review'
     ELSE 'open' END"""
+
+# Patch Tuesday cohort targets: % of a cohort's findings fixed by the end of each window -> (amber from, green from).
+# Below amber is red. The bar rises with the window: most of the fleet by week two, one full cycle by 30 days, and by
+# 60 days what's left is the stuck tail rather than normal rollout. The 7-day and "fixed so far" columns are left
+# uncoloured (the first week is still collecting; "so far" means something different at each cohort age).
+# Edit here and rebuild the dashboards (grafana/build_dashboards.py); the monthly impact report reads it too.
+COHORT_TARGETS: Dict[str, Tuple[float, float]] = {
+    "closed_14": (50, 70),
+    "closed_30": (75, 90),
+    "closed_60": (85, 95),
+}
+
+
+def cohort_band(key: str, pct: Optional[float]) -> Optional[str]:
+    """'red' / 'amber' / 'green' for a cohort percentage, or None (no target, or no value yet)."""
+    if pct is None or key not in COHORT_TARGETS:
+        return None
+    amber, green = COHORT_TARGETS[key]
+    return "green" if pct >= green else "amber" if pct >= amber else "red"

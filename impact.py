@@ -12,6 +12,8 @@ and the monthly Impact report.
                         assessed) and how many closed within 7 / 14 / 30 / 60
                         days -- time to remediate without needing history, and
                         comparable month on month.
+  patch_cohort_stuck    per host, the findings of each 60-day-old cohort still
+                        open at day 60: is the tail a few machines or everywhere?
   impact_actions        the action log: what was found, how, and what was done.
                         Kept as an Excel workbook on the publish share
                         (impact.action_log, created with headers if missing) so
@@ -132,12 +134,13 @@ def rollup_cohorts(conn, cfg: Dict[str, Any], today: dt.date) -> int:
         if lo > today:
             break
         hi = lo + dt.timedelta(days=window)
-        cur.execute("""
+        cohort_cte = """
             WITH c AS (
                 SELECT vf.site_label, vf.source_asset_id, vf.state, vf.last_fixed
                 FROM vuln_findings vf JOIN cohort_host_first h ON h.source_asset_id = vf.source_asset_id
                 WHERE vf.source = 'falcon_spotlight' AND vf.product_vendor = %(vendor)s
-                  AND vf.first_found >= %(lo)s AND vf.first_found < %(hi)s AND h.f < %(lo)s)
+                  AND vf.first_found >= %(lo)s AND vf.first_found < %(hi)s AND h.f < %(lo)s)"""
+        cur.execute(cohort_cte + """
             SELECT site_label, count(*), count(DISTINCT source_asset_id),
                    count(*) FILTER (WHERE state = 'FIXED' AND last_fixed < %(lo)s::date + 7),
                    count(*) FILTER (WHERE state = 'FIXED' AND last_fixed < %(lo)s::date + 14),
@@ -157,6 +160,17 @@ def rollup_cohorts(conn, cfg: Dict[str, Any], today: dt.date) -> int:
                           r[5] if elapsed >= 30 else None, r[6] if elapsed >= 60 else None,
                           r[7], r[8], elapsed) for r in rows])
         n += len(rows)
+        # the tail: per host, what was still open at day 60 (only once 60 days have passed)
+        cur.execute("DELETE FROM patch_cohort_stuck WHERE cohort = %s", (release,))
+        if elapsed >= 60:
+            cur.execute(cohort_cte + """
+                INSERT INTO patch_cohort_stuck (cohort, source_asset_id, site_label, findings, open_at_60, open_now)
+                SELECT %(release)s, source_asset_id, max(site_label), count(*),
+                       count(*) FILTER (WHERE NOT coalesce(state = 'FIXED' AND last_fixed < %(lo)s::date + 60, false)),
+                       count(*) FILTER (WHERE state <> 'FIXED')
+                FROM c WHERE state <> 'EXPIRED' GROUP BY source_asset_id
+                HAVING count(*) FILTER (WHERE NOT coalesce(state = 'FIXED' AND last_fixed < %(lo)s::date + 60, false)) > 0""",
+                        {"vendor": vendor, "lo": lo, "hi": hi, "release": release})
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     conn.commit()
     return n
