@@ -394,7 +394,7 @@ OVERVIEW_HELP = {
                       "Crit/high vulns per device and Known exploited per device = their open critical and high, "
                       "and known-exploited, vulnerabilities divided by that count (colours compare sites). Devices "
                       "with known exploited % = share of those devices with at least one, on fixed bands: red from "
-                      "50%, orange from 20%, green below (assumed bands, not policy). Fix deadlines aren't here: by "
+                      "50%, orange from 20%, green below (owner's bands). Fix deadlines aren't here: by "
                       "the documented deadlines nearly every device has something overdue, so it doesn't separate "
                       "sites (see Vulnerability Management). Internet-facing risks, critical and "
                       "high alerts, high-risk accounts and risky Entra users are counts: each one is a job. MFA set "
@@ -457,7 +457,7 @@ def overview():
 
     # Are we winning? Each area over the time picker's range: is the open count going down? Findings on devices
     # assessed for the first time are taken out first (more coverage isn't losing). New vs fixed show why.
-    # Band: within 5% of the starting count (at least 1) = "keeping up". Assumed (owner hasn't set one).
+    # Band: within 5% of the starting count (at least 1) = "keeping up". Policy: owner kept it, for now (2026-12-24).
     def verdict(start, now, coverage):
         adj, band = f"({now} - coalesce({coverage}, 0))", f"greatest({start} * 0.05, 1)"
         return (f"CASE WHEN {start} IS NULL OR {now} IS NULL THEN 'Not enough history yet' "
@@ -627,7 +627,7 @@ def overview():
         thresh_bg("Risky users (Entra)", BAD_UP), thresh_bg("MFA set up %", GOOD_PCT),
         thresh_bg("Mail checks passed %", GOOD_PCT), bg("Internet-facing (crit/high)"),
         bg("Crit/high vulns per device"), bg("Known exploited per device"),
-        # fixed bands, not site against site: at 80%+ every site is red, which is the honest picture
+        # owner's bands (2026-12-25), fixed, not site against site: at 80%+ every site is red, which is the honest picture
         thresh_bg("Devices with known exploited %", [{"color": "green", "value": None}, {"color": "orange", "value": 20},
                                                      {"color": "red", "value": 50}]),
         bg("Sensors not reporting %"), bg("No security sensor %")])

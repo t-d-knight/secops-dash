@@ -65,6 +65,16 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: known-exploited bands and the 5% band recorded as policy
+- **Status:** pushed to `main`, not deployed. Wording only (Overview scorecard hover text); deploy with the next change.
+- **Why:** owner, 2026-12-25: "keep the 20/50 bands for known exploited". Owner had already kept the 5% band "for now"
+  (2026-12-24). Both were labelled assumed.
+- **Changed:** scorecard hover text and code comments say the bands are the owner's. The ops guide's "Reading the
+  numbers" table gets rows for the "Are we winning?" verdict, the scorecard's known-exploited %, and new vs backlog
+  (30 days = backlog).
+- **Verified:** dashboards rebuilt; the only JSON change is the hover text.
+- **Not verified / open:** e2e not rerun (no query changed).
+
 ### 2026-12-25, Claude for TK: new vs backlog (30 days) on the Overview
 - **Status:** deployed 2026-12-25 (live at `b66abc4`; 90-day backfill run 2026-12-25). Schema change (three nullable columns). After `./deploy.sh`, once:
   `venv/bin/python3 rollup_daily_metrics.py --config config.yaml --backfill-days 90` to split past fixes (FIXED
