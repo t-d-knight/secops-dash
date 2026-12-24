@@ -1327,6 +1327,10 @@ EMAIL_EXTERNAL_HELP = {
     "Known exploited, on the internet": "Open external risks with a CVE on CISA's Known Exploited list.",
     "Past fix deadline": "Open external risks older than the time allowed to fix their severity (the SLA).",
     "Fixed (range)": "External risks Hadrian closed in the range (fixed, or no longer found).",
+    "Reopened (range)": "External risks that came back in the range after being closed (Hadrian marks them "
+                        "Reopened), whatever their state now. Many of these means Hadrian is closing risks when a "
+                        "scan simply misses them, so some of Fixed isn't really fixed. Counted from the deploy on; "
+                        "risks already Reopened before then count once, with no date.",
     "External risks trend": "Open external risks per day by severity, from the nightly snapshot.",
     "External asset inventory": "Every monitored internet-facing asset with its IPs, ports and technologies.",
 }
@@ -1481,18 +1485,20 @@ def external():
     b.row("External attack surface (Hadrian)", note="What Hadrian sees from the internet. **Confirmed** = "
           "verified, unpatched-technology or infected-device risks; the rest are unverified detections.")
     b.stat("External assets", "SELECT count(*) FROM external_assets WHERE NOT retired AND site_label IN ($site)",
-           thresholds=NEUTRAL)
+           thresholds=NEUTRAL, w=3)
     b.stat("Open external risks", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
-           "AND site_label IN ($site)", thresholds=NEUTRAL)
+           "AND site_label IN ($site)", thresholds=NEUTRAL, w=3)
     b.stat("Critical + High", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
-           "AND severity IN ('critical','high') AND site_label IN ($site)", thresholds=BAD_UP)
+           "AND severity IN ('critical','high') AND site_label IN ($site)", thresholds=BAD_UP, w=3)
     b.stat("Known exploited, on the internet", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
            "AND has_kev AND site_label IN ($site)", thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
     b.stat("Past fix deadline", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
-           "AND sla_breach AND site_label IN ($site)", thresholds=BAD_UP)
+           "AND sla_breach AND site_label IN ($site)", thresholds=BAD_UP, w=3)
     b.stat("Fixed (range)", f"SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state = 'FIXED' "
            f"AND site_label IN ($site) AND {rng_ts('last_fixed')}",
-           thresholds=[{"color": "green", "value": None}])
+           thresholds=[{"color": "green", "value": None}], w=4)
+    b.stat("Reopened (range)", f"SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' "
+           f"AND site_label IN ($site) AND {rng_ts('last_reopened')}", thresholds=ORANGE_AT_1, w=4)
     b.ts("External risks trend", f"""
         SELECT snapshot_date::timestamp AS time, sum(crit) AS "Critical", sum(high) AS "High",
                sum(medium) AS "Medium", sum(low) AS "Low"
@@ -1502,10 +1508,11 @@ def external():
         SELECT severity AS "Severity", title AS "Risk", hostname AS "Asset", site_label AS "Site",
                plugin_family AS "Category", CASE WHEN has_kev THEN 'Yes' END AS "Known exploited",
                round(age_days::numeric, 0) AS "Age (days)",
-               CASE WHEN sla_breach THEN 'Yes' END AS "Past fix deadline", solution AS "Fix"
+               CASE WHEN sla_breach THEN 'Yes' END AS "Past fix deadline",
+               nullif(times_reopened, 0) AS "Times reopened", solution AS "Fix"
         FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site)
         ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC
-        LIMIT 300""", w=12, h=8, overrides=[sev_cell(), bg("Age (days)")])
+        LIMIT 300""", w=12, h=8, overrides=[sev_cell(), bg("Age (days)"), bg("Times reopened")])
     inventory = b.table("External asset inventory", """
         SELECT name AS "Asset", site_label AS "Site", asset_type AS "Type", array_to_string(ips, ', ') AS "IPs",
                array_to_string(ports, ', ') AS "Ports", array_to_string(technologies, ', ') AS "Technologies",
@@ -1521,7 +1528,8 @@ def external():
                  "Known exploited, on the internet": "f.has_kev", "External SLA breaches": "f.sla_breach",
                  "Risks on this asset": "f.source_asset_id IN (SELECT asset_id FROM external_assets "
                                         "WHERE NOT retired AND name = $KEY)"}
-    ext_detail = "concat_ws(' · ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution)"
+    ext_detail = ("concat_ws(' · ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, "
+                  "'reopened ' || nullif(f.times_reopened, 0) || 'x', f.solution)")
     drill = items_drill(b, [
         item_cols("'External risk'", "coalesce(f.hostname, f.source_asset_id)", "f.site_label", "f.severity", 1,
                   ext_detail, "f.first_found")
@@ -1531,15 +1539,21 @@ def external():
                   "concat_ws(' · ', f.title, f.risk_type, f.solution)", "f.last_fixed")
         + f" FROM vuln_findings f WHERE {F} = 'External risks fixed' AND f.source = 'hadrian' AND f.state = 'FIXED' "
           f"AND f.site_label IN ($site) AND {rng_ts('f.last_fixed')}",
+        item_cols("'External risk reopened'", "coalesce(f.hostname, f.source_asset_id)", "f.site_label", "f.severity",
+                  1, "concat_ws(' · ', f.title, 'now ' || lower(f.state), 'reopened ' || f.times_reopened || 'x', "
+                  "f.risk_type)", "f.last_reopened")
+        + f" FROM vuln_findings f WHERE {F} = 'External risks reopened' AND f.source = 'hadrian' "
+          f"AND f.site_label IN ($site) AND {rng_ts('f.last_reopened')}",
         item_cols("'External asset'", "name", "site_label", "NULL", 1,
                   "concat_ws(' · ', asset_type, array_to_string(ips, ', '), 'ports ' || array_to_string(ports, ', '))",
                   "last_seen")
         + f" FROM external_assets WHERE {F} = 'External assets' AND NOT retired AND site_label IN ($site)",
-    ], "What the number you clicked counts. Fixed risks follow the time picker.")
+    ], "What the number you clicked counts. Fixed and reopened risks follow the time picker.")
     link_tiles(b, "secops-external", drill["id"], {
         "External assets": "External assets", "Open external risks": "Open external risks",
         "Critical + High": "External critical/high", "Known exploited, on the internet": "Known exploited, on the internet",
-        "Past fix deadline": "External SLA breaches", "Fixed (range)": "External risks fixed"}, keep_time=True)
+        "Past fix deadline": "External SLA breaches", "Fixed (range)": "External risks fixed",
+        "Reopened (range)": "External risks reopened"}, keep_time=True)
     cell_links(inventory, "secops-external", drill["id"], {"Open risks": "Risks on this asset"},
                dkey_col="Asset", site_col="Site", noun="the risks")
     return dashboard("secops-external", "External exposure", "Hadrian's external attack surface: internet-facing "

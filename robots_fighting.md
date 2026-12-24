@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: count how often each finding reopens
+- **Status:** pushed to `main`, not deployed. Schema change: `./deploy.sh` runs ensure_schema (two new columns,
+  a one-off backfill on Hadrian rows only).
+- **Why:** owner, 2026-12-24: find out why Hadrian risks reopen. Internet-facing risks rose while new < fixed, and
+  nothing recorded reopens (a reopened row's `last_fixed` is cleared).
+- **Changed:** `vuln_findings.times_reopened` and `last_reopened`, kept by FindingsWriter's upsert for every
+  source: +1 when a finding goes fixed -> open, or the vendor flips it to Reopened; staying Reopened, or coming
+  back from expired / suppressed, doesn't count. A finding first collected as Reopened starts at 1 with no date;
+  Hadrian rows already Reopened get 1 at deploy. External exposure: "Reopened (range)" tile (drill lists them
+  with their state now), "Times reopened" column on open external risks.
+- **Verified:** e2e: a fixed/open/Reopened/expired sequence gives the expected counts and dates; External tiles
+  and drills reconcile (7 tiles).
+- **Not verified / open:** live. Counts start at deploy, so the tile reads low for the first month. The writer
+  only rewrites changed rows, so the extra CASE costs nothing on unchanged Spotlight rows. Four e2e checks
+  depend on the hour: before 11:00 AEDT (Python's local date ahead of the DB's UTC date) three date checks
+  fail; with PGTZ=Australia/Melbourne they pass but the SCCM timezone check fails. Not caused by this
+  change; the tests should take "today" from the database.
+
 ### 2026-12-24, Claude for TK: site scorecard sized to each site; "Are we winning?" fixes
 - **Status:** pushed to `main`, not deployed. Dashboard-only.
 - **Why:** owner, 2026-12-24, after the first live look: a big site gets marked down just for being big. Live

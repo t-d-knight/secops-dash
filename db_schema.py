@@ -165,6 +165,12 @@ DDL_STATEMENTS = [
     # InfectedDevice): separates confirmed external risks from unverified
     # "potential" ones. NULL for sources without the concept.
     "ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS risk_type TEXT;",
+    # Reopens: FindingsWriter adds one each time a finding comes back open after being fixed, or the vendor
+    # flips it to Reopened, and stamps when. A finding first collected as REOPENED starts at 1 (the vendor has
+    # reopened it at least once; when isn't known). Hadrian's open rows already REOPENED get that 1 here, once.
+    "ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS times_reopened INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS last_reopened TIMESTAMPTZ;",
+    "UPDATE vuln_findings SET times_reopened = 1 WHERE source = 'hadrian' AND state = 'REOPENED' AND times_reopened = 0;",
     "CREATE INDEX IF NOT EXISTS idx_vuln_findings_source_state ON vuln_findings (source, state);",
     "CREATE INDEX IF NOT EXISTS idx_vuln_findings_fix ON vuln_findings (source, fix_id) WHERE state IN ('OPEN','REOPENED');",
     # --- core ------------------------------------------------------------

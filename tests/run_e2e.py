@@ -2353,7 +2353,7 @@ def main() -> int:
             "DKIM aligned": f"SELECT coalesce(sum(messages - dkim_aligned), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
          {"Top sending domains (threats)": ("Events",), "Top sending domains (bulk / graymail)": ("Events",),
           "Domains": ("Messages",), "Top failing sources": ("Failed msgs",)}),
-        ("secops-external.json", "Behind a number", "Count", 6, set(), set(), {},
+        ("secops-external.json", "Behind a number", "Count", 7, set(), set(), {},
          {"External asset inventory": ("Open risks",)}),
         ("secops-worklist.json", "Behind a number", "Count", 19, set(), set(), {
             "Checked for vulnerabilities (%)": f"SELECT count(*) FROM ({bd.ACTIVE_HOSTS}) a WHERE a.{S} "
@@ -2514,6 +2514,26 @@ def main() -> int:
                 mism.append((site, c, want, got))
     check(len(focus_of) == 12 and tried and not mism,
           f"site scorecard: each count lists its rows for that site ({tried} cells, mismatches {mism[:5]})")
+
+    # reopen counter (FindingsWriter): fixed -> open counts, a vendor flip to Reopened counts, staying Reopened
+    # doesn't, expired -> open doesn't; first collected as Reopened starts at 1
+    sys.path.insert(0, ROOT)
+    from findings_store import FindingsWriter, NormalizedFinding
+    t0 = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+    def put(rule, state):
+        w = FindingsWriter(conn)
+        w.add(NormalizedFinding(source="e2e_reopen", source_asset_id="a1", source_rule_id=rule, state=state,
+                                severity="high", first_found=t0, last_found=t0, site_label="e2e"))
+        w.flush()
+        return q(cur, "SELECT times_reopened, last_reopened IS NOT NULL FROM vuln_findings "
+                      "WHERE source = 'e2e_reopen' AND source_rule_id = %s", rule)[0]
+    seq = [put("r1", st) for st in ("OPEN", "FIXED", "OPEN", "REOPENED", "REOPENED", "FIXED", "REOPENED",
+                                    "EXPIRED", "OPEN")]
+    fresh = put("r2", "REOPENED")
+    cur.execute("DELETE FROM vuln_findings WHERE source = 'e2e_reopen'")
+    conn.commit()
+    check([n for n, _ in seq] == [0, 0, 1, 2, 2, 2, 3, 3, 3] and seq[2][1] and not seq[1][1] and fresh == (1, False),
+          f"reopen counter: fixed->open and ->Reopened count once each, expired->open doesn't ({seq}, fresh {fresh})")
 
     # both watches picked at once: each server once, worst status, every watch's CVEs; tiles still match drills
     both = "'nemesiis','cve-2026-105519'"

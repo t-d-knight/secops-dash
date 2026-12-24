@@ -89,14 +89,22 @@ LAST_FOUND_SLACK = "7 days"
 _COMPARED = [c for c in _UPDATABLE if c != "last_found"]
 NATURAL_KEY = ("source", "source_asset_id", "source_rule_id", "port", "protocol")
 
+# A reopen: back to open from fixed, or the vendor flips it to Reopened. In DO UPDATE SET, vuln_findings.* is the
+# row as it was before this update. Coming back from EXPIRED or SUPPRESSED isn't a reopen (the finding left the
+# feed, or was hidden), unless the vendor itself says Reopened.
+_REOPEN = ("(EXCLUDED.state IN ('OPEN','REOPENED') AND (vuln_findings.state = 'FIXED' "
+           "OR (EXCLUDED.state = 'REOPENED' AND vuln_findings.state <> 'REOPENED')))")
+
 UPSERT_SQL = f"""
-INSERT INTO vuln_findings ({", ".join(_COLS)}, last_seen_in_export, updated_at)
+INSERT INTO vuln_findings ({", ".join(_COLS)}, last_seen_in_export, updated_at, times_reopened)
 VALUES %s
 ON CONFLICT ({", ".join(NATURAL_KEY)})
 DO UPDATE SET
     {", ".join(f"{c} = EXCLUDED.{c}" for c in _UPDATABLE if c != "last_found")},
     last_found = GREATEST(vuln_findings.last_found, EXCLUDED.last_found),   -- never backwards
     first_found = LEAST(vuln_findings.first_found, EXCLUDED.first_found),
+    times_reopened = vuln_findings.times_reopened + CASE WHEN {_REOPEN} THEN 1 ELSE 0 END,
+    last_reopened = CASE WHEN {_REOPEN} THEN now() ELSE vuln_findings.last_reopened END,
     last_seen_in_export = now(),
     updated_at = now()
 WHERE ({", ".join(f"vuln_findings.{c}" for c in _COMPARED)})
@@ -114,7 +122,9 @@ CREATE TEMP TABLE IF NOT EXISTS findings_seen (
     source text, source_asset_id text, source_rule_id text, port integer, protocol text
 )"""
 
-_TEMPLATE = "(" + ", ".join(f"%({c})s" for c in _COLS) + ", now(), now())"
+# a finding first collected as REOPENED has been reopened at least once (when isn't known)
+_TEMPLATE = ("(" + ", ".join(f"%({c})s" for c in _COLS)
+             + ", now(), now(), CASE WHEN %(state)s = 'REOPENED' THEN 1 ELSE 0 END)")
 
 
 class FindingsWriter:
