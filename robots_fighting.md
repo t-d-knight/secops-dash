@@ -66,7 +66,7 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-24, Claude for TK: plain-language names on the remaining dashboards
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only.
 - **Why:** owner, 2026-12-24: finish the plain-language pass before deploying.
 - **Changed:** Attack surface (KEV/Crit -> "Known exploited"/"Critical", "With a known-exploited vulnerability",
   "Out-of-support OS", "Sensor not reporting 7+ days", scope -> "who can reach them"); Published Services & NAT
@@ -82,7 +82,7 @@ older than a month to `docs/robots_fighting-archive.md`.
 - **Not verified / open:** live. The impact PDF report keeps its own wording (impact_report.py), not changed.
 
 ### 2026-12-24, Claude for TK: plain-language names on Servers and Worklist
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only.
 - **Why:** owner, 2026-12-24: same plain-language pass as the other pages.
 - **Changed:** Servers: KEV -> "Known exploited", uptime -> "Days since restart", "Not restarted 35+ d",
   "Out-of-support OS", Type value DC -> "Domain controller", OU -> "AD location (OU)". Worklist: feed, triage,
@@ -93,7 +93,7 @@ older than a month to `docs/robots_fighting-archive.md`.
 - **Not verified / open:** live.
 
 ### 2026-12-24, Claude for TK: Overview "Are we winning?"; plain language on Overview and Vulnerability Management
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only.
 - **Why:** owner, 2026-12-24: actionable for teams, understandable for execs; show where we're at and whether
   we're winning, losing or keeping up.
 - **Changed:** Overview gets an "Are we winning?" row: per area (all, critical/high and known-exploited
@@ -111,7 +111,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   same gap, since it could also mean "fixed" is under-counted.
 
 ### 2026-12-24, Claude for TK: plain-language names on Endpoint, Identity, Email, External exposure
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only.
 - **Why:** owner, 2026-12-24: half the job is getting the information to people who don't know or care what a
   vector is. Plain words first, the vendor term in brackets or the hover text.
 - **Changed:** tile and column names, e.g. RFM -> "Sensors with reduced protection", contained -> "Hosts isolated
@@ -123,7 +123,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   KEV, SLA, remote/no-auth); not renamed in this pass.
 
 ### 2026-12-24, Claude for TK: split Endpoint / Identity and Email / External; collapsed noisy rows
-- **Status:** pushed to `main`, not deployed. Dashboard-only; `./deploy.sh` pushes the four new dashboards.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only; `./deploy.sh` pushes the four new dashboards.
 - **Why:** owner, 2026-12-24: endpoint and identity (and email and external) are fixed by different people; and the
   pages should show what needs looking at, not everything at once.
 - **Changed:** new dashboards `secops-endpoint`, `secops-identity`, `secops-email`, `secops-external`, each with its
@@ -141,7 +141,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   CVE watch, which has done so since c4045e4. Old bookmarks land on the moved pages.
 
 ### 2026-12-24, Claude for TK: drill-downs on Worklist, Endpoint & Identity and Email & External
-- **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
 - **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.
 - **Changed:** each of the three pages has one "Behind a number" list with the same seven columns (What, Item,
   Site, Severity, Count, Detail, When; Count adds up to the clicked number), built by new helpers `item_cols`,
@@ -158,7 +158,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   names) is what those pages already show; nothing new is exposed, but the lists make it easier to export.
 
 ### 2026-12-24, Claude for TK: drill-downs on SecOps Overview and Vulnerability Management
-- **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
 - **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.
 - **Changed:** Overview: every tile and every scorecard count opens a new "Behind a number" panel (vulns per
   host, alerts, accounts, users without MFA, threat emails, DMARC-failing sources, silent sensors, unmanaged
@@ -175,7 +175,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   open finding, so the two pages' totals differ by design (not changed here).
 
 ### 2026-12-24, Claude for TK: attack surface change log; attack surface counts in the impact scorecard
-- **Status:** pushed to `main`, not deployed. After `./deploy.sh` (new table): `venv/bin/python3 impact.py
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). After `./deploy.sh` (new table): `venv/bin/python3 impact.py
   --backfill-attack-surface` once, to rebuild past days' counts. The change log starts with the first nightly run.
 - **Why:** owner, 2026-12-24: management want to see progress, and the numbers have to agree wherever they show.
 - **Changed:** schema: table `attack_surface_changes`. Collectors: published_services logs a service's scope /
@@ -199,7 +199,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   enough to flood the log: watch the first week's "Hosts more / less exposed" counts.
 
 ### 2026-12-24, Claude for TK: Attack surface dashboard; Published Services & NAT reworked
-- **Status:** pushed to `main`, not deployed. `./deploy.sh` runs ensure_schema (new view) and pushes both dashboards.
+- **Status:** deployed 2026-12-24 (live at `1b1a723`). `./deploy.sh` runs ensure_schema (new view) and pushes both dashboards.
 - **Why:** owner, 2026-12-23: wanted an actionable attack surface view (what was reduced or grew over 7-30
   days, where it's slipping) with every number drillable to the items, to hand to the teams doing the work; the
   NAT page (34 panels) was "practically unusable".
