@@ -375,13 +375,16 @@ OVERVIEW_HELP = {
                                                "server's checks (DMARC) in the selected range. Low usually means one "
                                                "of our own senders is set up wrongly, not that we're being spoofed.",
     "Site scorecard": "Per site, sized to the site. Devices = managed devices whose sensor checked in within 7 days. "
-                      "Crit/high vulns per device = their open critical and high vulnerabilities divided by that "
-                      "count. Devices with known exploited % and past fix deadline % = share of those devices with at "
-                      "least one (fix deadline by severity, as at last night). Internet-facing risks, critical and "
+                      "Crit/high vulns per device and Known exploited per device = their open critical and high, "
+                      "and known-exploited, vulnerabilities divided by that count (colours compare sites). Devices "
+                      "with known exploited % = share of those devices with at least one, on fixed bands: red from "
+                      "50%, orange from 20%, green below (assumed bands, not policy). Fix deadlines aren't here: by "
+                      "the documented deadlines nearly every device has something overdue, so it doesn't separate "
+                      "sites (see Vulnerability Management). Internet-facing risks, critical and "
                       "high alerts, high-risk accounts and risky Entra users are counts: each one is a job. MFA set "
                       "up and mail checks passed are shares; phishing and malware emails is a count in range (it "
                       "says how much a site is targeted, not how well it does). Sensors not reporting % = of managed "
-                      "devices; no security sensor % = of all devices seen. Colours compare sites on each column.",
+                      "devices; no security sensor % = of all devices seen. Other colours compare sites on each column.",
     "Open vulnerabilities: devices and internet-facing": "Open weaknesses per day, on our devices (Falcon) and on "
                                                          "our internet-facing systems (Hadrian), with the "
                                                          "known-exploited ones on top.",
@@ -514,15 +517,15 @@ def overview():
                     "so only new is shown. Known-exploited and high-risk accounts only record the open count.")
     b.row("Site scorecard", note="One row per site, sized to the site so a big site isn't marked down for being "
           "big: vulnerabilities and sensors are **per device** or **% of devices**. Alerts, accounts and "
-          "internet-facing risks stay as counts, because each one is a job whatever the site's size. Worst "
-          "known-exploited share first. Click a figure for that site's list. Vulnerabilities are as at last night; "
+          "internet-facing risks stay as counts, because each one is a job whatever the site's size. Most "
+          "known-exploited vulnerabilities per device first. Click a figure for that site's list. Vulnerabilities are as at last night; "
           "email follows the time picker; the rest are live.")
     scorecard = b.table("Site scorecard", """
         WITH dv AS (
             SELECT a.site_label, count(*) AS devices,
                    sum(coalesce(r.open_critical, 0) + coalesce(r.open_high, 0)) AS ch,
-                   count(*) FILTER (WHERE r.open_kev_count > 0) AS kev_dev,
-                   count(*) FILTER (WHERE r.open_sla_breaches > 0) AS sla_dev
+                   sum(coalesce(r.open_kev_count, 0)) AS kev,
+                   count(*) FILTER (WHERE r.open_kev_count > 0) AS kev_dev
             FROM """ + SC_DEVICES + """ GROUP BY 1),
         v AS (SELECT site_label, sum(n) FILTER (WHERE severity IN ('critical','high') AND source = 'hadrian') AS ext_ch
               FROM dash_vuln_site_summary WHERE seen_30d GROUP BY 1),
@@ -543,8 +546,8 @@ def overview():
               FROM assets x WHERE NOT retired GROUP BY 1)
         SELECT s.site_label AS "Site", COALESCE(dv.devices, 0) AS "Devices",
                round(dv.ch::numeric / NULLIF(dv.devices, 0), 1) AS "Crit/high vulns per device",
+               round(dv.kev::numeric / NULLIF(dv.devices, 0), 1) AS "Known exploited per device",
                round(100.0 * dv.kev_dev / NULLIF(dv.devices, 0), 1) AS "Devices with known exploited %",
-               round(100.0 * dv.sla_dev / NULLIF(dv.devices, 0), 1) AS "Devices past fix deadline %",
                COALESCE(v.ext_ch,0) AS "Internet-facing (crit/high)",
                COALESCE(a.al,0) AS "Alerts open (crit/high)", COALESCE(i.hi,0) AS "High-risk accounts (Falcon)",
                COALESCE(r.ru,0) AS "Risky users (Entra)", m.mfa AS "MFA set up %",
@@ -558,12 +561,15 @@ def overview():
         LEFT JOIN m ON m.site_label = s.site_label LEFT JOIN e ON e.site_label = s.site_label
         LEFT JOIN d ON d.site_label = s.site_label LEFT JOIN h ON h.site_label = s.site_label
         WHERE s.site_label IN ($site)
-        ORDER BY s.site_label = 'Ungrouped', 4 DESC NULLS LAST, 3 DESC NULLS LAST
+        ORDER BY s.site_label = 'Ungrouped', 4 DESC NULLS LAST, 3 DESC NULLS LAST, 5 DESC NULLS LAST
     """, h=10, overrides=[
         thresh_bg("Alerts open (crit/high)", BAD_UP), thresh_bg("High-risk accounts (Falcon)", BAD_UP),
         thresh_bg("Risky users (Entra)", BAD_UP), thresh_bg("MFA set up %", GOOD_PCT),
         thresh_bg("Mail checks passed %", GOOD_PCT), bg("Internet-facing (crit/high)"),
-        bg("Crit/high vulns per device"), bg("Devices with known exploited %"), bg("Devices past fix deadline %"),
+        bg("Crit/high vulns per device"), bg("Known exploited per device"),
+        # fixed bands, not site against site: at 80%+ every site is red, which is the honest picture
+        thresh_bg("Devices with known exploited %", [{"color": "green", "value": None}, {"color": "orange", "value": 20},
+                                                     {"color": "red", "value": 50}]),
         bg("Sensors not reporting %"), bg("No security sensor %")])
 
     b.row("Trends", note="From the nightly snapshots. A step change usually means coverage changed (more hosts "
@@ -685,15 +691,16 @@ def overview():
           UNION ALL
           SELECT 'Device', coalesce(a.hostname, a.source_asset_id), a.site_label,
                  CASE WHEN r.open_critical > 0 THEN 'critical' WHEN r.open_high > 0 THEN 'high' END,
-                 CASE WHEN ${{focus:sqlstring}} = 'Critical and high vulnerabilities per device'
-                      THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) ELSE 1 END,
+                 CASE ${{focus:sqlstring}}
+                      WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0)
+                      WHEN 'Known-exploited vulnerabilities per device' THEN coalesce(r.open_kev_count, 0) ELSE 1 END,
                  concat_ws(', ', nullif(r.open_critical, 0) || ' critical', nullif(r.open_high, 0) || ' high',
                            nullif(r.open_kev_count, 0) || ' known exploited',
                            nullif(r.open_sla_breaches, 0) || ' past fix deadline'), a.last_seen
           FROM {SC_DEVICES} AND a.site_label IN ($site) AND CASE ${{focus:sqlstring}}
               WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) > 0
-              WHEN 'Devices with known-exploited vulnerabilities' THEN r.open_kev_count > 0
-              WHEN 'Devices past a fix deadline' THEN r.open_sla_breaches > 0 ELSE false END
+              WHEN 'Known-exploited vulnerabilities per device' THEN r.open_kev_count > 0
+              WHEN 'Devices with known-exploited vulnerabilities' THEN r.open_kev_count > 0 ELSE false END
           UNION ALL
           SELECT 'Alert', coalesce(hostname, user_name, alert_id), site_label, severity, 1,
                  concat_ws(' · ', name, tactic, status, user_name), created_at
@@ -760,8 +767,8 @@ def overview():
     for col, (focus, uid) in {
             "Site": (None, "secops-overview"),
             "Crit/high vulns per device": ("Critical and high vulnerabilities per device", "vuln-mgmt-core"),
+            "Known exploited per device": ("Known-exploited vulnerabilities per device", "vuln-mgmt-core"),
             "Devices with known exploited %": ("Devices with known-exploited vulnerabilities", "vuln-mgmt-core"),
-            "Devices past fix deadline %": ("Devices past a fix deadline", "vuln-mgmt-core"),
             "Internet-facing (crit/high)": ("Critical and high internet-facing risks", "vuln-mgmt-core"),
             "Alerts open (crit/high)": ("Critical and high alerts open", "secops-endpoint"),
             "High-risk accounts (Falcon)": ("High-risk accounts (Falcon)", "secops-identity"),

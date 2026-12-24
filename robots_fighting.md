@@ -65,6 +65,17 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: scorecard: known exploited per device; fixed bands on the known-exploited share
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-25, after the live look: "Devices past fix deadline %" read 96-100% at every site (by the
+  documented deadlines nearly every device has something overdue), and "Devices with known exploited %" sat at
+  80-98% with site-against-site colours making 80% look nearly fine.
+- **Changed:** past-deadline column replaced by "Known exploited per device" (drill lists the devices with their
+  counts); sorted by it. Known-exploited share coloured on fixed bands: red from 50%, orange from 20%, green
+  below. **Bands assumed, not policy.**
+- **Verified:** e2e passed; per-device cells match their drill lists.
+- **Not verified / open:** live.
+
 ### 2026-12-25, Claude for TK: e2e sends Grafana's real time-range format; last bare ::date fixed
 - **Status:** pushed to `main`, not deployed (Preview dashboard only; tests).
 - **Why:** owner, 2026-12-25: "I thought we had the timezones fixed". `dc0c3dd` (2026-12-13) fixed the dashboards'

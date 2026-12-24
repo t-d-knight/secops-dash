@@ -2525,7 +2525,7 @@ def main() -> int:
         devices = row[names.index("Devices")] or 0
         for c, focus in focus_of.items():
             want = row[names.index(c)]
-            if c in ("Crit/high vulns per device", "Devices with known exploited %", "Devices past fix deadline %"):
+            if c in ("Crit/high vulns per device", "Known exploited per device", "Devices with known exploited %"):
                 # per device / share of devices: the drill lists the devices, with the counts on them
                 n_rows, total = drill_sum(od, focus, "Count", site)
                 # unrounded, within the cell's rounding (SQL rounds halves up, Python's round() to even)
