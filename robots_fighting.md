@@ -66,7 +66,7 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-25, Claude for TK: new vs backlog (30 days) on the Overview
-- **Status:** pushed to `main`, not deployed. Schema change (three nullable columns). After `./deploy.sh`, once:
+- **Status:** deployed 2026-12-25 (live at `b66abc4`; 90-day backfill run 2026-12-25). Schema change (three nullable columns). After `./deploy.sh`, once:
   `venv/bin/python3 rollup_daily_metrics.py --config config.yaml --backfill-days 90` to split past fixes (FIXED
   findings are kept 180 days, so stay under that).
 - **Why:** owner, 2026-12-25: we may be keeping up with new findings without ever going back for old ones; track
@@ -85,7 +85,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   after deploy fall in the range; the backlog trend starts at deploy.
 
 ### 2026-12-25, Claude for TK: scorecard: known exploited per device; fixed bands on the known-exploited share
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-25 (live at `b66abc4`). Dashboard-only.
 - **Why:** owner, 2026-12-25, after the live look: "Devices past fix deadline %" read 96-100% at every site (by the
   documented deadlines nearly every device has something overdue), and "Devices with known exploited %" sat at
   80-98% with site-against-site colours making 80% look nearly fine.
@@ -96,7 +96,7 @@ older than a month to `docs/robots_fighting-archive.md`.
 - **Not verified / open:** live.
 
 ### 2026-12-25, Claude for TK: e2e sends Grafana's real time-range format; last bare ::date fixed
-- **Status:** pushed to `main`, not deployed (Preview dashboard only; tests).
+- **Status:** deployed 2026-12-25 (live at `b66abc4`; Preview dashboard only; tests).
 - **Why:** owner, 2026-12-25: "I thought we had the timezones fixed". `dc0c3dd` (2026-12-13) fixed the dashboards'
   range casts, but e2e substituted plain local dates for `${__from:date}` / `${__to:date}`, so it couldn't catch
   the bug coming back, and the Preview "Feed health by night" panel still cast straight to `::date`. Live Postgres
@@ -121,7 +121,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   midnight and 11:00.
 
 ### 2026-12-25, Claude for TK: count how often each finding reopens
-- **Status:** pushed to `main`, not deployed. Schema change: `./deploy.sh` runs ensure_schema (two new columns,
+- **Status:** deployed 2026-12-25 (live at `b66abc4`). Schema change: `./deploy.sh` runs ensure_schema (two new columns,
   a one-off backfill on Hadrian rows only).
 - **Why:** owner, 2026-12-24: find out why Hadrian risks reopen. Internet-facing risks rose while new < fixed, and
   nothing recorded reopens (a reopened row's `last_fixed` is cleared).
@@ -139,7 +139,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   change; the tests should take "today" from the database.
 
 ### 2026-12-24, Claude for TK: site scorecard sized to each site; "Are we winning?" fixes
-- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Status:** deployed 2026-12-25 (live at `b66abc4`). Dashboard-only.
 - **Why:** owner, 2026-12-24, after the first live look: a big site gets marked down just for being big. Live
   screenshot also showed the alerts row comparing all open alerts (every severity) against a critical/high tile,
   internet-facing risks growing while new < fixed, and "Past fix deadline" larger than "Device vulns (crit/high)"
