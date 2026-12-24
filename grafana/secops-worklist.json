@@ -133,7 +133,7 @@
     {
       "id": 4,
       "type": "table",
-      "title": "Collectors (latest run each)",
+      "title": "Data feeds: latest run",
       "gridPos": {
         "x": 0,
         "y": 3,
@@ -201,7 +201,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT DISTINCT ON (collector) collector AS \"Collector\", status AS \"Status\", started_at AS \"Last run\", round(EXTRACT(EPOCH FROM finished_at - started_at))::int AS \"Seconds\", (SELECT max(started_at) FROM collector_runs c2 WHERE c2.collector = r.collector AND c2.status = 'ok') AS \"Last success\", left(error, 200) AS \"Error\" FROM collector_runs r ORDER BY collector, started_at DESC"
+          "rawSql": "SELECT DISTINCT ON (collector) collector AS \"Feed\", status AS \"Status\", started_at AS \"Last run\", round(EXTRACT(EPOCH FROM finished_at - started_at))::int AS \"Seconds\", (SELECT max(started_at) FROM collector_runs c2 WHERE c2.collector = r.collector AND c2.status = 'ok') AS \"Last success\", left(error, 200) AS \"Error\" FROM collector_runs r ORDER BY collector, started_at DESC"
         }
       ],
       "description": "Disabled feeds keep their last run here. An 'error' row for a feed you rely on means its panels and report figures are stale since 'Last success'."
@@ -209,7 +209,7 @@
     {
       "id": 5,
       "type": "row",
-      "title": "Detections awaiting triage",
+      "title": "Alerts waiting to be triaged",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -231,13 +231,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Identity Protection detections live in the **child CID's** console, so they pile up unseen from the parent. Triage there (and OverWatch in the parent); the nightly digest on Pushover lists new ones."
+        "content": "Identity alerts live in the identity console (the **child CID**), so they pile up unseen from the main one. Triage them there, and threat-hunter (OverWatch) alerts in the main console; the nightly Pushover digest lists new ones."
       }
     },
     {
       "id": 7,
       "type": "stat",
-      "title": "Identity: high",
+      "title": "Identity alerts: high",
       "gridPos": {
         "x": 0,
         "y": 13,
@@ -274,7 +274,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20high&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%20alerts%3A%20high&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -303,7 +303,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Identity: medium",
+      "title": "Identity alerts: medium",
       "gridPos": {
         "x": 6,
         "y": 13,
@@ -340,7 +340,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20medium&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%20alerts%3A%20medium&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -369,7 +369,7 @@
     {
       "id": 9,
       "type": "stat",
-      "title": "Identity: low",
+      "title": "Identity alerts: low",
       "gridPos": {
         "x": 12,
         "y": 13,
@@ -398,7 +398,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20low&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%20alerts%3A%20low&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -427,7 +427,7 @@
     {
       "id": 10,
       "type": "stat",
-      "title": "OverWatch open",
+      "title": "Threat-hunter alerts open (OverWatch)",
       "gridPos": {
         "x": 18,
         "y": 13,
@@ -464,7 +464,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=OverWatch%20open&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Threat-hunter%20alerts%20open%20%28OverWatch%29&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -493,7 +493,7 @@
     {
       "id": 11,
       "type": "table",
-      "title": "Detections to triage",
+      "title": "Alerts to triage",
       "gridPos": {
         "x": 0,
         "y": 17,
@@ -638,7 +638,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT created_at AS \"Raised\", severity AS \"Severity\", CASE product WHEN 'idp' THEN 'Identity' WHEN 'overwatch' THEN 'OverWatch' ELSE product END AS \"From\", name AS \"Detection\", user_name AS \"User\", hostname AS \"Host\", site_label AS \"Site\", floor(EXTRACT(EPOCH FROM now() - created_at) / 86400)::int AS \"Days open\", link AS \"Link\" FROM security_alerts WHERE status IS DISTINCT FROM 'closed' AND site_label IN ($site) AND ((product = 'idp' AND severity IN ('critical','high','medium')) OR product = 'overwatch') ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END, created_at LIMIT 300"
+          "rawSql": "SELECT created_at AS \"Raised\", severity AS \"Severity\", CASE product WHEN 'idp' THEN 'Identity' WHEN 'overwatch' THEN 'OverWatch' ELSE product END AS \"From\", name AS \"Alert\", user_name AS \"User\", hostname AS \"Host\", site_label AS \"Site\", floor(EXTRACT(EPOCH FROM now() - created_at) / 86400)::int AS \"Days open\", link AS \"Link\" FROM security_alerts WHERE status IS DISTINCT FROM 'closed' AND site_label IN ($site) AND ((product = 'idp' AND severity IN ('critical','high','medium')) OR product = 'overwatch') ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END, created_at LIMIT 300"
         }
       ],
       "description": "Open identity detections rated medium and up, plus OverWatch alerts, oldest first. Close them in the Falcon console; the next nightly pull clears them here."
@@ -646,7 +646,7 @@
     {
       "id": 12,
       "type": "bargauge",
-      "title": "Open identity detections by type",
+      "title": "Open identity alerts by type",
       "gridPos": {
         "x": 16,
         "y": 17,
@@ -675,7 +675,7 @@
           "links": [
             {
               "title": "List the detections",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Open%20identity%20detections%20of%20this%20type&var-dkey=${__data.fields[\"Detection\"]:percentencode}&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Open%20identity%20alerts%20of%20this%20type&var-dkey=${__data.fields[\"Alert\"]:percentencode}&viewPanel=60"
             }
           ]
         },
@@ -697,7 +697,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT name AS \"Detection\", count(*) AS \"Open\" FROM security_alerts WHERE product = 'idp' AND severity <> 'info' AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) GROUP BY 1 ORDER BY 2 DESC LIMIT 12"
+          "rawSql": "SELECT name AS \"Alert\", count(*) AS \"Open\" FROM security_alerts WHERE product = 'idp' AND severity <> 'info' AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) GROUP BY 1 ORDER BY 2 DESC LIMIT 12"
         }
       ],
       "description": "Open identity detections (low and up) by detection name."
@@ -727,13 +727,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Active** = sensor seen in the last 7 days. **Assessed** = Falcon has returned vulnerability data for it. The gap is estate the vulnerability figures can't see."
+        "content": "**Seen this week** = the security sensor checked in within 7 days. **Checked** = Falcon has returned vulnerability results for it. Anything not checked is invisible to every vulnerability figure."
       }
     },
     {
       "id": 15,
       "type": "stat",
-      "title": "Active managed hosts (7d)",
+      "title": "Protected devices seen this week",
       "gridPos": {
         "x": 0,
         "y": 29,
@@ -762,7 +762,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20managed%20hosts&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Protected%20devices%20seen%20this%20week&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -791,7 +791,7 @@
     {
       "id": 16,
       "type": "stat",
-      "title": "Vulnerability assessment coverage",
+      "title": "Checked for vulnerabilities (%)",
       "gridPos": {
         "x": 4,
         "y": 29,
@@ -829,7 +829,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Devices%20not%20checked%20for%20vulnerabilities&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -858,7 +858,7 @@
     {
       "id": 17,
       "type": "stat",
-      "title": "Active hosts not assessed",
+      "title": "Devices not checked for vulnerabilities",
       "gridPos": {
         "x": 8,
         "y": 29,
@@ -895,7 +895,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Devices%20not%20checked%20for%20vulnerabilities&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -990,7 +990,7 @@
     {
       "id": 19,
       "type": "stat",
-      "title": "Named machines missing a sensor",
+      "title": "Real machines with no sensor",
       "gridPos": {
         "x": 16,
         "y": 29,
@@ -1027,7 +1027,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Missing%20a%20sensor&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=No%20sensor&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -1056,7 +1056,7 @@
     {
       "id": 20,
       "type": "stat",
-      "title": "Hosts in Ungrouped",
+      "title": "Devices with no site (Ungrouped)",
       "gridPos": {
         "x": 20,
         "y": 29,
@@ -1093,7 +1093,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Hosts%20in%20Ungrouped&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Devices%20with%20no%20site%20%28Ungrouped%29&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -1139,7 +1139,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "% assessed"
+              "options": "% checked"
             },
             "properties": [
               {
@@ -1194,7 +1194,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Active hosts"
+              "options": "Seen this week"
             },
             "properties": [
               {
@@ -1202,7 +1202,7 @@
                 "value": [
                   {
                     "title": "List the machines for this site",
-                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Active%20managed%20hosts&var-dkey=&viewPanel=60"
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Protected%20devices%20seen%20this%20week&var-dkey=&viewPanel=60"
                   }
                 ]
               }
@@ -1211,7 +1211,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "% assessed"
+              "options": "% checked"
             },
             "properties": [
               {
@@ -1219,7 +1219,7 @@
                 "value": [
                   {
                     "title": "List the machines for this site",
-                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Devices%20not%20checked%20for%20vulnerabilities&var-dkey=&viewPanel=60"
                   }
                 ]
               }
@@ -1245,7 +1245,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Missing a sensor"
+              "options": "No sensor"
             },
             "properties": [
               {
@@ -1253,7 +1253,7 @@
                 "value": [
                   {
                     "title": "List the machines for this site",
-                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Missing%20a%20sensor&var-dkey=&viewPanel=60"
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=No%20sensor&var-dkey=&viewPanel=60"
                   }
                 ]
               }
@@ -1273,7 +1273,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT s.site_label AS \"Site\", COALESCE(a.active,0) AS \"Active hosts\", COALESCE(a.assessed,0) AS \"Assessed\", round(100.0 * COALESCE(a.assessed,0) / NULLIF(a.active,0), 1) AS \"% assessed\", COALESCE(st.n,0) AS \"Sensors not reporting\", COALESCE(u.n,0) AS \"Missing a sensor\" FROM dim_site s LEFT JOIN (SELECT site_label, count(*) AS active, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id)) AS assessed FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a GROUP BY 1) a ON a.site_label = s.site_label LEFT JOIN (SELECT x.site_label, count(*) n FROM assets x WHERE x.source = 'falcon' AND NOT x.retired AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) GROUP BY 1) st ON st.site_label = s.site_label LEFT JOIN (SELECT site_label, count(*) n FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor') GROUP BY 1) u ON u.site_label = s.site_label WHERE s.site_label IN ($site) ORDER BY \"% assessed\" NULLS LAST, \"Active hosts\" DESC"
+          "rawSql": "SELECT s.site_label AS \"Site\", COALESCE(a.active,0) AS \"Seen this week\", COALESCE(a.assessed,0) AS \"Checked\", round(100.0 * COALESCE(a.assessed,0) / NULLIF(a.active,0), 1) AS \"% checked\", COALESCE(st.n,0) AS \"Sensors not reporting\", COALESCE(u.n,0) AS \"No sensor\" FROM dim_site s LEFT JOIN (SELECT site_label, count(*) AS active, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id)) AS assessed FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a GROUP BY 1) a ON a.site_label = s.site_label LEFT JOIN (SELECT x.site_label, count(*) n FROM assets x WHERE x.source = 'falcon' AND NOT x.retired AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) GROUP BY 1) st ON st.site_label = s.site_label LEFT JOIN (SELECT site_label, count(*) n FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor') GROUP BY 1) u ON u.site_label = s.site_label WHERE s.site_label IN ($site) ORDER BY \"% checked\" NULLS LAST, \"Seen this week\" DESC"
         }
       ],
       "description": "Per site: active hosts, how many are assessed, stale sensors and named machines missing a sensor. Worst coverage first."
@@ -1281,7 +1281,7 @@
     {
       "id": 22,
       "type": "table",
-      "title": "Active hosts with no vulnerability data",
+      "title": "Devices not yet checked for vulnerabilities",
       "gridPos": {
         "x": 10,
         "y": 33,
@@ -1316,7 +1316,7 @@
     {
       "id": 23,
       "type": "row",
-      "title": "Missing endpoints",
+      "title": "Devices missing protection",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1404,7 +1404,7 @@
     {
       "id": 25,
       "type": "table",
-      "title": "Unmanaged assets by class",
+      "title": "Devices with no sensor, by kind",
       "gridPos": {
         "x": 12,
         "y": 44,
@@ -1421,7 +1421,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Assets"
+              "options": "Devices"
             },
             "properties": [
               {
@@ -1429,7 +1429,7 @@
                 "value": [
                   {
                     "title": "List the devices",
-                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Unmanaged%20of%20this%20class&var-dkey=${__data.fields[\"Class\"]:percentencode}&viewPanel=60"
+                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=No%20sensor%2C%20this%20kind&var-dkey=${__data.fields[\"Kind\"]:percentencode}&viewPanel=60"
                   }
                 ]
               }
@@ -1449,7 +1449,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", count(*) AS \"Assets\", CASE WHEN discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor', 'vmware_nic', 'network_device') THEN 'Yes' ELSE 'No' END AS \"Needs a sensor?\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Install a sensor now (or retire the DC)' WHEN 'server_no_sensor' THEN 'Install a sensor, or record why it can''t have one' WHEN 'workstation_no_sensor' THEN 'Install a sensor; check it isn''t a renamed managed host' WHEN 'cloud_no_sensor' THEN 'Install a sensor' WHEN 'vmware_nic' THEN 'VM without a sensor, or an ESXi management interface: identify by IP' WHEN 'network_device' THEN 'Identify by IP/MAC vendor: PC needing a sensor, or printer/IoT/appliance' WHEN 'appliance_ad_account' THEN 'Can''t take a sensor (ISE, vCenter, NAS...): confirm it''s known' WHEN 'duplicate_of_managed' THEN 'Already has a sensor -- Falcon didn''t link the AD record' WHEN 'secondary_ip_of_managed' THEN 'Shares a managed host''s MAC: cluster/listener IP or multi-homed' WHEN 'service_account' THEN 'Not a machine' WHEN 'cluster_name' THEN 'Not a machine (SQL AG listener, cluster or DAG name)' WHEN 'out_of_scope' THEN 'Managed in another CID, or a departed service''s leftover AD object: no sensor needed here (collectors.falcon_hosts.out_of_scope_ous)' WHEN 'disabled_ad_account' THEN 'Not in use: delete from AD when convenient' WHEN 'stale_ad_account' THEN 'Probably gone: confirm and delete from AD' ELSE COALESCE(discovery_class, 'unclassified') END AS \"What to do\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) GROUP BY discovery_class ORDER BY \"Needs a sensor?\" DESC, \"Assets\" DESC"
+          "rawSql": "SELECT CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Kind\", count(*) AS \"Devices\", CASE WHEN discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor', 'vmware_nic', 'network_device') THEN 'Yes' ELSE 'No' END AS \"Needs a sensor?\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Install a sensor now (or retire the DC)' WHEN 'server_no_sensor' THEN 'Install a sensor, or record why it can''t have one' WHEN 'workstation_no_sensor' THEN 'Install a sensor; check it isn''t a renamed managed host' WHEN 'cloud_no_sensor' THEN 'Install a sensor' WHEN 'vmware_nic' THEN 'VM without a sensor, or an ESXi management interface: identify by IP' WHEN 'network_device' THEN 'Identify by IP/MAC vendor: PC needing a sensor, or printer/IoT/appliance' WHEN 'appliance_ad_account' THEN 'Can''t take a sensor (ISE, vCenter, NAS...): confirm it''s known' WHEN 'duplicate_of_managed' THEN 'Already has a sensor -- Falcon didn''t link the AD record' WHEN 'secondary_ip_of_managed' THEN 'Shares a managed host''s MAC: cluster/listener IP or multi-homed' WHEN 'service_account' THEN 'Not a machine' WHEN 'cluster_name' THEN 'Not a machine (SQL AG listener, cluster or DAG name)' WHEN 'out_of_scope' THEN 'Managed in another CID, or a departed service''s leftover AD object: no sensor needed here (collectors.falcon_hosts.out_of_scope_ous)' WHEN 'disabled_ad_account' THEN 'Not in use: delete from AD when convenient' WHEN 'stale_ad_account' THEN 'Probably gone: confirm and delete from AD' ELSE COALESCE(discovery_class, 'unclassified') END AS \"What to do\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) GROUP BY discovery_class ORDER BY \"Needs a sensor?\" DESC, \"Devices\" DESC"
         }
       ],
       "description": "Discover's unmanaged list, sorted into real machines without a sensor vs records that aren't missing endpoints at all. Classified by collectors/falcon_hosts.py."
@@ -1497,7 +1497,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT hostname AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", site_label AS \"Site\", os_version AS \"OS\", last_seen AS \"Last AD logon\", description AS \"AD description\", ad_created::date AS \"AD account created\", domain AS \"Domain\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 WHEN 'cloud_no_sensor' THEN 3 ELSE 4 END, site_label, hostname"
+          "rawSql": "SELECT hostname AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Kind\", site_label AS \"Site\", os_version AS \"OS\", last_seen AS \"Last AD logon\", description AS \"AD description\", ad_created::date AS \"AD account created\", domain AS \"Domain\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 WHEN 'cloud_no_sensor' THEN 3 ELSE 4 END, site_label, hostname"
         }
       ],
       "description": "Real, in-use Windows machines Falcon knows from AD but that have no sensor. Install one, or record why not (vendor-supported clinical systems). A workstation here can also be a renamed managed host -- check the name in Falcon first."
@@ -1518,7 +1518,7 @@
     {
       "id": 29,
       "type": "table",
-      "title": "Network devices with no sensor (passive discovery)",
+      "title": "Network devices with no sensor (seen on the network)",
       "gridPos": {
         "x": 0,
         "y": 68,
@@ -1545,7 +1545,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", COALESCE(mac_vendor, '?') AS \"MAC vendor\", array_to_string(ips, ', ') AS \"IPs\", array_to_string(mac_addresses, ', ') AS \"MACs\", site_label AS \"Site\", last_seen AS \"Last seen\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('vmware_nic', 'network_device') ORDER BY mac_vendor NULLS LAST, site_label, ips"
+          "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Kind\", COALESCE(mac_vendor, '?') AS \"Maker\", array_to_string(ips, ', ') AS \"IPs\", array_to_string(mac_addresses, ', ') AS \"MACs\", site_label AS \"Site\", last_seen AS \"Last seen\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('vmware_nic', 'network_device') ORDER BY mac_vendor NULLS LAST, site_label, ips"
         }
       ],
       "description": "Seen talking on the network by managed sensors, no AD account. VMware MACs are VMs without a sensor or ESXi management interfaces; Dell/Intel/HP/Lenovo NICs are often PCs; printers, phones and IoT can't take a sensor."
@@ -1553,7 +1553,7 @@
     {
       "id": 30,
       "type": "table",
-      "title": "Network devices by MAC vendor",
+      "title": "Network devices by maker",
       "gridPos": {
         "x": 16,
         "y": 68,
@@ -1578,7 +1578,7 @@
                 "value": [
                   {
                     "title": "List the devices",
-                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Network%20devices%20from%20this%20vendor&var-dkey=${__data.fields[\"MAC vendor\"]:percentencode}&viewPanel=60"
+                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Network%20devices%20from%20this%20maker&var-dkey=${__data.fields[\"Maker\"]:percentencode}&viewPanel=60"
                   }
                 ]
               }
@@ -1598,7 +1598,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(mac_vendor, '(unknown)') AS \"MAC vendor\", count(*) AS \"Devices\", count(*) FILTER (WHERE hostname IS NOT NULL) AS \"With hostname\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('vmware_nic', 'network_device') GROUP BY 1 ORDER BY 2 DESC"
+          "rawSql": "SELECT COALESCE(mac_vendor, '(unknown)') AS \"Maker\", count(*) AS \"Devices\", count(*) FILTER (WHERE hostname IS NOT NULL) AS \"With hostname\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('vmware_nic', 'network_device') GROUP BY 1 ORDER BY 2 DESC"
         }
       ],
       "description": "Sensorless devices seen only on the network, grouped by network-card maker -- a quick way to spot printers, phones, VMs and IoT."
@@ -1618,7 +1618,7 @@
         {
           "id": 32,
           "type": "table",
-          "title": "Discover records that aren't unsensored machines",
+          "title": "Records that aren't missing devices",
           "gridPos": {
             "x": 0,
             "y": 81,
@@ -1645,7 +1645,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT hostname AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", managed_twin AS \"Managed host\", site_label AS \"Site\", os_version AS \"OS\", ad_enabled AS \"AD enabled\", last_seen AS \"Last AD logon\", description AS \"AD description\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class NOT IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor', 'vmware_nic', 'network_device') ORDER BY discovery_class, hostname"
+              "rawSql": "SELECT hostname AS \"Hostname\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Kind\", managed_twin AS \"Managed host\", site_label AS \"Site\", os_version AS \"OS\", ad_enabled AS \"AD enabled\", last_seen AS \"Last AD logon\", description AS \"AD description\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class NOT IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor', 'vmware_nic', 'network_device') ORDER BY discovery_class, hostname"
             }
           ],
           "description": "Duplicates of managed hosts (Falcon didn't link the AD object), service accounts, appliances, cluster/listener names, disabled or stale AD accounts. No sensor needed; disabled/stale ones are AD cleanup."
@@ -1655,7 +1655,7 @@
     {
       "id": 33,
       "type": "row",
-      "title": "External attack surface (Hadrian) hygiene",
+      "title": "Internet-facing systems (Hadrian): triage and tidy-up",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1815,7 +1815,7 @@
     {
       "id": 37,
       "type": "stat",
-      "title": "Infostealer infections",
+      "title": "Passwords stolen by malware (infostealer)",
       "gridPos": {
         "x": 8,
         "y": 96,
@@ -1852,7 +1852,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Infostealer%20infections&var-dkey=&viewPanel=60"
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Passwords%20stolen%20by%20malware%20%28infostealer%29&var-dkey=&viewPanel=60"
             }
           ]
         },
@@ -2192,7 +2192,7 @@
     {
       "id": 42,
       "type": "table",
-      "title": "Infostealer infections",
+      "title": "Passwords stolen by malware (infostealer)",
       "gridPos": {
         "x": 14,
         "y": 100,
@@ -2784,7 +2784,7 @@
     {
       "id": 54,
       "type": "row",
-      "title": "DMARC (parsedmarc)",
+      "title": "Mail sent in our name (DMARC)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -3054,7 +3054,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT * FROM ( SELECT (CASE product WHEN 'idp' THEN 'Identity detection' WHEN 'overwatch' THEN 'OverWatch' ELSE product END)::text AS \"What\", (coalesce(user_name, hostname, alert_id))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', name, hostname, status))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM security_alerts WHERE (CASE ${focus:sqlstring} WHEN 'Identity: high' THEN (product = 'idp' AND severity IN ('critical','high')) WHEN 'Identity: medium' THEN (product = 'idp' AND severity = 'medium') WHEN 'Identity: low' THEN (product = 'idp' AND severity = 'low') WHEN 'OverWatch open' THEN (product = 'overwatch') WHEN 'Open identity detections of this type' THEN (product = 'idp' AND severity <> 'info' AND name = ${dkey:sqlstring}) ELSE false END) AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) UNION ALL SELECT ('Active host')::text AS \"What\", (a.hostname)::text AS \"Item\", (a.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id) THEN 'no vulnerability data' END))::text AS \"Detail\", (a.last_seen)::timestamptz AS \"When\" FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a WHERE (${focus:sqlstring} = 'Active managed hosts' OR (${focus:sqlstring} = 'Active hosts not assessed' AND NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id))) AND a.site_label IN ($site) UNION ALL SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)'))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'broken: machine still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END END, x.mac_vendor, x.description))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'Missing a sensor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor')) WHEN 'Hosts in Ungrouped' THEN (x.site_label = 'Ungrouped') WHEN 'Unmanaged of this class' THEN (x.source = 'falcon_unmanaged' AND CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END = ${dkey:sqlstring}) WHEN 'Network devices from this vendor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('vmware_nic', 'network_device') AND COALESCE(x.mac_vendor, '(unknown)') = ${dkey:sqlstring}) ELSE false END) AND NOT x.retired AND (${focus:sqlstring} = 'Hosts in Ungrouped' OR x.site_label IN ($site)) UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(v.hostname, v.source_asset_id))::text AS \"Item\", (v.site_label)::text AS \"Site\", (v.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', v.title, v.risk_type, v.state, v.plugin_family))::text AS \"Detail\", (v.first_found)::timestamptz AS \"When\" FROM vuln_findings v WHERE (CASE ${focus:sqlstring} WHEN 'Potential risks to triage' THEN (v.risk_type = 'Potential') WHEN 'Confirmed risks open' THEN (v.risk_type IN ('Verified','UnpatchedTechnology','InfectedDevice')) WHEN 'Infostealer infections' THEN (v.risk_type = 'InfectedDevice') WHEN 'Reopened risks' THEN (v.state = 'REOPENED') WHEN 'Potential risk' THEN (v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring}) ELSE false END) AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.site_label IN ($site) UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, 'site from ' || site_matched_by))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ((${focus:sqlstring} = 'Assets not matched by tag' AND site_matched_by <> 'hadrian_tag') OR (${focus:sqlstring} = 'Assets not seen in 30 days' AND (last_seen IS NULL OR last_seen < now() - interval '30 days'))) AND source = 'hadrian' AND NOT retired AND site_label IN ($site) UNION ALL SELECT ('Access account')::text AS \"What\", (coalesce(e.display_name, e.sam_account_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', e.sam_account_name, e.access_account, CASE WHEN e.enabled IS FALSE THEN 'disabled' END, CASE WHEN EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') THEN 'stale' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'Access accounts, enabled' THEN (e.enabled IS NOT FALSE) WHEN 'Access accounts, enabled and stale' THEN (e.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Access accounts, legacy and enabled' THEN (e.enabled IS NOT FALSE AND e.access_account = 'legacy') WHEN 'Access accounts for VPN' THEN (e.access_account = 'vpn') WHEN 'Access accounts for remote apps' THEN (e.access_account = 'rds') WHEN 'Access accounts for VPN and remote apps' THEN (e.access_account = 'vpn+rds') WHEN 'Access accounts, legacy' THEN (e.access_account = 'legacy') ELSE false END) AND e.access_account IS NOT NULL AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+              "rawSql": "SELECT * FROM ( SELECT (CASE product WHEN 'idp' THEN 'Identity detection' WHEN 'overwatch' THEN 'OverWatch' ELSE product END)::text AS \"What\", (coalesce(user_name, hostname, alert_id))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', name, hostname, status))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM security_alerts WHERE (CASE ${focus:sqlstring} WHEN 'Identity alerts: high' THEN (product = 'idp' AND severity IN ('critical','high')) WHEN 'Identity alerts: medium' THEN (product = 'idp' AND severity = 'medium') WHEN 'Identity alerts: low' THEN (product = 'idp' AND severity = 'low') WHEN 'Threat-hunter alerts open (OverWatch)' THEN (product = 'overwatch') WHEN 'Open identity alerts of this type' THEN (product = 'idp' AND severity <> 'info' AND name = ${dkey:sqlstring}) ELSE false END) AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) UNION ALL SELECT ('Active host')::text AS \"What\", (a.hostname)::text AS \"Item\", (a.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id) THEN 'no vulnerability data' END))::text AS \"Detail\", (a.last_seen)::timestamptz AS \"When\" FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a WHERE (${focus:sqlstring} = 'Protected devices seen this week' OR (${focus:sqlstring} = 'Devices not checked for vulnerabilities' AND NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id))) AND a.site_label IN ($site) UNION ALL SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)'))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'broken: machine still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END END, x.mac_vendor, x.description))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'No sensor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor')) WHEN 'Devices with no site (Ungrouped)' THEN (x.site_label = 'Ungrouped') WHEN 'No sensor, this kind' THEN (x.source = 'falcon_unmanaged' AND CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END = ${dkey:sqlstring}) WHEN 'Network devices from this maker' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('vmware_nic', 'network_device') AND COALESCE(x.mac_vendor, '(unknown)') = ${dkey:sqlstring}) ELSE false END) AND NOT x.retired AND (${focus:sqlstring} = 'Devices with no site (Ungrouped)' OR x.site_label IN ($site)) UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(v.hostname, v.source_asset_id))::text AS \"Item\", (v.site_label)::text AS \"Site\", (v.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', v.title, v.risk_type, v.state, v.plugin_family))::text AS \"Detail\", (v.first_found)::timestamptz AS \"When\" FROM vuln_findings v WHERE (CASE ${focus:sqlstring} WHEN 'Potential risks to triage' THEN (v.risk_type = 'Potential') WHEN 'Confirmed risks open' THEN (v.risk_type IN ('Verified','UnpatchedTechnology','InfectedDevice')) WHEN 'Passwords stolen by malware (infostealer)' THEN (v.risk_type = 'InfectedDevice') WHEN 'Reopened risks' THEN (v.state = 'REOPENED') WHEN 'Potential risk' THEN (v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring}) ELSE false END) AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.site_label IN ($site) UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, 'site from ' || site_matched_by))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ((${focus:sqlstring} = 'Assets not matched by tag' AND site_matched_by <> 'hadrian_tag') OR (${focus:sqlstring} = 'Assets not seen in 30 days' AND (last_seen IS NULL OR last_seen < now() - interval '30 days'))) AND source = 'hadrian' AND NOT retired AND site_label IN ($site) UNION ALL SELECT ('Access account')::text AS \"What\", (coalesce(e.display_name, e.sam_account_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', e.sam_account_name, e.access_account, CASE WHEN e.enabled IS FALSE THEN 'disabled' END, CASE WHEN EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') THEN 'stale' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'Access accounts, enabled' THEN (e.enabled IS NOT FALSE) WHEN 'Access accounts, enabled and stale' THEN (e.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Access accounts, legacy and enabled' THEN (e.enabled IS NOT FALSE AND e.access_account = 'legacy') WHEN 'Access accounts for VPN' THEN (e.access_account = 'vpn') WHEN 'Access accounts for remote apps' THEN (e.access_account = 'rds') WHEN 'Access accounts for VPN and remote apps' THEN (e.access_account = 'vpn+rds') WHEN 'Access accounts, legacy' THEN (e.access_account = 'legacy') ELSE false END) AND e.access_account IS NOT NULL AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
             }
           ],
           "description": "What the number you clicked counts. **Hosts in Ungrouped** ignores the Site filter, as its tile does. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

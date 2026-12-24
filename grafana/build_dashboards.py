@@ -2116,15 +2116,15 @@ CONFIRMED = "('Verified','UnpatchedTechnology','InfectedDevice')"
 
 
 WORKLIST_HELP = {
-    "Active managed hosts (7d)": "Hosts with a Falcon sensor that checked in within 7 days.",
-    "Active hosts not assessed": "Active hosts Falcon has returned no vulnerability data for: blind spots in the "
+    "Protected devices seen this week": "Hosts with a Falcon sensor that checked in within 7 days.",
+    "Devices not checked for vulnerabilities": "Active hosts Falcon has returned no vulnerability data for: blind spots in the "
                                  "vulnerability figures.",
     "Coverage by site": "Per site: active hosts, how many are assessed, stale sensors and named machines missing a "
                         "sensor. Worst coverage first.",
-    "Network devices by MAC vendor": "Sensorless devices seen only on the network, grouped by network-card maker -- "
+    "Network devices by maker": "Sensorless devices seen only on the network, grouped by network-card maker -- "
                                      "a quick way to spot printers, phones, VMs and IoT.",
     "Confirmed risks open": "Open Hadrian risks that are verified, unpatched technology or infected devices.",
-    "Infostealer infections": "Open Hadrian infostealer findings: credentials of ours seen in malware logs.",
+    "Passwords stolen by malware (infostealer)": "Open Hadrian infostealer findings: credentials of ours seen in malware logs.",
     "External assets: not tag-matched or not recently seen": "Hadrian assets with no site tag (site guessed from "
                                                              "the domain) or not seen recently.",
     "Extra access accounts (enabled)": "Enabled second accounts in the shared domain used only for VPN or remote "
@@ -2134,13 +2134,13 @@ WORKLIST_HELP = {
     "By site": "Shared-domain access accounts per home site, by what they're used for.",
     "Accounts": "Every shared-domain access account; enabled and stale ones first.",
     "DMARC pass rate by sending domain (range)": "Per From domain in the range: volume, pass rate and failures.",
-    "Identity: high": "Open Falcon Identity Protection detections rated critical or high.",
-    "Identity: medium": "Open Falcon Identity Protection detections rated medium.",
-    "Identity: low": "Open low-severity identity detections -- mostly unusual logins and bad-reputation IPs; "
+    "Identity alerts: high": "Open Falcon Identity Protection detections rated critical or high.",
+    "Identity alerts: medium": "Open Falcon Identity Protection detections rated medium.",
+    "Identity alerts: low": "Open low-severity identity detections -- mostly unusual logins and bad-reputation IPs; "
                      "review in bulk rather than one by one.",
-    "OverWatch open": "Open alerts from CrowdStrike's OverWatch threat hunters, any severity.",
-    "Open identity detections by type": "Open identity detections (low and up) by detection name.",
-    "Detections to triage": "Open identity detections rated medium and up, plus OverWatch alerts, oldest first. "
+    "Threat-hunter alerts open (OverWatch)": "Open alerts from CrowdStrike's OverWatch threat hunters, any severity.",
+    "Open identity alerts by type": "Open identity detections (low and up) by detection name.",
+    "Alerts to triage": "Open identity detections rated medium and up, plus OverWatch alerts, oldest first. "
                             "Close them in the Falcon console; the next nightly pull clears them here.",
 }
 
@@ -2151,8 +2151,8 @@ def worklist():
            f"{HOVER}", h=2)
 
     b.row("Feed health")
-    b.table("Collectors (latest run each)", """
-        SELECT DISTINCT ON (collector) collector AS "Collector", status AS "Status",
+    b.table("Data feeds: latest run", """
+        SELECT DISTINCT ON (collector) collector AS "Feed", status AS "Status",
                started_at AS "Last run", round(EXTRACT(EPOCH FROM finished_at - started_at))::int AS "Seconds",
                (SELECT max(started_at) FROM collector_runs c2 WHERE c2.collector = r.collector AND c2.status = 'ok')
                    AS "Last success",
@@ -2167,42 +2167,43 @@ def worklist():
                     "panels and report figures are stale since 'Last success'.")
 
     open_det = "status IS DISTINCT FROM 'closed' AND site_label IN ($site)"
-    b.row("Detections awaiting triage", note="Identity Protection detections live in the **child CID's** console, "
-          "so they pile up unseen from the parent. Triage there (and OverWatch in the parent); the nightly digest "
-          "on Pushover lists new ones.")
-    b.stat("Identity: high", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' "
+    b.row("Alerts waiting to be triaged", note="Identity alerts live in the identity console (the **child CID**), "
+          "so they pile up unseen from the main one. Triage them there, and threat-hunter (OverWatch) alerts in the "
+          "main console; the nightly Pushover digest lists new ones.")
+    b.stat("Identity alerts: high", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' "
            f"AND severity IN ('critical','high') AND {open_det}", w=6, thresholds=BAD_UP)
-    b.stat("Identity: medium", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' AND severity = 'medium' "
+    b.stat("Identity alerts: medium", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' AND severity = 'medium' "
            f"AND {open_det}", w=6, thresholds=BAD_UP)
-    b.stat("Identity: low", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' AND severity = 'low' "
+    b.stat("Identity alerts: low", f"SELECT count(*) FROM security_alerts WHERE product = 'idp' AND severity = 'low' "
            f"AND {open_det}", w=6, thresholds=NEUTRAL)
-    b.stat("OverWatch open", f"SELECT count(*) FROM security_alerts WHERE product = 'overwatch' AND {open_det}",
+    b.stat("Threat-hunter alerts open (OverWatch)", f"SELECT count(*) FROM security_alerts WHERE product = 'overwatch' AND {open_det}",
            w=6, thresholds=BAD_UP)
-    b.table("Detections to triage", f"""
+    b.table("Alerts to triage", f"""
         SELECT created_at AS "Raised", severity AS "Severity",
                CASE product WHEN 'idp' THEN 'Identity' WHEN 'overwatch' THEN 'OverWatch' ELSE product END AS "From",
-               name AS "Detection", user_name AS "User", hostname AS "Host", site_label AS "Site",
+               name AS "Alert", user_name AS "User", hostname AS "Host", site_label AS "Site",
                floor(EXTRACT(EPOCH FROM now() - created_at) / 86400)::int AS "Days open", link AS "Link"
         FROM security_alerts
         WHERE {open_det} AND ((product = 'idp' AND severity IN ('critical','high','medium')) OR product = 'overwatch')
         ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END, created_at
         LIMIT 300""", w=16, h=9, overrides=[sev_cell(), bg("Days open")], links={"Link": "${__value.raw}"})
-    det_types = b.bars("Open identity detections by type", f"""
-        SELECT name AS "Detection", count(*) AS "Open" FROM security_alerts
+    det_types = b.bars("Open identity alerts by type", f"""
+        SELECT name AS "Alert", count(*) AS "Open" FROM security_alerts
         WHERE product = 'idp' AND severity <> 'info' AND {open_det} GROUP BY 1 ORDER BY 2 DESC LIMIT 12""",
            w=8, h=9, thresholds=[{"color": "orange", "value": None}])
 
-    b.row("Endpoint coverage", note="**Active** = sensor seen in the last 7 days. **Assessed** = Falcon has "
-          "returned vulnerability data for it. The gap is estate the vulnerability figures can't see.")
-    b.stat("Active managed hosts (7d)", f"SELECT count(*) FROM ({ACTIVE_HOSTS}) a WHERE site_label IN ($site)",
+    b.row("Endpoint coverage", note="**Seen this week** = the security sensor checked in within 7 days. "
+          "**Checked** = Falcon has returned vulnerability results for it. Anything not checked is invisible to "
+          "every vulnerability figure.")
+    b.stat("Protected devices seen this week", f"SELECT count(*) FROM ({ACTIVE_HOSTS}) a WHERE site_label IN ($site)",
            thresholds=NEUTRAL)
-    b.stat("Vulnerability assessment coverage", f"""
+    b.stat("Checked for vulnerabilities (%)", f"""
         SELECT 100.0 * count(*) FILTER (WHERE {ASSESSED_A}) / NULLIF(count(*), 0)
         FROM ({ACTIVE_HOSTS}) a WHERE a.site_label IN ($site)""", unit="percent", decimals=1,
            thresholds=GOOD_PCT,
            description="Active managed hosts Falcon has returned vulnerability data for. Everything below 100% is "
                        "estate the vuln figures can't see.")
-    b.stat("Active hosts not assessed", f"""
+    b.stat("Devices not checked for vulnerabilities", f"""
         SELECT count(*) FROM ({ACTIVE_HOSTS}) a
         WHERE a.site_label IN ($site) AND NOT {ASSESSED_A}""", thresholds=BAD_UP)
     b.stat("Sensors not reporting", """
@@ -2210,21 +2211,21 @@ def worklist():
           AND """ + sh.not_reporting_sql("x"), thresholds=BAD_UP,
            description="Managed hosts whose sensor is silent past its type's limit (" + sh.describe() + "). "
                        "The table below puts machines still in use first: those are unprotected.")
-    b.stat("Named machines missing a sensor", f"""
+    b.stat("Real machines with no sensor", f"""
         SELECT count(*) FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
           AND discovery_class IN {dc.sql_in(dc.NAMED_MACHINES)}""", thresholds=BAD_UP,
            description="AD computer accounts in active use (servers, workstations, DCs) with no Falcon sensor -- "
                        "Discover's unmanaged list minus duplicates, service accounts, appliances and stale objects. "
                        "Network-only devices are counted separately below.")
-    b.stat("Hosts in Ungrouped", """
+    b.stat("Devices with no site (Ungrouped)", """
         SELECT count(*) FROM assets WHERE NOT retired AND site_label = 'Ungrouped'""", thresholds=BAD_UP,
            description="Managed + unmanaged hosts no site rule matched (ignores the Site filter). Fix with "
                        "falcon_groups / ou_contains / hostname_regex in config.yaml.")
     coverage = b.table("Coverage by site", f"""
-        SELECT s.site_label AS "Site", COALESCE(a.active,0) AS "Active hosts",
-               COALESCE(a.assessed,0) AS "Assessed",
-               round(100.0 * COALESCE(a.assessed,0) / NULLIF(a.active,0), 1) AS "% assessed",
-               COALESCE(st.n,0) AS "Sensors not reporting", COALESCE(u.n,0) AS "Missing a sensor"
+        SELECT s.site_label AS "Site", COALESCE(a.active,0) AS "Seen this week",
+               COALESCE(a.assessed,0) AS "Checked",
+               round(100.0 * COALESCE(a.assessed,0) / NULLIF(a.active,0), 1) AS "% checked",
+               COALESCE(st.n,0) AS "Sensors not reporting", COALESCE(u.n,0) AS "No sensor"
         FROM dim_site s
         LEFT JOIN (SELECT site_label, count(*) AS active,
                           count(*) FILTER (WHERE {ASSESSED_A}) AS assessed
@@ -2234,9 +2235,9 @@ def worklist():
         LEFT JOIN (SELECT site_label, count(*) n FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired
                      AND discovery_class IN {dc.sql_in(dc.NAMED_MACHINES)} GROUP BY 1) u ON u.site_label = s.site_label
         WHERE s.site_label IN ($site)
-        ORDER BY "% assessed" NULLS LAST, "Active hosts" DESC""", w=10, h=10,
-            overrides=[thresh_bg("% assessed", GOOD_PCT)])
-    b.table("Active hosts with no vulnerability data", f"""
+        ORDER BY "% checked" NULLS LAST, "Seen this week" DESC""", w=10, h=10,
+            overrides=[thresh_bg("% checked", GOOD_PCT)])
+    b.table("Devices not yet checked for vulnerabilities", f"""
         SELECT a.hostname AS "Hostname", a.site_label AS "Site", a.product_type AS "Type",
                a.os_version AS "OS", a.sensor_version AS "Sensor", a.last_seen AS "Last seen",
                array_to_string(a.groups, ', ') AS "Host groups"
@@ -2246,7 +2247,7 @@ def worklist():
             description="Compare sensor version, host groups and policy against assessed hosts to find what "
                         "Exposure Management isn't covering.")
 
-    b.row("Missing endpoints")
+    b.row("Devices missing protection")
     b.table("Sensors not reporting", """
         SELECT CASE WHEN """ + sh.in_use_sql("x") + """ THEN 'Broken: machine still in use'
                     ELSE 'Probably off or retired' END AS "Likely",
@@ -2260,19 +2261,19 @@ def worklist():
             overrides=[bg("Days silent", "continuous-YlRd")],
             description="Broken (machine still logging on): fix the sensor first -- it's unprotected. "
                         "Probably off or retired: confirm, then remove from Falcon.")
-    classes = b.table("Unmanaged assets by class", f"""
-        SELECT {dc.sql_case()} AS "Class", count(*) AS "Assets",
+    classes = b.table("Devices with no sensor, by kind", f"""
+        SELECT {dc.sql_case()} AS "Kind", count(*) AS "Devices",
                CASE WHEN discovery_class IN {dc.sql_in(dc.ACTIONABLE)} THEN 'Yes' ELSE 'No' END AS "Needs a sensor?",
                {dc.sql_case(part=1)} AS "What to do"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
         GROUP BY discovery_class
-        ORDER BY "Needs a sensor?" DESC, "Assets" DESC""", w=12, h=10,
+        ORDER BY "Needs a sensor?" DESC, "Devices" DESC""", w=12, h=10,
             description="Discover's unmanaged list, sorted into real machines without a sensor vs records that "
                         "aren't missing endpoints at all. Classified by collectors/falcon_hosts.py.")
 
     b.row("Missing sensors: named machines")
     b.table("Servers, DCs and workstations with no sensor (AD accounts in use)", f"""
-        SELECT hostname AS "Hostname", {dc.sql_case()} AS "Class", site_label AS "Site",
+        SELECT hostname AS "Hostname", {dc.sql_case()} AS "Kind", site_label AS "Site",
                os_version AS "OS", last_seen AS "Last AD logon", description AS "AD description",
                ad_created::date AS "AD account created", domain AS "Domain"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
@@ -2285,9 +2286,9 @@ def worklist():
                         "renamed managed host -- check the name in Falcon first.")
 
     b.row("Missing sensors: devices seen on the network")
-    b.table("Network devices with no sensor (passive discovery)", f"""
-        SELECT COALESCE(hostname, '(no hostname)') AS "Hostname", {dc.sql_case()} AS "Class",
-               COALESCE(mac_vendor, '?') AS "MAC vendor", array_to_string(ips, ', ') AS "IPs",
+    b.table("Network devices with no sensor (seen on the network)", f"""
+        SELECT COALESCE(hostname, '(no hostname)') AS "Hostname", {dc.sql_case()} AS "Kind",
+               COALESCE(mac_vendor, '?') AS "Maker", array_to_string(ips, ', ') AS "IPs",
                array_to_string(mac_addresses, ', ') AS "MACs", site_label AS "Site", last_seen AS "Last seen"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
           AND discovery_class IN ('vmware_nic', 'network_device')
@@ -2295,16 +2296,16 @@ def worklist():
             description="Seen talking on the network by managed sensors, no AD account. VMware MACs are VMs "
                         "without a sensor or ESXi management interfaces; Dell/Intel/HP/Lenovo NICs are often PCs; "
                         "printers, phones and IoT can't take a sensor.")
-    vendors = b.table("Network devices by MAC vendor", """
-        SELECT COALESCE(mac_vendor, '(unknown)') AS "MAC vendor", count(*) AS "Devices",
+    vendors = b.table("Network devices by maker", """
+        SELECT COALESCE(mac_vendor, '(unknown)') AS "Maker", count(*) AS "Devices",
                count(*) FILTER (WHERE hostname IS NOT NULL) AS "With hostname"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
           AND discovery_class IN ('vmware_nic', 'network_device')
         GROUP BY 1 ORDER BY 2 DESC""", w=8, h=12)
 
     b.row("Not missing endpoints (AD cleanup)", collapsed=True)
-    b.table("Discover records that aren't unsensored machines", f"""
-        SELECT hostname AS "Hostname", {dc.sql_case()} AS "Class", managed_twin AS "Managed host",
+    b.table("Records that aren't missing devices", f"""
+        SELECT hostname AS "Hostname", {dc.sql_case()} AS "Kind", managed_twin AS "Managed host",
                site_label AS "Site", os_version AS "OS", ad_enabled AS "AD enabled", last_seen AS "Last AD logon",
                description AS "AD description"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
@@ -2314,7 +2315,7 @@ def worklist():
                         "appliances, cluster/listener names, disabled or stale AD accounts. No sensor needed; "
                         "disabled/stale ones are AD cleanup.")
 
-    b.row("External attack surface (Hadrian) hygiene", note="Keeping Hadrian's picture accurate: assets "
+    b.row("Internet-facing systems (Hadrian): triage and tidy-up", note="Keeping Hadrian's picture accurate: assets "
           "without a site tag, and assets it hasn't seen lately (gone, or moved?).")
     b.stat("Potential risks to triage", f"""
         SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state IN ('OPEN','REOPENED')
@@ -2323,7 +2324,7 @@ def worklist():
     b.stat("Confirmed risks open", f"""
         SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state IN ('OPEN','REOPENED')
           AND risk_type IN {CONFIRMED} AND site_label IN ($site)""", thresholds=BAD_UP)
-    b.stat("Infostealer infections", """
+    b.stat("Passwords stolen by malware (infostealer)", """
         SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state IN ('OPEN','REOPENED')
           AND risk_type = 'InfectedDevice' AND site_label IN ($site)""", thresholds=BAD_UP)
     b.stat("Assets not matched by tag", """
@@ -2349,7 +2350,7 @@ def worklist():
                                            WHEN 'Low' THEN 4 ELSE 5 END, count(*) DESC""", w=14, h=10,
             overrides=[sev_cell("Severity")],
             description="Grouped so one decision clears many: confirm or dismiss each title across its assets.")
-    b.table("Infostealer infections", """
+    b.table("Passwords stolen by malware (infostealer)", """
         SELECT title AS "Infection", site_label AS "Site", hostname AS "Asset", first_found::date AS "First seen",
                state AS "State"
         FROM vuln_findings WHERE source = 'hadrian' AND state IN ('OPEN','REOPENED')
@@ -2415,7 +2416,7 @@ def worklist():
         FROM identity_entities e WHERE {ACC}
         ORDER BY enabled IS FALSE, NOT {STALE}, site_label, display_name""", w=14, h=10)
 
-    b.row("DMARC (parsedmarc)", collapsed=True)
+    b.row("Mail sent in our name (DMARC)", collapsed=True)
     b.text("Populates once the **dmarc** collector is enabled and can reach the parsedmarc OpenSearch "
            "(`collectors.dmarc.opensearch_url` in config.yaml). Until then these panels are empty -- check "
            "**Feed health** above for its last error.", h=3)
@@ -2439,21 +2440,21 @@ def worklist():
           "table, or a detection-type bar, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"
     nr = sh.not_reporting_sql("x")
-    det_focus = {"Identity: high": "product = 'idp' AND severity IN ('critical','high')",
-                 "Identity: medium": "product = 'idp' AND severity = 'medium'",
-                 "Identity: low": "product = 'idp' AND severity = 'low'", "OverWatch open": "product = 'overwatch'",
-                 "Open identity detections of this type": "product = 'idp' AND severity <> 'info' AND name = $KEY"}
+    det_focus = {"Identity alerts: high": "product = 'idp' AND severity IN ('critical','high')",
+                 "Identity alerts: medium": "product = 'idp' AND severity = 'medium'",
+                 "Identity alerts: low": "product = 'idp' AND severity = 'low'", "Threat-hunter alerts open (OverWatch)": "product = 'overwatch'",
+                 "Open identity alerts of this type": "product = 'idp' AND severity <> 'info' AND name = $KEY"}
     host_focus = {"Sensors not reporting": f"x.source = 'falcon' AND {nr}",
-                  "Missing a sensor": f"x.source = 'falcon_unmanaged' AND x.discovery_class IN "
+                  "No sensor": f"x.source = 'falcon_unmanaged' AND x.discovery_class IN "
                                       f"{dc.sql_in(dc.NAMED_MACHINES)}",
-                  "Hosts in Ungrouped": "x.site_label = 'Ungrouped'",
-                  "Unmanaged of this class": f"x.source = 'falcon_unmanaged' AND {dc.sql_case('x.discovery_class')} = $KEY",
-                  "Network devices from this vendor": "x.source = 'falcon_unmanaged' AND x.discovery_class IN "
+                  "Devices with no site (Ungrouped)": "x.site_label = 'Ungrouped'",
+                  "No sensor, this kind": f"x.source = 'falcon_unmanaged' AND {dc.sql_case('x.discovery_class')} = $KEY",
+                  "Network devices from this maker": "x.source = 'falcon_unmanaged' AND x.discovery_class IN "
                                                       "('vmware_nic', 'network_device') AND "
                                                       "COALESCE(x.mac_vendor, '(unknown)') = $KEY"}
     risk_focus = {"Potential risks to triage": "v.risk_type = 'Potential'",
                   "Confirmed risks open": f"v.risk_type IN {CONFIRMED}",
-                  "Infostealer infections": "v.risk_type = 'InfectedDevice'", "Reopened risks": "v.state = 'REOPENED'",
+                  "Passwords stolen by malware (infostealer)": "v.risk_type = 'InfectedDevice'", "Reopened risks": "v.state = 'REOPENED'",
                   "Potential risk": "v.risk_type = 'Potential' AND v.title = $KEY"}
     acc_focus = {"Access accounts, enabled": "e.enabled IS NOT FALSE",
                  "Access accounts, enabled and stale": f"e.enabled IS NOT FALSE AND {STALE}",
@@ -2470,7 +2471,7 @@ def worklist():
         item_cols("'Active host'", "a.hostname", "a.site_label", "NULL", 1,
                   f"concat_ws(' · ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT "
                   f"{ASSESSED_A} THEN 'no vulnerability data' END)", "a.last_seen")
-        + f" FROM ({ACTIVE_HOSTS}) a WHERE ({F} = 'Active managed hosts' OR ({F} = 'Active hosts not assessed' "
+        + f" FROM ({ACTIVE_HOSTS}) a WHERE ({F} = 'Protected devices seen this week' OR ({F} = 'Devices not checked for vulnerabilities' "
           f"AND NOT {ASSESSED_A})) AND a.site_label IN ($site)",
         item_cols("CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END",
                   "coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)')", "x.site_label",
@@ -2479,7 +2480,7 @@ def worklist():
                   "still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN "
                   f"{dc.sql_case('x.discovery_class')} END, x.mac_vendor, x.description)", "x.last_seen")
         + f" FROM assets x WHERE ({focus_case(host_focus)}) AND NOT x.retired "
-          f"AND ({F} = 'Hosts in Ungrouped' OR x.site_label IN ($site))",
+          f"AND ({F} = 'Devices with no site (Ungrouped)' OR x.site_label IN ($site))",
         item_cols("'External risk'", "coalesce(v.hostname, v.source_asset_id)", "v.site_label", "v.severity", 1,
                   "concat_ws(' · ', v.title, v.risk_type, v.state, v.plugin_family)", "v.first_found")
         + f" FROM vuln_findings v WHERE ({focus_case(risk_focus)}) AND v.source = 'hadrian' "
@@ -2496,24 +2497,24 @@ def worklist():
     ], "What the number you clicked counts. **Hosts in Ungrouped** ignores the Site filter, as its tile does.")
     W = "secops-worklist"
     link_tiles(b, W, drill["id"], {
-        "Identity: high": "Identity: high", "Identity: medium": "Identity: medium", "Identity: low": "Identity: low",
-        "OverWatch open": "OverWatch open", "Active managed hosts (7d)": "Active managed hosts",
-        "Vulnerability assessment coverage": "Active hosts not assessed",
-        "Active hosts not assessed": "Active hosts not assessed", "Sensors not reporting": "Sensors not reporting",
-        "Named machines missing a sensor": "Missing a sensor", "Hosts in Ungrouped": "Hosts in Ungrouped",
+        "Identity alerts: high": "Identity alerts: high", "Identity alerts: medium": "Identity alerts: medium", "Identity alerts: low": "Identity alerts: low",
+        "Threat-hunter alerts open (OverWatch)": "Threat-hunter alerts open (OverWatch)", "Protected devices seen this week": "Protected devices seen this week",
+        "Checked for vulnerabilities (%)": "Devices not checked for vulnerabilities",
+        "Devices not checked for vulnerabilities": "Devices not checked for vulnerabilities", "Sensors not reporting": "Sensors not reporting",
+        "Real machines with no sensor": "No sensor", "Devices with no site (Ungrouped)": "Devices with no site (Ungrouped)",
         "Potential risks to triage": "Potential risks to triage", "Confirmed risks open": "Confirmed risks open",
-        "Infostealer infections": "Infostealer infections", "Assets not matched by tag": "Assets not matched by tag",
+        "Passwords stolen by malware (infostealer)": "Passwords stolen by malware (infostealer)", "Assets not matched by tag": "Assets not matched by tag",
         "Assets not seen in 30 days": "Assets not seen in 30 days", "Reopened risks": "Reopened risks",
         "Extra access accounts (enabled)": "Access accounts, enabled",
         "Enabled but unused (stale)": "Access accounts, enabled and stale",
         "Legacy (no VPN or remote-app group)": "Access accounts, legacy and enabled"})
-    cell_links(det_types, W, drill["id"], {"Open": "Open identity detections of this type"}, dkey_col="Detection",
+    cell_links(det_types, W, drill["id"], {"Open": "Open identity alerts of this type"}, dkey_col="Alert",
                noun="the detections")
-    cell_links(coverage, W, drill["id"], {"Active hosts": "Active managed hosts",
-               "% assessed": "Active hosts not assessed", "Sensors not reporting": "Sensors not reporting",
-               "Missing a sensor": "Missing a sensor"}, site_col="Site", noun="the machines")
-    cell_links(classes, W, drill["id"], {"Assets": "Unmanaged of this class"}, dkey_col="Class", noun="the devices")
-    cell_links(vendors, W, drill["id"], {"Devices": "Network devices from this vendor"}, dkey_col="MAC vendor",
+    cell_links(coverage, W, drill["id"], {"Seen this week": "Protected devices seen this week",
+               "% checked": "Devices not checked for vulnerabilities", "Sensors not reporting": "Sensors not reporting",
+               "No sensor": "No sensor"}, site_col="Site", noun="the machines")
+    cell_links(classes, W, drill["id"], {"Devices": "No sensor, this kind"}, dkey_col="Kind", noun="the devices")
+    cell_links(vendors, W, drill["id"], {"Devices": "Network devices from this maker"}, dkey_col="Maker",
                noun="the devices")
     cell_links(triage, W, drill["id"], {"Open": "Potential risk"}, dkey_col="Risk", noun="the assets")
     cell_links(acc_site, W, drill["id"], {"VPN": "Access accounts for VPN",
@@ -2969,14 +2970,14 @@ def vuln():
 #  6. Servers (infrastructure, applications and database teams)
 # =====================================================================
 SERVERS_HELP = {
-    "Servers (active 7d)": "Servers and domain controllers with a Falcon sensor seen in the last 7 days.",
+    "Servers seen this week": "Servers and domain controllers with a Falcon sensor seen in the last 7 days.",
     "Not patched 35+ days": "Servers whose last patch Falcon confirmed was more than 35 days ago: they've missed "
                             "at least one monthly cycle.",
     "Not patched 90+ days": "Servers with no confirmed patch in 90+ days: three or more monthly cycles missed.",
     "Reboot pending": "Patched but waiting on a restart before the patch takes effect.",
-    "Up 35+ days": "Servers not restarted in 35+ days. Windows cumulative updates need a restart, so long uptime "
+    "Not restarted in 35+ days": "Servers not restarted in 35+ days. Windows cumulative updates need a restart, so long uptime "
                    "usually means patches installed but not applied.",
-    "Unsupported OS": "Servers on an operating system the vendor no longer patches.",
+    "Out-of-support OS": "Servers on an operating system the vendor no longer patches.",
     "Days since last confirmed patch": "Servers by how long since Falcon last confirmed a patch installed.",
     "Patching by OS version": "Per OS version: how long since its servers were patched, how many have missed "
                               "a cycle, are waiting on a reboot or have no patch data (Falcon's patch status covers "
@@ -3025,7 +3026,7 @@ SRV_FOCUS = {
 }
 SRV_OS_DRILL = {"Servers": "On this OS", "Not patched 35+ d": "On this OS, not patched 35+ days",
                 "90+ d": "On this OS, not patched 90+ days", "Reboot pending": "On this OS, reboot pending",
-                "Up 35+ d": "On this OS, up 35+ days", "No patch data": "On this OS, no patch data"}
+                "Not restarted 35+ d": "On this OS, up 35+ days", "No patch data": "On this OS, no patch data"}
 DAYS_UP = "floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int"
 DB_FAMILIES = ("'Microsoft SQL & Data Platform', 'PostgreSQL', 'MySQL / MariaDB', 'Oracle Database', "
                "'Java Runtime (JRE/JDK)', 'Apache Tomcat', 'Microsoft .NET Core / ASP.NET', 'Java / Middleware - Log4j', "
@@ -3046,16 +3047,16 @@ def servers():
           "but not yet applied. Falcon's patch tracking starts 2 Sep 2025, so the longest figure (~400+ days) "
           "means nothing confirmed since then -- it may be longer.")
     days_bands = [{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 25}]
-    b.stat("Servers (active 7d)", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE}", thresholds=NEUTRAL)
+    b.stat("Servers seen this week", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE}", thresholds=NEUTRAL)
     b.stat("Not patched 35+ days", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} "
            "AND p.last_patch_confirmed < now() - interval '35 days'", thresholds=days_bands)
     b.stat("Not patched 90+ days", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} "
            "AND p.last_patch_confirmed < now() - interval '90 days'", thresholds=BAD_UP)
     b.stat("Reboot pending", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} AND p.reboot_required",
            thresholds=BAD_UP)
-    b.stat("Up 35+ days", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} "
+    b.stat("Not restarted in 35+ days", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} "
            "AND a.last_reboot < now() - interval '35 days'", thresholds=days_bands)
-    b.stat("Unsupported OS", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} AND i.os_is_eol", thresholds=BAD_UP)
+    b.stat("Out-of-support OS", f"SELECT count(*) FROM {SRV_BASE} WHERE {SRV_WHERE} AND i.os_is_eol", thresholds=BAD_UP)
     b.bars("Days since last confirmed patch", f"""
         SELECT band AS "Last patched", count(*) AS "Servers" FROM (
           SELECT CASE WHEN p.last_patch_confirmed IS NULL THEN '6 never / unknown'
@@ -3070,28 +3071,29 @@ def servers():
                count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '35 days') AS "Not patched 35+ d",
                count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '90 days') AS "90+ d",
                count(*) FILTER (WHERE p.reboot_required) AS "Reboot pending",
-               count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS "Up 35+ d",
+               count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS "Not restarted 35+ d",
                count(*) FILTER (WHERE p.last_patch_confirmed IS NULL) AS "No patch data"
         FROM {SRV_BASE} WHERE {SRV_WHERE}
         GROUP BY 1 ORDER BY 2 DESC""", w=16, h=8, overrides=[bg("Median days since patched")])
 
-    b.row("Servers", note="One row per active server. **Crit / High / KEV** = open vulnerabilities from the last "
-          "nightly rollup. Use the column filters (funnel icon) to cut to one team's servers.")
+    b.row("Servers", note="One row per active server. **Crit / High / Known exploited** = open weaknesses as at "
+          "last night (known exploited = attackers are using it now: fix first). Use the column filters (funnel "
+          "icon) to cut to one team's servers.")
     b.table("Servers", f"""
         SELECT a.hostname AS "Server", a.site_label AS "Site", a.os_version AS "OS", a.kernel_version AS "Build",
                {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending",
-               p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days up",
-               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV", {EXP_LABEL} AS "Exposure",
+               p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days since restart",
+               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "Known exploited", {EXP_LABEL} AS "Exposure",
                i.disk_used_pct AS "Disk %", i.cpu_avg_pct AS "CPU avg %", i.mem_avg_pct AS "Mem avg %",
-               CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS "Type",
-               a.model AS "Model", a.ous[1] AS "OU", a.last_login_user AS "Last login"
+               CASE WHEN a.product_type = 'domain_controller' THEN 'Domain controller' ELSE i.form_factor END AS "Type",
+               a.model AS "Model", a.ous[1] AS "AD location (OU)", a.last_login_user AS "Last login"
         FROM {SRV_BASE} WHERE {SRV_WHERE}
         ORDER BY p.last_patch_confirmed NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 1500""", h=14,
             overrides=[thresh_bg("Days since patched", [{"color": "transparent", "value": None},
                                                         {"color": "orange", "value": 36}, {"color": "red", "value": 91}]),
-                       thresh_bg("Days up", [{"color": "transparent", "value": None},
+                       thresh_bg("Days since restart", [{"color": "transparent", "value": None},
                                              {"color": "orange", "value": 36}, {"color": "red", "value": 91}]),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
                        thresh_bg("Disk %", [{"color": "transparent", "value": None},
                                             {"color": "orange", "value": 85}, {"color": "red", "value": 95}]),
                        exp_cell()])
@@ -3103,17 +3105,17 @@ def servers():
                     f"AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND {exp_aid('a.source_asset_id')}")
     srv_fixes = b.table("Top missing fixes on servers", f"""
         SELECT vf.fix_title AS "Fix", max(vf.product_family) AS "Product",
-               count(DISTINCT vf.source_asset_id) AS "Servers", count(*) AS "Crit/high findings",
+               count(DISTINCT vf.source_asset_id) AS "Servers", count(*) AS "Critical/high vulnerabilities",
                count(*) FILTER (WHERE vf.severity = 'critical') AS "Critical"
         FROM {srv_findings} AND vf.fix_title IS NOT NULL
         GROUP BY 1 ORDER BY 3 DESC, 4 DESC LIMIT 25""", w=12, h=10, overrides=[bg("Servers")])
     srv_apps = b.table("Applications on servers", f"""
-        SELECT vf.product_family AS "Product family", count(DISTINCT vf.source_asset_id) AS "Servers",
+        SELECT vf.product_family AS "Product", count(DISTINCT vf.source_asset_id) AS "Servers",
                count(*) FILTER (WHERE vf.severity = 'critical') AS "Critical", count(*) FILTER (WHERE vf.severity = 'high') AS "High"
         FROM {srv_findings} AND vf.product_family NOT LIKE 'Microsoft Windows OS%%'
         GROUP BY 1 ORDER BY 2 DESC LIMIT 25""".replace("%%", "%"), w=12, h=10, overrides=[bg("Servers")])
     b.table("Database and middleware servers", f"""
-        SELECT x.hostname AS "Server", x.site_label AS "Site", x.products AS "Products with crit/high",
+        SELECT x.hostname AS "Server", x.site_label AS "Site", x.products AS "Products with critical/high",
                x.crit AS "Critical", x.high AS "High",
                floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS "Days since patched"
         FROM (SELECT a.source_asset_id, a.hostname, a.site_label, string_agg(DISTINCT vf.product_family, ', ') AS products,
@@ -3130,24 +3132,24 @@ def servers():
     drill = b.table("Servers behind a number", f"""
         SELECT a.hostname AS "Server", a.site_label AS "Site", a.os_version AS "OS",
                {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending",
-               p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days up",
-               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV", {EXP_LABEL} AS "Exposure",
-               CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS "Type",
-               a.last_seen::date AS "Last seen", a.ous[1] AS "OU"
+               p.pending_patches AS "Pending patches", {DAYS_UP} AS "Days since restart",
+               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "Known exploited", {EXP_LABEL} AS "Exposure",
+               CASE WHEN a.product_type = 'domain_controller' THEN 'Domain controller' ELSE i.form_factor END AS "Type",
+               a.last_seen::date AS "Last seen", a.ous[1] AS "AD location (OU)"
         FROM {SRV_BASE} WHERE {SRV_ANY} AND {focus_case(SRV_FOCUS)}
         ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST
         LIMIT 3000""", h=12,
             overrides=[thresh_bg("Days since patched", [{"color": "transparent", "value": None},
                                                         {"color": "orange", "value": 36}, {"color": "red", "value": 91}]),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
     drill["title"] = "Servers behind a number: ${focus} ${dkey}"
     drill["description"] = ("The servers counted in the cell you clicked. Opened directly it's empty: click a "
                             "count above. " + EXPORT_HINT)
     drill_links(by_os, "secops-servers", drill["id"], SRV_OS_DRILL, {"dkey": fld("OS")}, noun="these servers")
     drill_links(srv_fixes, "secops-servers", drill["id"], {c: "Missing this fix" for c in
-                ("Servers", "Crit/high findings", "Critical")}, {"dkey": fld("Fix")}, noun="these servers")
+                ("Servers", "Critical/high vulnerabilities", "Critical")}, {"dkey": fld("Fix")}, noun="these servers")
     drill_links(srv_apps, "secops-servers", drill["id"], {c: "Running this product" for c in
-                ("Servers", "Critical", "High")}, {"dkey": fld("Product family")}, noun="these servers")
+                ("Servers", "Critical", "High")}, {"dkey": fld("Product")}, noun="these servers")
 
     b.row("Capacity and health", collapsed=True,
           note="From Falcon's system insights (refreshed nightly): disk is the fullest "
@@ -3170,23 +3172,23 @@ def servers():
 
     b.row("Domain controllers", collapsed=True)
     b.table("Domain controllers", f"""
-        SELECT a.hostname AS "DC", a.site_label AS "Site", a.os_version AS "OS", a.kernel_version AS "Build",
-               {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending", {DAYS_UP} AS "Days up",
-               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "KEV", i.os_is_eol AS "Unsupported OS"
+        SELECT a.hostname AS "Domain controller", a.site_label AS "Site", a.os_version AS "OS", a.kernel_version AS "Build",
+               {DAYS_PATCHED} AS "Days since patched", p.reboot_required AS "Reboot pending", {DAYS_UP} AS "Days since restart",
+               r.open_critical AS "Crit", r.open_high AS "High", r.open_kev_count AS "Known exploited", i.os_is_eol AS "Out-of-support OS"
         FROM {SRV_BASE} WHERE {SRV_WHERE} AND a.product_type = 'domain_controller'
         ORDER BY i.os_is_eol DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST""", h=10,
             overrides=[thresh_bg("Days since patched", [{"color": "transparent", "value": None},
                                                         {"color": "orange", "value": 36}, {"color": "red", "value": 91}]),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
 
     b.row("No sensor", collapsed=True,
           note="Machines Falcon Discover found that are confirmed real and in use but have no sensor: "
           "not patch-tracked, not scanned, not protected, so they're in none of the panels above. Network-only "
           "devices (unconfirmed) are on the Endpoint dashboard.")
     b.table("Servers with no sensor", f"""
-        SELECT COALESCE(hostname, '(no hostname)') AS "Name", {dc.sql_case()} AS "Class", site_label AS "Site",
+        SELECT COALESCE(hostname, '(no hostname)') AS "Name", {dc.sql_case()} AS "Kind", site_label AS "Site",
                os_version AS "OS", last_seen::date AS "Last AD logon", ad_created::date AS "AD account created",
-               array_to_string(ips, ', ') AS "IPs", description AS "AD description", ous[1] AS "OU"
+               array_to_string(ips, ', ') AS "IPs", description AS "AD description", ous[1] AS "AD location (OU)"
         FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site)
           AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'cloud_no_sensor')
         ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2

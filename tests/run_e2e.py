@@ -2356,11 +2356,11 @@ def main() -> int:
         ("secops-external.json", "Behind a number", "Count", 6, set(), set(), {},
          {"External asset inventory": ("Open risks",)}),
         ("secops-worklist.json", "Behind a number", "Count", 19, set(), set(), {
-            "Vulnerability assessment coverage": f"SELECT count(*) FROM ({bd.ACTIVE_HOSTS}) a WHERE a.{S} "
+            "Checked for vulnerabilities (%)": f"SELECT count(*) FROM ({bd.ACTIVE_HOSTS}) a WHERE a.{S} "
                                                  f"AND NOT {bd.ASSESSED_A}"},
-         {"Open identity detections by type": ("Open",), "Unmanaged assets by class": ("Assets",),
-          "Network devices by MAC vendor": ("Devices",), "Triage queue: potential risks by title": ("Open",),
-          "Coverage by site": ("Active hosts", "Sensors not reporting", "Missing a sensor"),
+         {"Open identity alerts by type": ("Open",), "Devices with no sensor, by kind": ("Devices",),
+          "Network devices by maker": ("Devices",), "Triage queue: potential risks by title": ("Open",),
+          "Coverage by site": ("Seen this week", "Sensors not reporting", "No sensor"),
           "By site": ("VPN", "Remote apps", "VPN + remote apps", "Legacy", "Enabled", "Enabled + stale")}),
     ]
     for fname, prefix, col, want, rows_tiles, skip, numerators, tables in DRILLS:

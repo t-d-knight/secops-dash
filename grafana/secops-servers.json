@@ -181,7 +181,7 @@
         {
           "id": 5,
           "type": "stat",
-          "title": "Servers (active 7d)",
+          "title": "Servers seen this week",
           "gridPos": {
             "x": 0,
             "y": 7,
@@ -413,7 +413,7 @@
         {
           "id": 9,
           "type": "stat",
-          "title": "Up 35+ days",
+          "title": "Not restarted in 35+ days",
           "gridPos": {
             "x": 16,
             "y": 7,
@@ -473,7 +473,7 @@
         {
           "id": 10,
           "type": "stat",
-          "title": "Unsupported OS",
+          "title": "Out-of-support OS",
           "gridPos": {
             "x": 20,
             "y": 7,
@@ -710,7 +710,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Up 35+ d"
+                  "options": "Not restarted 35+ d"
                 },
                 "properties": [
                   {
@@ -755,7 +755,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT a.os_version AS \"OS\", count(*) AS \"Servers\", percentile_disc(0.5) WITHIN GROUP (ORDER BY floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int) AS \"Median days since patched\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '35 days') AS \"Not patched 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '90 days') AS \"90+ d\", count(*) FILTER (WHERE p.reboot_required) AS \"Reboot pending\", count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS \"Up 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed IS NULL) AS \"No patch data\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END GROUP BY 1 ORDER BY 2 DESC"
+              "rawSql": "SELECT a.os_version AS \"OS\", count(*) AS \"Servers\", percentile_disc(0.5) WITHIN GROUP (ORDER BY floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int) AS \"Median days since patched\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '35 days') AS \"Not patched 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '90 days') AS \"90+ d\", count(*) FILTER (WHERE p.reboot_required) AS \"Reboot pending\", count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS \"Not restarted 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed IS NULL) AS \"No patch data\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END GROUP BY 1 ORDER BY 2 DESC"
             }
           ],
           "description": "Per OS version: how long since its servers were patched, how many have missed a cycle, are waiting on a reboot or have no patch data (Falcon's patch status covers Windows). The exact build per server is in the Servers table."
@@ -787,7 +787,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "One row per active server. **Crit / High / KEV** = open vulnerabilities from the last nightly rollup. Use the column filters (funnel icon) to cut to one team's servers."
+        "content": "One row per active server. **Crit / High / Known exploited** = open weaknesses as at last night (known exploited = attackers are using it now: fix first). Use the column filters (funnel icon) to cut to one team's servers."
       }
     },
     {
@@ -865,7 +865,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Days up"
+              "options": "Days since restart"
             },
             "properties": [
               {
@@ -920,7 +920,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "KEV"
+              "options": "Known exploited"
             },
             "properties": [
               {
@@ -1076,7 +1076,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", i.disk_used_pct AS \"Disk %\", i.cpu_avg_pct AS \"CPU avg %\", i.mem_avg_pct AS \"Mem avg %\", CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS \"Type\", a.model AS \"Model\", a.ous[1] AS \"OU\", a.last_login_user AS \"Last login\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END ORDER BY p.last_patch_confirmed NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 1500"
+          "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days since restart\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"Known exploited\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", i.disk_used_pct AS \"Disk %\", i.cpu_avg_pct AS \"CPU avg %\", i.mem_avg_pct AS \"Mem avg %\", CASE WHEN a.product_type = 'domain_controller' THEN 'Domain controller' ELSE i.form_factor END AS \"Type\", a.model AS \"Model\", a.ous[1] AS \"AD location (OU)\", a.last_login_user AS \"Last login\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END ORDER BY p.last_patch_confirmed NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 1500"
         }
       ],
       "description": "Every active server, worst-patched first. Sort or filter any column; Site and OU help find the owning team."
@@ -1185,7 +1185,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Crit/high findings"
+              "options": "Critical/high vulnerabilities"
             },
             "properties": [
               {
@@ -1230,7 +1230,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT vf.fix_title AS \"Fix\", max(vf.product_family) AS \"Product\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) AS \"Crit/high findings\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\" FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.fix_title IS NOT NULL GROUP BY 1 ORDER BY 3 DESC, 4 DESC LIMIT 25"
+          "rawSql": "SELECT vf.fix_title AS \"Fix\", max(vf.product_family) AS \"Product\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) AS \"Critical/high vulnerabilities\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\" FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.fix_title IS NOT NULL GROUP BY 1 ORDER BY 3 DESC, 4 DESC LIMIT 25"
         }
       ],
       "description": "The fixes that would close the most critical/high findings on servers, by how many servers each applies to."
@@ -1302,7 +1302,7 @@
                 "value": [
                   {
                     "title": "List these servers (running this product)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product family\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
+                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
                   }
                 ]
               }
@@ -1319,7 +1319,7 @@
                 "value": [
                   {
                     "title": "List these servers (running this product)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product family\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
+                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
                   }
                 ]
               }
@@ -1336,7 +1336,7 @@
                 "value": [
                   {
                     "title": "List these servers (running this product)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product family\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
+                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=Running%20this%20product&viewPanel=23"
                   }
                 ]
               }
@@ -1356,7 +1356,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT vf.product_family AS \"Product family\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\", count(*) FILTER (WHERE vf.severity = 'high') AS \"High\" FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.product_family NOT LIKE 'Microsoft Windows OS%' GROUP BY 1 ORDER BY 2 DESC LIMIT 25"
+          "rawSql": "SELECT vf.product_family AS \"Product\", count(DISTINCT vf.source_asset_id) AS \"Servers\", count(*) FILTER (WHERE vf.severity = 'critical') AS \"Critical\", count(*) FILTER (WHERE vf.severity = 'high') AS \"High\" FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.product_family NOT LIKE 'Microsoft Windows OS%' GROUP BY 1 ORDER BY 2 DESC LIMIT 25"
         }
       ],
       "description": "Critical/high findings on servers by product family, excluding the Windows OS itself: what the applications and database teams own."
@@ -1431,7 +1431,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT x.hostname AS \"Server\", x.site_label AS \"Site\", x.products AS \"Products with crit/high\", x.crit AS \"Critical\", x.high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\" FROM (SELECT a.source_asset_id, a.hostname, a.site_label, string_agg(DISTINCT vf.product_family, ', ') AS products, count(*) FILTER (WHERE vf.severity = 'critical') AS crit, count(*) FILTER (WHERE vf.severity = 'high') AS high FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.product_family IN ('Microsoft SQL & Data Platform', 'PostgreSQL', 'MySQL / MariaDB', 'Oracle Database', 'Java Runtime (JRE/JDK)', 'Apache Tomcat', 'Microsoft .NET Core / ASP.NET', 'Java / Middleware - Log4j', 'Apache HTTP Server', 'Microsoft Sharepoint') GROUP BY 1, 2, 3) x LEFT JOIN host_patch_status p ON p.aid = x.source_asset_id ORDER BY x.crit DESC, x.high DESC LIMIT 300"
+          "rawSql": "SELECT x.hostname AS \"Server\", x.site_label AS \"Site\", x.products AS \"Products with critical/high\", x.crit AS \"Critical\", x.high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\" FROM (SELECT a.source_asset_id, a.hostname, a.site_label, string_agg(DISTINCT vf.product_family, ', ') AS products, count(*) FILTER (WHERE vf.severity = 'critical') AS crit, count(*) FILTER (WHERE vf.severity = 'high') AS high FROM vuln_findings vf JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = vf.source_asset_id AND a.product_type IN ('server','domain_controller') AND NOT a.retired WHERE vf.source = 'falcon_spotlight' AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND a.site_label IN ($site) AND (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = a.source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) AND vf.product_family IN ('Microsoft SQL & Data Platform', 'PostgreSQL', 'MySQL / MariaDB', 'Oracle Database', 'Java Runtime (JRE/JDK)', 'Apache Tomcat', 'Microsoft .NET Core / ASP.NET', 'Java / Middleware - Log4j', 'Apache HTTP Server', 'Microsoft Sharepoint') GROUP BY 1, 2, 3) x LEFT JOIN host_patch_status p ON p.aid = x.source_asset_id ORDER BY x.crit DESC, x.high DESC LIMIT 300"
         }
       ],
       "description": "Servers with open findings in a database or middleware product (SQL Server, PostgreSQL, MySQL, Oracle, Java, Tomcat, IIS/.NET)."
@@ -1538,7 +1538,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "KEV"
+                  "options": "Known exploited"
                 },
                 "properties": [
                   {
@@ -1600,7 +1600,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS \"Type\", a.last_seen::date AS \"Last seen\", a.ous[1] AS \"OU\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND CASE ${focus:sqlstring} WHEN 'On this OS' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring}) WHEN 'On this OS, not patched 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'On this OS, not patched 90+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '90 days') WHEN 'On this OS, reboot pending' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.reboot_required) WHEN 'On this OS, up 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND a.last_reboot < now() - interval '35 days') WHEN 'On this OS, no patch data' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed IS NULL) WHEN 'Missing this fix' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${dkey:sqlstring})) WHEN 'Running this product' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.product_family = ${dkey:sqlstring})) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST LIMIT 3000"
+              "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days since restart\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"Known exploited\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", CASE WHEN a.product_type = 'domain_controller' THEN 'Domain controller' ELSE i.form_factor END AS \"Type\", a.last_seen::date AS \"Last seen\", a.ous[1] AS \"AD location (OU)\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND CASE ${focus:sqlstring} WHEN 'On this OS' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring}) WHEN 'On this OS, not patched 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'On this OS, not patched 90+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '90 days') WHEN 'On this OS, reboot pending' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.reboot_required) WHEN 'On this OS, up 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND a.last_reboot < now() - interval '35 days') WHEN 'On this OS, no patch data' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed IS NULL) WHEN 'Missing this fix' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${dkey:sqlstring})) WHEN 'Running this product' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.product_family = ${dkey:sqlstring})) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST LIMIT 3000"
             }
           ],
           "description": "The servers counted in the cell you clicked. Opened directly it's empty: click a count above. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
@@ -1960,7 +1960,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "KEV"
+                  "options": "Known exploited"
                 },
                 "properties": [
                   {
@@ -2022,7 +2022,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT a.hostname AS \"DC\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", i.os_is_eol AS \"Unsupported OS\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.product_type = 'domain_controller' ORDER BY i.os_is_eol DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST"
+              "rawSql": "SELECT a.hostname AS \"Domain controller\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days since restart\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"Known exploited\", i.os_is_eol AS \"Out-of-support OS\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.product_type = 'domain_controller' ORDER BY i.os_is_eol DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST"
             }
           ],
           "description": "Every domain controller: the servers whose compromise is everyone's compromise."
@@ -2086,7 +2086,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Name\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", site_label AS \"Site\", os_version AS \"OS\", last_seen::date AS \"Last AD logon\", ad_created::date AS \"AD account created\", array_to_string(ips, ', ') AS \"IPs\", description AS \"AD description\", ous[1] AS \"OU\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 ELSE 3 END, site_label, hostname"
+              "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Name\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Kind\", site_label AS \"Site\", os_version AS \"OS\", last_seen::date AS \"Last AD logon\", ad_created::date AS \"AD account created\", array_to_string(ips, ', ') AS \"IPs\", description AS \"AD description\", ous[1] AS \"AD location (OU)\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 ELSE 3 END, site_label, hostname"
             }
           ],
           "description": "DCs and Windows servers with an enabled AD account that logged on in the last 60 days, plus cloud instances, that have no Falcon sensor. Install one, or record why not. Classified by collectors/falcon_hosts.py."

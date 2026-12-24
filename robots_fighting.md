@@ -65,6 +65,17 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: plain-language names on Servers and Worklist
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-24: same plain-language pass as the other pages.
+- **Changed:** Servers: KEV -> "Known exploited", uptime -> "Days since restart", "Not restarted 35+ d",
+  "Out-of-support OS", Type value DC -> "Domain controller", OU -> "AD location (OU)". Worklist: feed, triage,
+  coverage and unmanaged-device names in plain words ("Seen this week", "Checked for vulnerabilities (%)",
+  "Real machines with no sensor", "Passwords stolen by malware (infostealer)"); notes and hover text rewritten.
+  Counts and SQL unchanged apart from the Type label.
+- **Verified:** e2e passed (365), tile and cell drill checks follow the new names; every panel has hover text.
+- **Not verified / open:** live.
+
 ### 2026-12-24, Claude for TK: Overview "Are we winning?"; plain language on Overview and Vulnerability Management
 - **Status:** pushed to `main`, not deployed. Dashboard-only.
 - **Why:** owner, 2026-12-24: actionable for teams, understandable for execs; show where we're at and whether
