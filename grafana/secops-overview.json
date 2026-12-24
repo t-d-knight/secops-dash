@@ -76,6 +76,28 @@
           "text": "All",
           "value": "$__all"
         }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Showing",
+        "hide": 2,
+        "query": "All",
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
       }
     ]
   },
@@ -159,7 +181,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Open%20critical/high%20vulns&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -219,7 +247,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Open%20KEV%20findings&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -279,7 +313,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Open%20critical/high%20alerts&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -339,7 +379,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20identities&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -391,7 +437,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Email%20threats&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -452,7 +504,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=DMARC%20failures&var-dkey=&viewPanel=27"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1033,7 +1091,7 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1050,7 +1108,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (endpoint critical/high vulns)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Endpoint%20critical/high%20vulns&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/vuln-mgmt-core/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1067,7 +1129,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (external critical/high vulns)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=External%20critical/high%20vulns&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/vuln-mgmt-core/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1084,7 +1150,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (open kev findings)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Open%20KEV%20findings&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/vuln-mgmt-core/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1101,7 +1171,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (vulns past sla)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Vulns%20past%20SLA&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/vuln-mgmt-core/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1118,7 +1192,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (open critical/high alerts)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Open%20critical/high%20alerts&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-endpoint-identity/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1135,7 +1213,53 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (high-risk accounts (falcon))",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=High-risk%20accounts%20%28Falcon%29&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
+                    "url": "/d/secops-endpoint-identity/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Entra risky users"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List them for this site (entra risky users)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Entra%20risky%20users&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
+                    "url": "/d/secops-endpoint-identity/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MFA registered %"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List them for this site (users without mfa registered)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Users%20without%20MFA%20registered&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-endpoint-identity/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1152,7 +1276,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (email threats)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Email%20threats&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-email-external/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1169,7 +1297,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (dmarc failures)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=DMARC%20failures&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-email-external/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1186,7 +1318,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (sensors not reporting)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1203,7 +1339,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open for this site",
+                    "title": "List them for this site (unmanaged devices)",
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Unmanaged%20devices&var-dkey=&viewPanel=27"
+                  },
+                  {
+                    "title": "Open the dashboard for this site",
                     "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}"
                   }
                 ]
@@ -1876,6 +2016,130 @@
         }
       ],
       "description": "Hosts and accounts no site rule matched, with the attributes a rule could use (domain, OU, groups, email domain)."
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 26,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Click a tile's number, or a count in the **Site scorecard** (for that site), to list what it counts here, full screen. Esc goes back. Scorecard cells also offer the detailed dashboard for the site. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Behind a number: ${focus}",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT \"What\", \"Item\", \"Site\", \"Severity\", \"Count\", \"Detail\", \"Since\" FROM ( SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS \"What\", coalesce(max(f.hostname), f.source_asset_id) AS \"Item\", f.site_label AS \"Site\", CASE WHEN bool_or(f.severity = 'critical') THEN 'critical' WHEN bool_or(f.severity = 'high') THEN 'high' WHEN bool_or(f.severity = 'medium') THEN 'medium' ELSE 'low' END AS \"Severity\", count(*) AS \"Count\", concat_ws(', ', nullif(count(*) FILTER (WHERE f.severity = 'critical'), 0) || ' critical', nullif(count(*) FILTER (WHERE f.severity = 'high'), 0) || ' high', nullif(count(*) FILTER (WHERE f.severity IN ('medium', 'low')), 0) || ' medium/low') AS \"Detail\", min(f.first_found) AS \"Since\" FROM vuln_findings f LEFT JOIN sla_policy sp ON sp.severity = f.severity WHERE (CASE ${focus:sqlstring} WHEN 'Open critical/high vulns' THEN (f.severity IN ('critical','high')) WHEN 'Endpoint critical/high vulns' THEN (f.severity IN ('critical','high') AND f.source <> 'hadrian') WHEN 'External critical/high vulns' THEN (f.severity IN ('critical','high') AND f.source = 'hadrian') WHEN 'Open KEV findings' THEN (EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve WHERE fc.finding_id = f.id)) WHEN 'Vulns past SLA' THEN (now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))) ELSE false END) AND f.state IN ('OPEN','REOPENED') AND f.last_found >= now() - interval '30 days' AND f.site_label IN ($site) GROUP BY f.source, f.source_asset_id, f.site_label UNION ALL SELECT 'Alert', coalesce(hostname, user_name, alert_id), site_label, severity, 1, concat_ws(' \u00b7 ', name, tactic, status, user_name), created_at FROM security_alerts WHERE ${focus:sqlstring} = 'Open critical/high alerts' AND site_label IN ($site) AND status <> 'closed' AND severity IN ('critical','high') UNION ALL SELECT 'Account (Falcon Identity)', coalesce(upn, sam_account_name, display_name), site_label, risk_severity, 1, concat_ws(' \u00b7 ', 'risk score ' || risk_score, CASE WHEN enabled THEN 'enabled' ELSE 'disabled' END, domain), NULL FROM identity_entities WHERE ${focus:sqlstring} IN ('High-risk identities', 'High-risk accounts (Falcon)') AND site_label IN ($site) AND NOT retired AND risk_severity = 'high' UNION ALL SELECT 'User (Entra ID Protection)', coalesce(upn, display_name), site_label, risk_level, 1, concat_ws(' \u00b7 ', risk_state, risk_detail), risk_last_updated FROM entra_risky_users WHERE ((${focus:sqlstring} = 'High-risk identities' AND risk_level = 'high') OR ${focus:sqlstring} = 'Entra risky users') AND site_label IN ($site) UNION ALL SELECT 'User without MFA', upn, site_label, CASE WHEN is_admin THEN 'high' END, 1, concat_ws(' \u00b7 ', CASE WHEN is_admin THEN 'holds an admin role' END, CASE WHEN is_mfa_capable THEN 'MFA capable' END), NULL FROM entra_mfa_registration WHERE ${focus:sqlstring} = 'Users without MFA registered' AND site_label IN ($site) AND is_mfa_registered IS NOT TRUE UNION ALL SELECT 'Email', sender, site_label, severity, 1, concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, action_taken), created_at FROM email_events WHERE ${focus:sqlstring} = 'Email threats' AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND event_type IN ('phishing','malware','suspicious_phishing','suspicious_malware') UNION ALL SELECT 'Mail failing DMARC', header_from, site_label, NULL, sum(messages - dmarc_pass), concat_ws(' \u00b7 ', 'from ' || coalesce(source_name, source_base_domain, source_ip), source_ip, source_country), min(report_date)::timestamptz FROM dmarc_daily WHERE ${focus:sqlstring} = 'DMARC failures' AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING sum(messages - dmarc_pass) > 0 UNION ALL SELECT 'Sensor not reporting', x.hostname, x.site_label, NULL, 1, concat_ws(' \u00b7 ', x.product_type, x.os_version, x.rfm), x.last_seen FROM assets x WHERE ${focus:sqlstring} = 'Sensors not reporting' AND x.site_label IN ($site) AND x.source = 'falcon' AND NOT x.retired AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) UNION ALL SELECT 'Unmanaged device', coalesce(hostname, source_asset_id), site_label, NULL, 1, concat_ws(' \u00b7 ', platform, discovery_class), last_seen FROM assets WHERE ${focus:sqlstring} = 'Unmanaged devices' AND site_label IN ($site) AND source = 'falcon_unmanaged' AND NOT retired ) d ORDER BY CASE \"Severity\" WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"Since\" NULLS LAST LIMIT 5000"
+        }
+      ],
+      "description": "What the number you clicked counts. Vulnerabilities are one row per host with how many of the number sit on it; they are listed live, so they can differ slightly from the tiles' nightly count. Email and DMARC follow the time picker. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

@@ -210,7 +210,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20findings&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -270,7 +276,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Critical%20or%20high&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -330,7 +342,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20SLA&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -391,7 +409,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=On%20CISA%20KEV&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -451,7 +475,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Remote%2C%20no%20auth%2C%20critical%20or%20high&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -852,7 +882,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Public%20hosts&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -904,7 +940,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Possibly%20public%20hosts&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -956,7 +998,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Published%20hosts&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1016,7 +1064,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the hosts",
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Exposed%20hosts%20with%20KEV&var-dkey=&viewPanel=64"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1919,7 +1973,13 @@
               },
               "color": {
                 "mode": "thresholds"
-              }
+              },
+              "links": [
+                {
+                  "title": "List the hosts",
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20KEV%20findings&var-dkey=&viewPanel=64"
+                }
+              ]
             },
             "overrides": []
           },
@@ -1975,7 +2035,13 @@
               },
               "color": {
                 "mode": "thresholds"
-              }
+              },
+              "links": [
+                {
+                  "title": "List the hosts",
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Ransomware-linked&var-dkey=&viewPanel=64"
+                }
+              ]
             },
             "overrides": []
           },
@@ -2031,7 +2097,13 @@
               },
               "color": {
                 "mode": "thresholds"
-              }
+              },
+              "links": [
+                {
+                  "title": "List the hosts",
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20CISA%20due%20date&var-dkey=&viewPanel=64"
+                }
+              ]
             },
             "overrides": []
           },
@@ -2231,7 +2303,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
                       }
                     ]
                   }
@@ -2248,7 +2320,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
                       }
                     ]
                   }
@@ -2779,6 +2851,52 @@
                     "value": true
                   }
                 ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Fix key"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Assets"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List the hosts (closed by this fix)",
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix key\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Findings"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List the hosts (closed by this fix)",
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix key\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           },
@@ -2794,10 +2912,10 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT title AS \"Fix\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", affected_sites AS \"Sites\", product_family AS \"Product Family\", affected_assets AS \"Assets\", open_findings AS \"Findings\", crit AS \"Crit\", high AS \"High\", medium AS \"Med\", low AS \"Low\", remote_no_auth_count AS \"Remote/No-Auth\", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS \"KEV\", round((COALESCE(max_epss,0)*100)::numeric,1) AS \"Max EPSS %\", priority_score AS \"Priority\" FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10"
+              "rawSql": "SELECT title AS \"Fix\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", affected_sites AS \"Sites\", product_family AS \"Product Family\", affected_assets AS \"Assets\", open_findings AS \"Findings\", crit AS \"Crit\", high AS \"High\", medium AS \"Med\", low AS \"Low\", remote_no_auth_count AS \"Remote/No-Auth\", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS \"KEV\", round((COALESCE(max_epss,0)*100)::numeric,1) AS \"Max EPSS %\", priority_score AS \"Priority\", fix_key AS \"Fix key\" FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10"
             }
           ],
-          "description": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority = devices affected + severity + remote/no-auth + KEV + EPSS: the single fixes that close the most, worst risk. Not filtered by Site. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority = devices affected + severity + remote/no-auth + KEV + EPSS: the single fixes that close the most, worst risk. Not filtered by Site. Click **Assets** or **Findings** for the hosts (that list does follow Site). **Fix key** is the vendor's remediation ID (or product / rule) the row groups on. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         }
       ]
     },
@@ -3049,7 +3167,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -3066,7 +3184,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -3083,7 +3201,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -3100,7 +3218,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -3117,7 +3235,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
                       }
                     ]
                   }
@@ -3169,7 +3287,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Click **Findings** or **Assets** in the KEV table, or a count in **Top products**, to list the hosts here, full screen. Esc goes back. Products are listed live, so they can differ slightly from last night's snapshot. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        "content": "Click a tile's number, **Findings** or **Assets** in the KEV table, a count in **Top patches** or **Top products**, to list the hosts behind it here, full screen. Esc goes back. **Findings** is how many of the clicked number sit on that host, so the column adds up to the tile. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
       }
     },
     {
@@ -3227,6 +3345,45 @@
                 "value": true
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposure"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Public.*",
+                      "result": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Possibly public.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -3242,10 +3399,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(h.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT source_asset_id, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 1, 2 UNION ALL SELECT source_asset_id, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1) FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) GROUP BY 1, 2) x LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.crit DESC, x.high DESC, x.findings DESC LIMIT 3000"
+          "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Open KEV findings' THEN (true) WHEN 'Ransomware-linked' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA due date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Remote, no auth, critical or high' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open findings' THEN r.open_total WHEN 'Critical or high' THEN r.open_critical + r.open_high WHEN 'Past SLA' THEN r.open_sla_breaches WHEN 'On CISA KEV' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open findings' THEN (r.open_total > 0) WHEN 'Critical or high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past SLA' THEN (r.open_sla_breaches > 0) WHEN 'On CISA KEV' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with KEV' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
         }
       ],
-      "description": "The hosts behind the cell you clicked: for a KEV CVE, hosts carrying it; for a product, hosts with open findings in it (seen in the last 30 days, as the snapshot counts them). Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      "description": "The hosts behind the number you clicked; **Findings** is how many of that number are on each host. Summary tiles and Exposed hosts read last night's rollup, as the tiles do. Remote/no-auth, products and patches are listed live from the findings, so they can differ slightly from last night's count; product lists count findings seen in the last 30 days, as the product snapshot does. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

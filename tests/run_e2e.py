@@ -2302,6 +2302,90 @@ def main() -> int:
     check(sum(slices.values()) == total and per == slices and links == set(slices),
           f"donut slices add up to every server, and each slice drills to its servers ({slices}, total {total})")
 
+    # Overview and Vulnerability Management: each tile's link lists what it counts. Count tiles: the list's count
+    # column adds up to the tile (host tiles: one row per host); rate tiles: the list adds up to the rate's numerator.
+    def drill_sum(dp, focus, col, site=None):
+        sql = dp["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % focus.replace("'", "''"))
+        if site:
+            sql = sql.replace("$site", "'%s'" % site.replace("'", "''"))
+        cur.execute(dash_sql(sql))
+        names = [c[0] for c in cur.description]
+        rows = cur.fetchall()
+        return len(rows), sum(r[names.index(col)] or 0 for r in rows)
+
+    numerators = {
+        "SLA breach rate": "SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary "
+                           "WHERE site_label IN ($site)",
+        "Share on CISA KEV": "SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary "
+                             "WHERE site_label IN ($site)",
+        "DMARC pass (range)": "SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE site_label IN "
+                              "($site) AND report_date >= current_date - 30"}
+    host_tiles = {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with KEV"}
+    for fname, prefix, col, want in (("secops-overview.json", "Behind a number", "Count", 6),
+                                     ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12)):
+        ps = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", fname)))["panels"]))
+        od = next(p for p in ps if p["type"] == "table" and p["title"].startswith(prefix))
+        mism, tried, nonzero = [], 0, 0
+        for p in ps:
+            links = (p.get("fieldConfig", {}).get("defaults", {}).get("links") or []) if p["type"] == "stat" else []
+            if not links:
+                continue
+            assert f"viewPanel={od['id']}" in links[0]["url"], (fname, p["title"])
+            focus = unquote(re.search(r"var-focus=([^&]+)", links[0]["url"]).group(1))
+            cur.execute(dash_sql(numerators.get(p["title"], p["targets"][0]["rawSql"])))
+            tile = cur.fetchone()[0] or 0
+            rows, total = drill_sum(od, focus, col)
+            got = rows if p["title"] in host_tiles else total
+            tried += 1
+            nonzero += tile > 0
+            if int(tile) != int(got):
+                mism.append((p["title"], focus, tile, got))
+        check(tried == want and not mism and nonzero >= want // 2,
+              f"{fname}: every tile's list adds up to the tile ({tried} tiles, {nonzero} non-zero, mismatches {mism})")
+
+    # Top patches: Assets / Findings link by the fix's key (titles repeat across fixes); every site, as the table
+    vp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))["panels"]))
+    od = next(p for p in vp if p["type"] == "table" and p["title"].startswith("Hosts behind a number"))
+    pt = next(p for p in vp if p["type"] == "table" and p["title"].startswith("Top 10 patches"))
+    cur.execute(dash_sql(pt["targets"][0]["rawSql"]))
+    names = [c[0] for c in cur.description]
+    mism, tried = [], 0
+    for r in cur.fetchall():
+        row = dict(zip(names, r))
+        sql = (od["targets"][0]["rawSql"].replace("$site", "SELECT site_label FROM sites")
+               .replace("${focus:sqlstring}", "'Closed by this fix'")
+               .replace("${dkey:sqlstring}", "'%s'" % row["Fix key"].replace("'", "''")))
+        cur.execute(dash_sql(sql))
+        hosts = cur.fetchall()
+        tried += 1
+        if (len(hosts), sum(h[4] for h in hosts)) != (row["Assets"], row["Findings"]):
+            mism.append((row["Fix"], row["Assets"], row["Findings"], len(hosts)))
+    check(tried and not mism, f"top patches: each fix lists its assets and findings ({tried} fixes, mismatches {mism})")
+
+    ov = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "secops-overview.json")))["panels"]))
+    sc = next(p for p in ov if p["type"] == "table" and p["title"] == "Site scorecard")
+    od = next(p for p in ov if p["type"] == "table" and p["title"].startswith("Behind a number"))
+    focus_of = {}
+    for o in sc["fieldConfig"]["overrides"]:
+        for pr in o["properties"]:
+            if pr["id"] == "links" and "var-focus=" in pr["value"][0]["url"]:
+                focus_of[o["matcher"]["options"]] = unquote(re.search(r"var-focus=([^&]+)", pr["value"][0]["url"]).group(1))
+    cur.execute(dash_sql(sc["targets"][0]["rawSql"]))
+    names = [c[0] for c in cur.description]
+    mism, tried = [], 0
+    for row in cur.fetchall():
+        site = row[names.index("Site")]
+        for c, focus in focus_of.items():
+            if c.endswith("%"):
+                continue
+            want = row[names.index(c)] or 0
+            got = drill_sum(od, focus, "Count", site)[1]
+            tried += 1
+            if int(want) != int(got):
+                mism.append((site, c, want, got))
+    check(len(focus_of) == 12 and tried and not mism,
+          f"site scorecard: each count lists its rows for that site ({tried} cells, mismatches {mism[:5]})")
+
     # both watches picked at once: each server once, worst status, every watch's CVEs; tiles still match drills
     both = "'nemesiis','cve-2026-105519'"
 

@@ -65,6 +65,23 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: drill-downs on SecOps Overview and Vulnerability Management
+- **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
+- **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.
+- **Changed:** Overview: every tile and every scorecard count opens a new "Behind a number" panel (vulns per
+  host, alerts, accounts, users without MFA, threat emails, DMARC-failing sources, silent sensors, unmanaged
+  devices); scorecard cells list for that row's site and still offer the detailed dashboard. Vuln: the summary,
+  exposed-host and KEV tiles and Top patches (Assets / Findings) open "Hosts behind a number", whose Findings
+  column adds up to the tile; it gains an Exposure column and keeps the Exposure filter. Top patches shows its
+  Fix key, because fix titles repeat across fixes. Link helpers take `keep=` for filters to carry.
+- **Verified:** e2e 351 passed, 466 dashboard queries clean. New checks: Overview's 6 tiles, Vuln's 12 tiles, 30
+  scorecard cells and the top fixes each list what they count, totals equal. Vuln SQL also runs as the
+  remediation role (existing check). Demo DB: top 4 fixes list exactly their assets and findings.
+- **Not verified / open:** live: how the pages look, and how long the live lists take (Overview's vulns and the
+  Vuln remote / product / patch lists read vuln_findings; KEV via vuln_finding_cves' primary key). Live lists can
+  differ slightly from the tiles' nightly count. Overview tiles count vulns seen in 30 days; Vuln counts every
+  open finding, so the two pages' totals differ by design (not changed here).
+
 ### 2026-12-24, Claude for TK: attack surface change log; attack surface counts in the impact scorecard
 - **Status:** pushed to `main`, not deployed. After `./deploy.sh` (new table): `venv/bin/python3 impact.py
   --backfill-attack-surface` once, to rebuild past days' counts. The change log starts with the first nightly run.
