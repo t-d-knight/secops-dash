@@ -151,13 +151,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Endpoint (Falcon Exposure Management) and external (Hadrian) vulnerabilities. Current figures are as at the last nightly run; trends come from the daily snapshots. Hover the **i** on any panel for exactly what it counts.\n\nThe **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer publishes it, or its own public address is in the external scan; **possibly public** = weaker evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load balancer, whatever the source list. Hadrian's external risks count as Public. Rows that ignore it say so; exposed-host trends start from the night the filter was deployed."
+        "content": "Weaknesses (vulnerabilities) on our devices (Falcon) and on our internet-facing systems (Hadrian): how many, how bad, whether we're getting on top of them, and what to fix first. Figures are as at last night; trends come from the daily snapshots. Click any number for the devices behind it, ready to hand to the team that fixes them. Hover the **i** on any panel for exactly what it counts.\n\nThe **Exposure** filter is per host, from last night's run: **Public** = a firewall or load balancer publishes it, or its own public address is in the external scan; **possibly public** = weaker evidence (strict source list, Falcon's internet-exposure flag, a DMZ rule, a name the external scan lists resolving to it); **Published** = a firewall rule reaches it, directly or through a load balancer, whatever the source list. Hadrian's external risks count as Public. Rows that ignore it say so; exposed-host trends start from the night the filter was deployed."
       }
     },
     {
       "id": 3,
       "type": "row",
-      "title": "Executive summary",
+      "title": "Where we stand",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -179,13 +179,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. A coverage jump raises counts and lowers rates for a few weeks."
+        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. **Backlog change** answers \"are we winning?\": below zero means we fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop for a few weeks: that's coverage, not new risk."
       }
     },
     {
       "id": 5,
       "type": "stat",
-      "title": "Open findings",
+      "title": "Open vulnerabilities",
       "gridPos": {
         "x": 0,
         "y": 7,
@@ -214,7 +214,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20findings&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20vulnerabilities&var-dkey=&viewPanel=64"
             }
           ]
         },
@@ -238,12 +238,12 @@
           "rawSql": "SELECT COALESCE(sum(n), 0) AS \"Open Findings\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
-      "description": "Open vulnerability findings (one per CVE per device, plus Hadrian's external risks). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+      "description": "Open weaknesses: one per vulnerability per device, plus Hadrian's internet-facing risks. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
     },
     {
       "id": 6,
       "type": "stat",
-      "title": "Critical + high open",
+      "title": "Critical and high",
       "gridPos": {
         "x": 6,
         "y": 7,
@@ -280,7 +280,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Critical%20or%20high&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Critical%20and%20high&var-dkey=&viewPanel=64"
             }
           ]
         },
@@ -304,12 +304,12 @@
           "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high')), 0) AS \"Critical + High\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
-      "description": "Open findings rated critical or high. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+      "description": "Open weaknesses rated critical or high. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
     },
     {
       "id": 7,
       "type": "stat",
-      "title": "SLA breach rate",
+      "title": "Past fix deadline (% of open)",
       "gridPos": {
         "x": 12,
         "y": 7,
@@ -346,7 +346,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20SLA&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20fix%20deadline&var-dkey=&viewPanel=64"
             }
           ]
         },
@@ -370,12 +370,12 @@
           "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE sla_breach) / NULLIF(sum(n),0), 1) AS \"SLA Breach Rate\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
-      "description": "Share of open findings older than their severity's SLA. Drops sharply whenever coverage expands, because new findings start at age zero -- read it with the breach count. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+      "description": "Share of open weaknesses older than the days allowed to fix their severity. Drops sharply when more devices are checked, because new findings start at age zero: read it with the count. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
     },
     {
       "id": 8,
       "type": "stat",
-      "title": "Share on CISA KEV",
+      "title": "Known exploited (% of open)",
       "gridPos": {
         "x": 18,
         "y": 7,
@@ -413,7 +413,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=On%20CISA%20KEV&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known%20exploited&var-dkey=&viewPanel=64"
             }
           ]
         },
@@ -437,12 +437,12 @@
           "rawSql": "SELECT round(100.0 * sum(n) FILTER (WHERE has_kev) / NULLIF(sum(n),0), 2) AS \"Active KEV %\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
-      "description": "Share of open findings whose CVE CISA lists as actively exploited. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+      "description": "Share of open weaknesses that attackers are known to be using (CISA's KEV list). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
     },
     {
       "id": 9,
       "type": "stat",
-      "title": "Remote + no-auth critical/high",
+      "title": "Attackable with no login (critical/high)",
       "gridPos": {
         "x": 0,
         "y": 11,
@@ -479,7 +479,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Remote%2C%20no%20auth%2C%20critical%20or%20high&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Attackable%20with%20no%20login%20%28critical%20or%20high%29&var-dkey=&viewPanel=64"
             }
           ]
         },
@@ -503,12 +503,12 @@
           "rawSql": "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') AND is_remote_no_auth), 0) AS \"Remote+NoAuth Crit/High\" FROM dash_vuln_site_summary WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
         }
       ],
-      "description": "Open critical/high findings exploitable over the network with no credentials and no user interaction: reachable by an attacker starting from nothing. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+      "description": "Critical and high weaknesses an attacker can use over the network with no password and nobody clicking anything: reachable from nothing. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
     },
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Remote + no-auth critical/high trend",
+      "title": "Attackable with no login: trend",
       "gridPos": {
         "x": 6,
         "y": 11,
@@ -574,12 +574,12 @@
           "rawSql": "SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS \"Remote Critical\", sum(remote_high) AS \"Remote High\" FROM daily_site_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date UNION ALL SELECT snapshot_date::timestamp, sum(remote_no_auth) FILTER (WHERE severity = 'critical'), sum(remote_no_auth) FILTER (WHERE severity = 'high') FROM daily_exposure_metrics WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
-      "description": "The same count per day, from the nightly snapshot."
+      "description": "The same count per day."
     },
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Open findings by severity",
+      "title": "Open vulnerabilities by severity",
       "gridPos": {
         "x": 0,
         "y": 19,
@@ -678,12 +678,12 @@
           "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_site_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date UNION ALL SELECT snapshot_date::timestamp, sum(open_n) FILTER (WHERE severity = 'critical'), sum(open_n) FILTER (WHERE severity = 'high'), sum(open_n) FILTER (WHERE severity = 'medium'), sum(open_n) FILTER (WHERE severity = 'low') FROM daily_exposure_metrics WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
         }
       ],
-      "description": "Open findings per day by severity, from the nightly snapshot. Step changes are usually coverage (more devices assessed), not risk."
+      "description": "Open weaknesses per day by severity. A sudden step is usually more devices being checked, not more risk."
     },
     {
       "id": 12,
       "type": "stat",
-      "title": "Net change (opened \u2212 fixed)",
+      "title": "Backlog change: new minus fixed (range)",
       "gridPos": {
         "x": 0,
         "y": 27,
@@ -734,12 +734,12 @@
           "rawSql": "SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS \"Net Change\" FROM ( SELECT opened, opened_new_host, fixed FROM daily_vuln_flow_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date UNION ALL SELECT opened, opened_new_host, fixed FROM daily_exposure_flow WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date ) x"
         }
       ],
-      "description": "Findings opened minus fixed in the selected range, by the day each happened (as the exec reports count them; expired records and findings on newly assessed hosts aren't 'opened'). Positive = backlog growing."
+      "description": "New weaknesses minus fixed ones in the selected range. Below zero = we fixed more than arrived (winning); above zero = the backlog grew. Weaknesses on devices checked for the first time aren't counted as new (coverage, not new risk)."
     },
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Opened vs remediated per day",
+      "title": "New vs fixed per day",
       "gridPos": {
         "x": 6,
         "y": 27,
@@ -824,7 +824,7 @@
           "rawSql": "SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS \"Opened\", sum(opened_new_host) AS \"Newly assessed hosts\", -sum(fixed) AS \"Closed\" FROM ( SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_vuln_flow_metrics WHERE ${exposure:sqlstring} = 'all' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date UNION ALL SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_exposure_flow WHERE NOT (${exposure:sqlstring} = 'all') AND CASE ${exposure:sqlstring} WHEN 'public' THEN tier = 'Public' WHEN 'exposed' THEN tier IN ('Public', 'Possibly public') WHEN 'published' THEN published ELSE TRUE END AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date ) x GROUP BY 1 ORDER BY 1"
         }
       ],
-      "description": "Findings first detected (up) and fixed (down) per day, from the nightly rollup. Opened = new findings on hosts already being assessed; newly assessed hosts = everything found on a host's first day of assessment (coverage, not new vulns)."
+      "description": "Weaknesses first found (up) and fixed (down) per day. Newly checked devices = everything found on a device's first day of checking (coverage, not new risk)."
     },
     {
       "id": 14,
@@ -1030,7 +1030,7 @@
         {
           "id": 19,
           "type": "stat",
-          "title": "Exposed hosts with KEV",
+          "title": "Exposed hosts with a known-exploited weakness",
           "gridPos": {
             "x": 18,
             "y": 38,
@@ -1048,16 +1048,8 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "green",
+                    "color": "text",
                     "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  },
-                  {
-                    "color": "red",
-                    "value": 10
                   }
                 ]
               },
@@ -1067,7 +1059,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Exposed%20hosts%20with%20KEV&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Exposed%20hosts%20with%20a%20known-exploited%20weakness&var-dkey=&viewPanel=64"
                 }
               ]
             },
@@ -1091,7 +1083,7 @@
               "rawSql": "SELECT count(*) FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END AND coalesce(r.open_kev_count, 0) > 0"
             }
           ],
-          "description": "Exposed hosts (as filtered) carrying at least one open finding on CISA's KEV list."
+          "description": "Exposed hosts (as filtered) carrying at least one known-exploited weakness."
         },
         {
           "id": 20,
@@ -1152,7 +1144,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "KEV"
+                  "options": "Known exploited"
                 },
                 "properties": [
                   {
@@ -1253,10 +1245,10 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT x.hostname AS \"Host\", x.site_label AS \"Site\", x.product_type AS \"Type\", coalesce(x.tier, 'Internal') || CASE WHEN x.published THEN ' (published' || CASE WHEN 'front end' = ANY(x.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", coalesce(r.open_critical, 0) AS \"Crit\", coalesce(r.open_high, 0) AS \"High\", coalesce(r.open_kev_count, 0) AS \"KEV\", coalesce(r.open_remote_no_auth, 0) AS \"Remote/No-Auth\", array_to_string(x.external_names, ', ') AS \"External names\", x.reason AS \"Why\" FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ORDER BY x.tier = 'Public' DESC, x.published DESC, \"KEV\" DESC, \"Crit\" DESC, \"High\" DESC, x.hostname LIMIT 1000"
+              "rawSql": "SELECT x.hostname AS \"Host\", x.site_label AS \"Site\", x.product_type AS \"Type\", coalesce(x.tier, 'Internal') || CASE WHEN x.published THEN ' (published' || CASE WHEN 'front end' = ANY(x.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", coalesce(r.open_critical, 0) AS \"Crit\", coalesce(r.open_high, 0) AS \"High\", coalesce(r.open_kev_count, 0) AS \"Known exploited\", coalesce(r.open_remote_no_auth, 0) AS \"No login needed\", array_to_string(x.external_names, ', ') AS \"External names\", x.reason AS \"Why\" FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ORDER BY x.tier = 'Public' DESC, x.published DESC, \"Known exploited\" DESC, \"Crit\" DESC, \"High\" DESC, x.hostname LIMIT 1000"
             }
           ],
-          "description": "Every exposed managed host with its open findings (last nightly rollup) and the evidence for its tier. Worst first: public, then published, then KEV and critical counts."
+          "description": "Every exposed managed host with its open weaknesses (as at last night) and the evidence for its exposure. Worst first: public, then published, then known-exploited and critical counts."
         }
       ]
     },
@@ -1290,7 +1282,7 @@
         {
           "id": 23,
           "type": "stat",
-          "title": "Open findings: change over 7 days",
+          "title": "Open vulnerabilities: change over 7 days",
           "gridPos": {
             "x": 0,
             "y": 54,
@@ -1342,12 +1334,12 @@
               "rawSql": "WITH latest AS (SELECT max(snapshot_date) AS d FROM daily_site_metrics), hist AS (SELECT max(snapshot_date) AS d FROM daily_site_metrics, latest WHERE snapshot_date::date <= latest.d::date - 7), now_v AS (SELECT coalesce(sum(total),0) AS v FROM daily_site_metrics, latest WHERE site_label IN ($site) AND snapshot_date = latest.d), then_v AS (SELECT coalesce(sum(total),0) AS v FROM daily_site_metrics, hist WHERE site_label IN ($site) AND snapshot_date = hist.d) SELECT (now_v.v - then_v.v) AS delta FROM now_v, then_v"
             }
           ],
-          "description": "Open findings now minus 7 days ago. Any rise is red."
+          "description": "Open weaknesses now minus 7 days ago. Any rise is red."
         },
         {
           "id": 24,
           "type": "stat",
-          "title": "Critical + high: change over 7 days",
+          "title": "Critical and high: change over 7 days",
           "gridPos": {
             "x": 5,
             "y": 54,
@@ -1399,12 +1391,12 @@
               "rawSql": "WITH latest AS (SELECT max(snapshot_date) AS d FROM daily_site_metrics), hist AS (SELECT max(snapshot_date) AS d FROM daily_site_metrics, latest WHERE snapshot_date::date <= latest.d::date - 7), now_v AS (SELECT coalesce(sum(crit)+sum(high),0) AS v FROM daily_site_metrics, latest WHERE site_label IN ($site) AND snapshot_date = latest.d), then_v AS (SELECT coalesce(sum(crit)+sum(high),0) AS v FROM daily_site_metrics, hist WHERE site_label IN ($site) AND snapshot_date = hist.d) SELECT (now_v.v - then_v.v) AS delta FROM now_v, then_v"
             }
           ],
-          "description": "Open critical + high findings now minus 7 days ago."
+          "description": "Open critical and high weaknesses now minus 7 days ago."
         },
         {
           "id": 25,
           "type": "stat",
-          "title": "SLA breaches: change over 7 days",
+          "title": "Past fix deadline: change over 7 days",
           "gridPos": {
             "x": 10,
             "y": 54,
@@ -1456,12 +1448,12 @@
               "rawSql": "WITH latest AS (SELECT max(snapshot_date) AS d FROM daily_sla_metrics), hist AS (SELECT max(snapshot_date) AS d FROM daily_sla_metrics, latest WHERE snapshot_date::date <= latest.d::date - 7), now_v AS (SELECT coalesce(sum(sla_breaches),0) AS v FROM daily_sla_metrics, latest WHERE site_label IN ($site) AND snapshot_date = latest.d), then_v AS (SELECT coalesce(sum(sla_breaches),0) AS v FROM daily_sla_metrics, hist WHERE site_label IN ($site) AND snapshot_date = hist.d) SELECT (now_v.v - then_v.v) AS delta FROM now_v, then_v"
             }
           ],
-          "description": "Findings past SLA now minus 7 days ago: the count behind the rate, which can fall while breaches rise when coverage grows."
+          "description": "Weaknesses past their fix deadline now minus 7 days ago: the count behind the %, which can fall while the count rises when coverage grows."
         },
         {
           "id": 26,
           "type": "stat",
-          "title": "SLA breach rate: change over 7 days",
+          "title": "% past fix deadline: change over 7 days",
           "gridPos": {
             "x": 15,
             "y": 54,
@@ -1513,12 +1505,12 @@
               "rawSql": "WITH latest AS (SELECT max(snapshot_date) AS d FROM daily_sla_metrics), hist AS (SELECT max(snapshot_date) AS d FROM daily_sla_metrics, latest WHERE snapshot_date::date <= latest.d::date - 7), now_v AS (SELECT round(100.0*sum(sla_breaches)/NULLIF(sum(total_vulns),0),1) AS v FROM daily_sla_metrics, latest WHERE site_label IN ($site) AND snapshot_date = latest.d), then_v AS (SELECT round(100.0*sum(sla_breaches)/NULLIF(sum(total_vulns),0),1) AS v FROM daily_sla_metrics, hist WHERE site_label IN ($site) AND snapshot_date = hist.d) SELECT (now_v.v - then_v.v) AS delta FROM now_v, then_v"
             }
           ],
-          "description": "Breach rate now minus 7 days ago, in percentage points: 10% -> 12% is +2 pts (not +20%)."
+          "description": "The % past deadline now minus 7 days ago, in percentage points: 10% -> 12% is +2 pts (not +20%)."
         },
         {
           "id": 27,
           "type": "stat",
-          "title": "KEV share: change over 7 days",
+          "title": "% known exploited: change over 7 days",
           "gridPos": {
             "x": 20,
             "y": 54,
@@ -1570,14 +1562,14 @@
               "rawSql": "WITH latest AS (SELECT max(snapshot_date) AS d FROM daily_kev_metrics), hist AS (SELECT max(snapshot_date) AS d FROM daily_kev_metrics, latest WHERE snapshot_date::date <= latest.d::date - 7), now_v AS (SELECT round(100.0*sum(kev_open_total)/NULLIF(sum(kev_open_total)+sum(non_kev_open_total),0),2) AS v FROM daily_kev_metrics, latest WHERE site_label IN ($site) AND snapshot_date = latest.d), then_v AS (SELECT round(100.0*sum(kev_open_total)/NULLIF(sum(kev_open_total)+sum(non_kev_open_total),0),2) AS v FROM daily_kev_metrics, hist WHERE site_label IN ($site) AND snapshot_date = hist.d) SELECT (now_v.v - then_v.v) AS delta FROM now_v, then_v"
             }
           ],
-          "description": "Share of open findings on CISA KEV now minus 7 days ago, in percentage points."
+          "description": "The % known exploited now minus 7 days ago, in percentage points."
         }
       ]
     },
     {
       "id": 28,
       "type": "row",
-      "title": "SLA compliance",
+      "title": "Fix deadlines (SLA)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -1598,13 +1590,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "A finding breaches once its age since first detected exceeds its severity's SLA -- the policy is in the four tiles below, so check them rather than assuming. Not filtered by **Exposure** (whole estate)."
+            "content": "Each severity has a number of days to fix it (the SLA, in the four tiles below). A vulnerability open longer than that is **past its fix deadline**. Not filtered by **Exposure** (whole estate)."
           }
         },
         {
           "id": 30,
           "type": "stat",
-          "title": "Critical SLA (days)",
+          "title": "Critical: days allowed to fix",
           "gridPos": {
             "x": 0,
             "y": 61,
@@ -1640,15 +1632,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = 'critical'"
+              "rawSql": "SELECT threshold_days AS \"Days\" FROM sla_policy WHERE severity = 'critical'"
             }
           ],
-          "description": "Days a critical finding may stay open before it breaches (current policy)."
+          "description": "Days a critical weakness may stay open before it is past its deadline (current policy)."
         },
         {
           "id": 31,
           "type": "stat",
-          "title": "High SLA (days)",
+          "title": "High: days allowed to fix",
           "gridPos": {
             "x": 6,
             "y": 61,
@@ -1684,15 +1676,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = 'high'"
+              "rawSql": "SELECT threshold_days AS \"Days\" FROM sla_policy WHERE severity = 'high'"
             }
           ],
-          "description": "Days a high finding may stay open before it breaches."
+          "description": "Days a high weakness may stay open before it is past its deadline."
         },
         {
           "id": 32,
           "type": "stat",
-          "title": "Medium SLA (days)",
+          "title": "Medium: days allowed to fix",
           "gridPos": {
             "x": 12,
             "y": 61,
@@ -1728,15 +1720,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = 'medium'"
+              "rawSql": "SELECT threshold_days AS \"Days\" FROM sla_policy WHERE severity = 'medium'"
             }
           ],
-          "description": "Days a medium finding may stay open before it breaches."
+          "description": "Days a medium weakness may stay open before it is past its deadline."
         },
         {
           "id": 33,
           "type": "stat",
-          "title": "Low SLA (days)",
+          "title": "Low: days allowed to fix",
           "gridPos": {
             "x": 18,
             "y": 61,
@@ -1772,15 +1764,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = 'low'"
+              "rawSql": "SELECT threshold_days AS \"Days\" FROM sla_policy WHERE severity = 'low'"
             }
           ],
-          "description": "Days a low finding may stay open before it breaches."
+          "description": "Days a low weakness may stay open before it is past its deadline."
         },
         {
           "id": 34,
           "type": "table",
-          "title": "SLA breaches by site and risk (latest snapshot)",
+          "title": "Past fix deadline by site and severity",
           "gridPos": {
             "x": 0,
             "y": 64,
@@ -1807,15 +1799,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT site_label AS \"Site\", risk AS \"Risk\", total_vulns AS \"Total\", sla_breaches AS \"Breaches\", round(100.0 * sla_breaches / NULLIF(total_vulns,0), 1) AS \"Breach Rate %\" FROM daily_sla_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_sla_metrics) ORDER BY \"Breach Rate %\" DESC"
+              "rawSql": "SELECT site_label AS \"Site\", risk AS \"Severity\", total_vulns AS \"Open\", sla_breaches AS \"Past deadline\", round(100.0 * sla_breaches / NULLIF(total_vulns,0), 1) AS \"% past deadline\" FROM daily_sla_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_sla_metrics) ORDER BY \"% past deadline\" DESC"
             }
           ],
-          "description": "Per site and risk band: open findings, how many are past SLA, and the rate. Worst rate first."
+          "description": "Per site and severity: open weaknesses, how many are past their deadline, and the %. Worst first."
         },
         {
           "id": 35,
           "type": "timeseries",
-          "title": "SLA breach rate by risk band",
+          "title": "% past fix deadline, by severity",
           "gridPos": {
             "x": 12,
             "y": 64,
@@ -1911,14 +1903,14 @@
               "rawSql": "SELECT snapshot_date::timestamp AS time, risk AS metric, round(100.0 * sum(sla_breaches) / NULLIF(sum(total_vulns),0), 1) AS value FROM daily_sla_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date, risk ORDER BY time"
             }
           ],
-          "description": "Breach rate per day for each risk band, from the nightly snapshot."
+          "description": "The % past deadline per day for each severity."
         }
       ]
     },
     {
       "id": 36,
       "type": "row",
-      "title": "CISA KEV exposure",
+      "title": "Known exploited (CISA KEV)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -1939,13 +1931,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "**KEV** = CISA has confirmed the CVE is being exploited in the wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set. The tiles and trend are the whole estate; the table follows **Exposure**."
+            "content": "**Known exploited** = the US cyber agency (CISA) has confirmed attackers are using this weakness right now (its KEV list): fix these first. CISA also sets a fix-by date. The tiles and trend are the whole estate; the table follows **Exposure**."
           }
         },
         {
           "id": 38,
           "type": "stat",
-          "title": "Open KEV findings",
+          "title": "Known-exploited vulnerabilities",
           "gridPos": {
             "x": 0,
             "y": 75,
@@ -1978,7 +1970,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20KEV%20findings&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=64"
                 }
               ]
             },
@@ -1999,15 +1991,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT sum(kev_open_total) AS \"Open KEV\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
+              "rawSql": "SELECT sum(kev_open_total) AS \"Known exploited\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
             }
           ],
-          "description": "Open findings whose CVE is on CISA's Known Exploited list (latest snapshot)."
+          "description": "Open weaknesses attackers are known to be using (CISA's KEV list), as at last night."
         },
         {
           "id": 39,
           "type": "stat",
-          "title": "Ransomware-linked",
+          "title": "Used in ransomware",
           "gridPos": {
             "x": 8,
             "y": 75,
@@ -2040,7 +2032,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Ransomware-linked&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Used%20in%20ransomware&var-dkey=&viewPanel=64"
                 }
               ]
             },
@@ -2061,15 +2053,15 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT sum(kev_ransomware_total) AS \"Ransomware-Flagged\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
+              "rawSql": "SELECT sum(kev_ransomware_total) AS \"Used in ransomware\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
             }
           ],
-          "description": "Open KEV findings CISA notes are used in ransomware campaigns."
+          "description": "Known-exploited weaknesses CISA says ransomware gangs use."
         },
         {
           "id": 40,
           "type": "stat",
-          "title": "Past CISA due date",
+          "title": "Past CISA's fix-by date",
           "gridPos": {
             "x": 16,
             "y": 75,
@@ -2102,7 +2094,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20CISA%20due%20date&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20CISA%27s%20fix-by%20date&var-dkey=&viewPanel=64"
                 }
               ]
             },
@@ -2126,12 +2118,12 @@
               "rawSql": "SELECT sum(kev_past_due_total) AS \"Past Due\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
             }
           ],
-          "description": "Open KEV findings past the remediation date CISA set when listing them."
+          "description": "Known-exploited weaknesses still open after the fix-by date CISA set."
         },
         {
           "id": 41,
           "type": "timeseries",
-          "title": "Open KEV trend",
+          "title": "Known exploited: trend",
           "gridPos": {
             "x": 0,
             "y": 79,
@@ -2153,7 +2145,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Open KEV"
+                  "options": "Known exploited"
                 },
                 "properties": [
                   {
@@ -2168,7 +2160,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Ransomware-Flagged"
+                  "options": "Used in ransomware"
                 },
                 "properties": [
                   {
@@ -2194,15 +2186,15 @@
               "format": "time_series",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS \"Open KEV\", sum(kev_ransomware_total) AS \"Ransomware-Flagged\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
+              "rawSql": "SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS \"Known exploited\", sum(kev_ransomware_total) AS \"Used in ransomware\" FROM daily_kev_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
             }
           ],
-          "description": "Open KEV and ransomware-linked findings per day."
+          "description": "Known-exploited and ransomware-linked weaknesses per day."
         },
         {
           "id": 42,
           "type": "table",
-          "title": "Open KEV findings by CVE (soonest due first)",
+          "title": "Known-exploited vulnerabilities, soonest CISA deadline first",
           "gridPos": {
             "x": 0,
             "y": 87,
@@ -2219,7 +2211,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "CVSS"
+                  "options": "Severity score (CVSS)"
                 },
                 "properties": [
                   {
@@ -2303,8 +2295,8 @@
                     "id": "links",
                     "value": [
                       {
-                        "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
+                        "title": "List the hosts (carrying this known-exploited vulnerability)",
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=64"
                       }
                     ]
                   }
@@ -2313,15 +2305,15 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Assets"
+                  "options": "Devices"
                 },
                 "properties": [
                   {
                     "id": "links",
                     "value": [
                       {
-                        "title": "List the hosts (carrying this kev cve)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20KEV%20CVE&viewPanel=64"
+                        "title": "List the hosts (carrying this known-exploited vulnerability)",
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=64"
                       }
                     ]
                   }
@@ -2341,17 +2333,17 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT kev_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", max(kev_due_date) AS \"KEV Due\", max(kev_ransomware_use) AS \"Ransomware Use\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", round(max(age_days)::numeric,1) AS \"Oldest (days)\" FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY kev_cve_id ORDER BY \"KEV Due\" ASC NULLS LAST, \"Crit\" DESC LIMIT 100"
+              "rawSql": "SELECT kev_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"Severity score (CVSS)\", max(kev_due_date) AS \"CISA fix-by\", max(kev_ransomware_use) AS \"Used in ransomware\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Devices\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", round(max(age_days)::numeric,1) AS \"Oldest (days)\" FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY kev_cve_id ORDER BY \"CISA fix-by\" ASC NULLS LAST, \"Crit\" DESC LIMIT 100"
             }
           ],
-          "description": "One row per KEV CVE: what it's in, how many findings, devices and sites, and the oldest. CVE links to NVD. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "One row per known-exploited vulnerability: what it's in, how many devices and sites, and the oldest. The ID links to its public record (NVD). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         }
       ]
     },
     {
       "id": 43,
       "type": "row",
-      "title": "Predictive risk (EPSS)",
+      "title": "Likely to be attacked next (EPSS)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -2372,13 +2364,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "**EPSS** (FIRST.org) = the probability a CVE is exploited in the next 30 days, updated daily. Predictive, the complement to KEV: high EPSS but not yet KEV is the 'likely next' list. The tile and chart are the whole estate; the table follows **Exposure**."
+            "content": "**Chance of attack** (EPSS, from FIRST.org) = how likely a weakness is to be used by attackers in the next 30 days, updated daily. A high chance but not yet known exploited is the 'likely next' list: fix before it becomes urgent. The tile and chart are the whole estate; the table follows **Exposure**."
           }
         },
         {
           "id": 45,
           "type": "stat",
-          "title": "High EPSS, not yet KEV",
+          "title": "Likely next: not yet known exploited",
           "gridPos": {
             "x": 0,
             "y": 100,
@@ -2433,12 +2425,12 @@
               "rawSql": "SELECT sum(high_epss_non_kev_total) AS \"High-EPSS Not Yet KEV\" FROM daily_epss_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_epss_metrics)"
             }
           ],
-          "description": "Open findings with EPSS of 50% or more (likely to be exploited within 30 days) that aren't on KEV yet (latest snapshot)."
+          "description": "Open weaknesses with a 50%+ chance of being used by attackers in the next 30 days (EPSS) that aren't known exploited yet."
         },
         {
           "id": 46,
           "type": "timeseries",
-          "title": "Average / max EPSS",
+          "title": "Chance of attack in the next 30 days (EPSS)",
           "gridPos": {
             "x": 6,
             "y": 100,
@@ -2475,12 +2467,12 @@
               "rawSql": "SELECT snapshot_date::timestamp AS time, avg(avg_epss) AS \"Avg EPSS\", max(max_epss) AS \"Max EPSS\" FROM daily_epss_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date ORDER BY time"
             }
           ],
-          "description": "Average and highest EPSS across open findings per day."
+          "description": "Average and highest chance of attack across open weaknesses, per day."
         },
         {
           "id": 47,
           "type": "table",
-          "title": "NVD enrichment coverage",
+          "title": "Data quality: severity detail available",
           "gridPos": {
             "x": 0,
             "y": 108,
@@ -2510,12 +2502,12 @@
               "rawSql": "SELECT * FROM dash_nvd_coverage"
             }
           ],
-          "description": "Open CVE-backed findings with a CVSS vector (from the vendor, or looked up from NVD when the vendor gave none). As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "How many open weaknesses have full severity detail (a CVSS vector, from the vendor or looked up from NVD). For the cyber team: gaps weaken the 'no login needed' figures. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         },
         {
           "id": 48,
           "type": "table",
-          "title": "Likely next: high EPSS, not yet KEV (by CVE)",
+          "title": "Likely next, by vulnerability",
           "gridPos": {
             "x": 0,
             "y": 112,
@@ -2532,7 +2524,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "CVSS"
+                  "options": "Severity score (CVSS)"
                 },
                 "properties": [
                   {
@@ -2620,17 +2612,17 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT epss_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"CVSS\", round((epss_score*100)::numeric,1) AS \"EPSS %\", round((epss_percentile*100)::numeric,1) AS \"Percentile\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Assets\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", count(*) FILTER (WHERE is_remote_no_auth) AS \"Remote/No-Auth\", round(max(age_days)::numeric,1) AS \"Oldest (days)\", ((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) + ROUND((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) * epss_score) + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS \"Priority\" FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY \"Priority\" DESC LIMIT 100"
+              "rawSql": "SELECT epss_cve_id AS \"CVE\", mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS \"Application\", round(max(cvss_score)::numeric,1) AS \"Severity score (CVSS)\", round((epss_score*100)::numeric,1) AS \"Chance of attack %\", round((epss_percentile*100)::numeric,1) AS \"Higher than % of all\", count(*) AS \"Findings\", count(DISTINCT source_asset_id) AS \"Devices\", count(DISTINCT site_label) AS \"Sites\", count(*) FILTER (WHERE severity='critical') AS \"Crit\", count(*) FILTER (WHERE severity='high') AS \"High\", count(*) FILTER (WHERE severity='medium') AS \"Med\", count(*) FILTER (WHERE severity='low') AS \"Low\", count(*) FILTER (WHERE is_remote_no_auth) AS \"No login needed\", round(max(age_days)::numeric,1) AS \"Oldest (days)\", ((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) + ROUND((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5 + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1) * epss_score) + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS \"Priority\" FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY \"Priority\" DESC LIMIT 100"
             }
           ],
-          "description": "One row per CVE with EPSS 50%+ not yet on KEV. Priority = severity-weighted findings, scaled up by EPSS, plus remote/no-auth exposure. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "One row per vulnerability with a 50%+ chance of attack, not yet known exploited. Priority = severity-weighted count, scaled up by the chance of attack, plus no-login exposure. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         }
       ]
     },
     {
       "id": 49,
       "type": "row",
-      "title": "Worst devices",
+      "title": "Devices carrying the most risk",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -2651,13 +2643,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "Devices ranked by risk score: severity counts plus a KEV bonus plus a remote/no-auth bonus. A ranking tool, not an absolute unit."
+            "content": "Devices ranked by how much risk they carry: more for critical, known-exploited and no-login-needed weaknesses. The score is for ranking, not a measure on its own."
           }
         },
         {
           "id": 51,
           "type": "table",
-          "title": "Worst devices (by risk score)",
+          "title": "Devices carrying the most risk, ranked",
           "gridPos": {
             "x": 0,
             "y": 125,
@@ -2674,7 +2666,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Risk Score"
+                  "options": "Risk score"
                 },
                 "properties": [
                   {
@@ -2763,17 +2755,17 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT hostname AS \"Host\", site_label AS \"Site\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", asset_type AS \"Type\", exp_tier || CASE WHEN exp_published THEN ' (published)' ELSE '' END AS \"Exposure\", open_critical AS \"Crit\", open_high AS \"High\", open_medium AS \"Med\", open_low AS \"Low\", open_kev_count AS \"KEV\", open_remote_no_auth AS \"Remote/No-Auth\", round(oldest_open_finding_age_days::numeric,1) AS \"Oldest (days)\", risk_score AS \"Risk Score\" FROM dash_asset_risk WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END ORDER BY risk_score DESC LIMIT 25"
+              "rawSql": "SELECT hostname AS \"Host\", site_label AS \"Site\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", asset_type AS \"Type\", exp_tier || CASE WHEN exp_published THEN ' (published)' ELSE '' END AS \"Exposure\", open_critical AS \"Crit\", open_high AS \"High\", open_medium AS \"Med\", open_low AS \"Low\", open_kev_count AS \"Known exploited\", open_remote_no_auth AS \"No login needed\", round(oldest_open_finding_age_days::numeric,1) AS \"Oldest (days)\", risk_score AS \"Risk score\" FROM dash_asset_risk WHERE site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END ORDER BY risk_score DESC LIMIT 25"
             }
           ],
-          "description": "Devices ranked by severity counts plus KEV and remote/no-auth bonuses. A ranking, not a unit. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "Devices ranked by their weaknesses, weighted up for critical, known-exploited and no-login-needed ones. A ranking. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         }
       ]
     },
     {
       "id": 52,
       "type": "row",
-      "title": "Top patches to deploy",
+      "title": "Fixes that close the most risk",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -2794,13 +2786,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "Which single fixes close the most, worst risk across the region -- not the same as the biggest raw counts. Not filtered by Site or Exposure."
+            "content": "The single updates or changes that close the most, and the worst, risk across the region: the shortlist to hand to patching teams. Not filtered by Site or Exposure."
           }
         },
         {
           "id": 54,
           "type": "table",
-          "title": "Top 10 patches to deploy (all sites)",
+          "title": "Top 10 fixes to deploy (all sites)",
           "gridPos": {
             "x": 0,
             "y": 138,
@@ -2856,7 +2848,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Fix key"
+                  "options": "Fix ID"
                 },
                 "properties": [
                   {
@@ -2868,7 +2860,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Assets"
+                  "options": "Devices"
                 },
                 "properties": [
                   {
@@ -2876,7 +2868,7 @@
                     "value": [
                       {
                         "title": "List the hosts (closed by this fix)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix key\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
                       }
                     ]
                   }
@@ -2893,7 +2885,7 @@
                     "value": [
                       {
                         "title": "List the hosts (closed by this fix)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix key\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
                       }
                     ]
                   }
@@ -2913,17 +2905,17 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT title AS \"Fix\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", affected_sites AS \"Sites\", product_family AS \"Product Family\", affected_assets AS \"Assets\", open_findings AS \"Findings\", crit AS \"Crit\", high AS \"High\", medium AS \"Med\", low AS \"Low\", remote_no_auth_count AS \"Remote/No-Auth\", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS \"KEV\", round((COALESCE(max_epss,0)*100)::numeric,1) AS \"Max EPSS %\", priority_score AS \"Priority\", fix_key AS \"Fix key\" FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10"
+              "rawSql": "SELECT title AS \"Fix\", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", affected_sites AS \"Sites\", product_family AS \"Product\", affected_assets AS \"Devices\", open_findings AS \"Findings\", crit AS \"Crit\", high AS \"High\", medium AS \"Med\", low AS \"Low\", remote_no_auth_count AS \"No login needed\", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS \"Known exploited\", round((COALESCE(max_epss,0)*100)::numeric,1) AS \"Chance of attack %\", priority_score AS \"Priority\", fix_key AS \"Fix ID\" FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10"
             }
           ],
-          "description": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority = devices affected + severity + remote/no-auth + KEV + EPSS: the single fixes that close the most, worst risk. Not filtered by Site. Click **Assets** or **Findings** for the hosts (that list does follow Site). **Fix key** is the vendor's remediation ID (or product / rule) the row groups on. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+          "description": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority = devices affected + severity + no login needed + known exploited + chance of attack: the single fixes that close the most, worst risk. Not filtered by Site. Click **Devices** or **Findings** for the devices (that list does follow Site). **Fix ID** is the vendor's remediation ID (or product / rule) the row groups on. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         }
       ]
     },
     {
       "id": 55,
       "type": "row",
-      "title": "Time to remediate",
+      "title": "How fast we fix",
       "collapsed": true,
       "gridPos": {
         "x": 0,
@@ -2944,13 +2936,13 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "How long fixes take: days from first detected to fixed, for findings fixed in the period, and the share fixed inside their SLA. Not filtered by **Exposure** (whole estate)."
+            "content": "How long fixes take: days from first found to fixed, and the share fixed before their deadline. Not filtered by **Exposure** (whole estate)."
           }
         },
         {
           "id": 57,
           "type": "timeseries",
-          "title": "Average days to remediate by severity",
+          "title": "Average days to fix, by severity",
           "gridPos": {
             "x": 0,
             "y": 151,
@@ -3046,12 +3038,12 @@
               "rawSql": "SELECT snapshot_date::timestamp AS time, severity AS metric, avg(avg_remediation_days) AS value FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY snapshot_date, severity ORDER BY time"
             }
           ],
-          "description": "Average days from first detected to fixed, for findings fixed each day."
+          "description": "Average days from first found to fixed, for weaknesses fixed each day."
         },
         {
           "id": 58,
           "type": "bargauge",
-          "title": "Fixed within SLA by severity (range)",
+          "title": "Fixed before the deadline, by severity (range)",
           "gridPos": {
             "x": 14,
             "y": 151,
@@ -3106,10 +3098,10 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT severity AS \"Severity\", round(100.0 * sum(sla_compliant_count) / NULLIF(sum(fixed_count),0), 1) AS \"SLA Compliance %\" FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY severity ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END"
+              "rawSql": "SELECT severity AS \"Severity\", round(100.0 * sum(sla_compliant_count) / NULLIF(sum(fixed_count),0), 1) AS \"Fixed in time %\" FROM daily_mttr_metrics WHERE site_label IN ($site) AND snapshot_date::date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY severity ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END"
             }
           ],
-          "description": "Share of findings fixed in the range that were fixed within their SLA."
+          "description": "Share of weaknesses fixed in the range that were fixed before their deadline."
         }
       ]
     },
@@ -3143,7 +3135,7 @@
         {
           "id": 61,
           "type": "table",
-          "title": "Top products by open findings (latest snapshot)",
+          "title": "Products with the most open vulnerabilities",
           "gridPos": {
             "x": 0,
             "y": 162,
@@ -3259,7 +3251,7 @@
               "rawSql": "SELECT product AS \"Product\", vendor AS \"Vendor\", product_family AS \"Family\", sum(open_crit) AS \"Crit\", sum(open_high) AS \"High\", sum(open_medium) AS \"Med\", sum(open_low) AS \"Low\", sum(open_total) AS \"Total\" FROM daily_product_metrics WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_product_metrics) GROUP BY product, vendor, product_family ORDER BY \"Total\" DESC LIMIT 15"
             }
           ],
-          "description": "Open findings per product, by severity."
+          "description": "Open weaknesses per product, by severity."
         }
       ]
     },
@@ -3399,7 +3391,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Open KEV findings' THEN (true) WHEN 'Ransomware-linked' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA due date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Remote, no auth, critical or high' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open findings' THEN r.open_total WHEN 'Critical or high' THEN r.open_critical + r.open_high WHEN 'Past SLA' THEN r.open_sla_breaches WHEN 'On CISA KEV' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open findings' THEN (r.open_total > 0) WHEN 'Critical or high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past SLA' THEN (r.open_sla_breaches > 0) WHEN 'On CISA KEV' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with KEV' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
+              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Known-exploited vulnerabilities' THEN (true) WHEN 'Used in ransomware' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA''s fix-by date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Attackable with no login (critical or high)' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN r.open_total WHEN 'Critical and high' THEN r.open_critical + r.open_high WHEN 'Past fix deadline' THEN r.open_sla_breaches WHEN 'Known exploited' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN (r.open_total > 0) WHEN 'Critical and high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past fix deadline' THEN (r.open_sla_breaches > 0) WHEN 'Known exploited' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with a known-exploited weakness' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
             }
           ],
           "description": "The hosts behind the number you clicked; **Findings** is how many of that number are on each host. Summary tiles and Exposed hosts read last night's rollup, as the tiles do. Remote/no-auth, products and patches are listed live from the findings, so they can differ slightly from last night's count; product lists count findings seen in the last 30 days, as the product snapshot does. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

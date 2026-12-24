@@ -362,19 +362,22 @@ def dashboard(uid, title, description, b: Builder, help=None, tags=(), time_from
 
 
 OVERVIEW_HELP = {
-    "Open Crit/High alerts": "Falcon detections of critical or high severity not yet closed.",
-    "Email threats (range)": "Phishing and malware emails Check Point flagged in the selected range "
-                             "(including suspected), by recipient site.",
-    "DMARC pass (range)": "Share of mail claiming to be from our domains that passed DMARC, from receiving "
-                          "servers' aggregate reports in the selected range.",
-    "Site scorecard": "Per site: open critical/high endpoint and external vulns, KEV findings and SLA breaches "
-                      "(seen in 30 days, as at the last nightly run); open critical/high alerts; high-risk accounts; "
-                      "Entra risky users and MFA %; email threats and DMARC pass % in range; stale sensors and "
-                      "unmanaged devices.",
-    "Open vulns by source": "Open findings per day from the nightly snapshot, split endpoint (Falcon) vs external "
-                            "(Hadrian).",
-    "New alerts per day by severity": "Falcon detections by the day they were raised.",
-    "Identity risk": "High-risk accounts per day: Falcon Identity Protection and Entra ID Protection.",
+    "Critical and high alerts open": "Falcon security alerts rated critical or high that nobody has closed yet.",
+    "Phishing and malware emails (range)": "Phishing and malware emails Check Point caught in the selected range "
+                                           "(including suspected ones), by the site they were sent to.",
+    "Mail in our name passing checks (range)": "Share of mail sent using our domain names that passed the receiving "
+                                               "server's checks (DMARC) in the selected range. Low usually means one "
+                                               "of our own senders is set up wrongly, not that we're being spoofed.",
+    "Site scorecard": "Per site: open critical and high weaknesses on devices and internet-facing systems, the "
+                      "known-exploited ones and those past their fix deadline (seen in 30 days, as at last night); "
+                      "open critical and high alerts; high-risk accounts; risky Entra users and MFA set-up; "
+                      "phishing and malware emails and mail-check pass rate in range; silent security sensors and "
+                      "devices with no sensor.",
+    "Open vulnerabilities: devices and internet-facing": "Open weaknesses per day, on our devices (Falcon) and on "
+                                                         "our internet-facing systems (Hadrian), with the "
+                                                         "known-exploited ones on top.",
+    "New alerts per day by severity": "Falcon security alerts by the day they were raised.",
+    "High-risk accounts over time": "High-risk accounts per day: Falcon Identity Protection and Entra ID.",
     "Email threats per day": "Check Point email security events per day, by type.",
     "Unmapped examples (add these to config.yaml)": "Hosts and accounts no site rule matched, with the attributes "
                                                      "a rule could use (domain, OU, groups, email domain).",
@@ -385,42 +388,122 @@ OVERVIEW_HELP = {
 # =====================================================================
 def overview():
     b = Builder()
-    b.text("Every feed, per site. Drill into the linked dashboards (top right) for detail. If a number looks "
-           f"too good, check **Data freshness** at the bottom first. {HOVER}", h=2)
+    b.text("Where we stand, whether we're winning, and which sites need attention. Click any number for the list "
+           "behind it, ready to hand to the team that fixes it. If a number looks too good, check **Data freshness** "
+           f"first. {HOVER}", h=2)
 
-    b.row("Posture at a glance", note="**Vulns** = Falcon Exposure Management (endpoints) + Hadrian (external), "
-          "open and seen in the last 30 days, as at the last nightly run. **Alerts** = Falcon detections not yet "
-          "closed. **Email** and **DMARC** follow the time picker.")
+    b.row("Where we stand", note="**Vulnerabilities** = weaknesses found on our devices (Falcon) and on our "
+          "internet-facing systems (Hadrian), still open and seen in the last 30 days, as at last night. **Alerts** = "
+          "Falcon security alerts not yet closed. The email tiles follow the time picker.")
     # dash_vuln_site_summary: pre-computed nightly by rollup_daily_metrics.py (the live
     # fact view took 1-2 minutes per panel at estate scale)
     tiles = {}   # focus -> stat panel, linked to "Behind a number" at the bottom
-    tiles["Open critical/high vulns"] = b.stat("Open Crit + High vulns",
+    tiles["Critical and high vulnerabilities"] = b.stat("Critical and high vulnerabilities",
            "SELECT COALESCE(sum(n), 0) FROM dash_vuln_site_summary WHERE site_label IN ($site) "
            "AND severity IN ('critical','high') AND seen_30d",
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 500}],
-           description="As at the last nightly run (pre-computed by rollup_daily_metrics.py).")
-    tiles["Open KEV findings"] = b.stat("Open KEV findings",
+           description="Weaknesses rated critical or high, on our devices and internet-facing systems, still open "
+                       "and seen in the last 30 days. As at last night.")
+    tiles["Known-exploited vulnerabilities"] = b.stat("Known-exploited vulnerabilities",
            "SELECT COALESCE(sum(n), 0) FROM dash_vuln_site_summary WHERE site_label IN ($site) AND has_kev "
-           "AND seen_30d", thresholds=BAD_UP, description="As at the last nightly run (pre-computed by rollup_daily_metrics.py).")
-    tiles["Open critical/high alerts"] = b.stat("Open Crit/High alerts",
+           "AND seen_30d", thresholds=BAD_UP,
+           description="Weaknesses attackers are known to be using right now (CISA's Known Exploited "
+                       "Vulnerabilities list, KEV). Fix these first. Seen in the last 30 days, as at last night.")
+    tiles["Critical and high alerts open"] = b.stat("Critical and high alerts open",
            "SELECT count(*) FROM security_alerts WHERE site_label IN ($site) AND status <> 'closed' "
            "AND severity IN ('critical','high')", thresholds=BAD_UP)
-    tiles["High-risk identities"] = b.stat("High-risk identities",
+    tiles["High-risk accounts"] = b.stat("High-risk accounts",
            "SELECT (SELECT count(*) FROM identity_entities WHERE site_label IN ($site) AND NOT retired "
            "AND risk_severity = 'high') + (SELECT count(*) FROM entra_risky_users WHERE site_label IN ($site) "
            "AND risk_level = 'high')", thresholds=BAD_UP,
-           description="Falcon Identity Protection HIGH-risk accounts + Entra ID users at HIGH risk.")
-    tiles["Email threats"] = b.stat("Email threats (range)",
+           description="Accounts rated high risk: by Falcon Identity Protection (e.g. weak or exposed password, "
+                       "too much access) plus users Entra ID flags at high risk (e.g. leaked credentials).")
+    tiles["Phishing and malware emails"] = b.stat("Phishing and malware emails (range)",
            f"SELECT count(*) FROM email_events WHERE site_label IN ($site) AND {rng_ts('created_at')} "
            "AND event_type IN ('phishing','malware','suspicious_phishing','suspicious_malware')",
            thresholds=NEUTRAL)
-    tiles["DMARC failures"] = b.stat("DMARC pass (range)",
+    tiles["Mail in our name failing checks"] = b.stat("Mail in our name passing checks (range)",
            f"SELECT round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages),0), 1) FROM dmarc_daily "
            f"WHERE site_label IN ($site) AND {rng_d('report_date')}",
            unit="percent", thresholds=GOOD_PCT, decimals=1)
 
-    b.row("Site scorecard", note="One row per site, worst KEV exposure first. Vulnerability columns are as at the "
-          "last nightly run; email and DMARC follow the time picker; the rest are live.")
+    # Are we winning? Each area over the time picker's range: is the open count going down? Findings on devices
+    # assessed for the first time are taken out first (more coverage isn't losing). New vs fixed show why.
+    # Band: within 5% of the starting count (at least 1) = "keeping up". Assumed (owner hasn't set one).
+    def verdict(start, now, coverage):
+        adj, band = f"({now} - coalesce({coverage}, 0))", f"greatest({start} * 0.05, 1)"
+        return (f"CASE WHEN {start} IS NULL OR {now} IS NULL THEN 'Not enough history yet' "
+                f"WHEN {adj} < {start} - {band} THEN 'Winning' WHEN {adj} <= {start} + {band} THEN 'Keeping up' "
+                f"ELSE 'Falling behind' END")
+    sd = "snapshot_date"
+    def ends(table, where=""):
+        return (f"(SELECT min({sd}) AS a, max({sd}) AS z FROM {table} WHERE site_label IN ($site) {where} "
+                f"AND {rng_d(sd)})")
+    b.row("Are we winning?", note="Is each problem shrinking, holding or growing over the time picker's range? "
+          "The charts under **Trends** show the shape; **Change over time** on Vulnerability Management has 7-day "
+          "figures.")
+    winning = b.table("Are we winning? (selected range)", f"""
+        WITH fl AS (
+            SELECT sum(opened - opened_new_host) AS n_all, sum(fixed) AS f_all,
+                   sum(opened - opened_new_host) FILTER (WHERE severity IN ('critical','high')) AS n_ch,
+                   sum(fixed) FILTER (WHERE severity IN ('critical','high')) AS f_ch,
+                   sum(opened - opened_new_host) FILTER (WHERE source = 'hadrian') AS n_ext,
+                   sum(fixed) FILTER (WHERE source = 'hadrian') AS f_ext,
+                   sum(opened_new_host) AS c_all,
+                   sum(opened_new_host) FILTER (WHERE severity IN ('critical','high')) AS c_ch,
+                   sum(opened_new_host) FILTER (WHERE source = 'hadrian') AS c_ext
+            FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND {rng_d(sd)}),
+        sv AS (
+            SELECT sum(total) FILTER (WHERE {sd} = e.a) AS s_all, sum(total) FILTER (WHERE {sd} = e.z) AS z_all,
+                   sum(crit + high) FILTER (WHERE {sd} = e.a) AS s_ch, sum(crit + high) FILTER (WHERE {sd} = e.z) AS z_ch,
+                   sum(total) FILTER (WHERE {sd} = e.a AND source = 'hadrian') AS s_ext,
+                   sum(total) FILTER (WHERE {sd} = e.z AND source = 'hadrian') AS z_ext
+            FROM daily_source_metrics, {ends('daily_source_metrics')} e
+            WHERE site_label IN ($site) AND {sd} IN (e.a, e.z) AND e.a < e.z),
+        kv AS (
+            SELECT sum(kev_open_total) FILTER (WHERE {sd} = e.a) AS s_k, sum(kev_open_total) FILTER (WHERE {sd} = e.z) AS z_k
+            FROM daily_kev_metrics, {ends('daily_kev_metrics')} e
+            WHERE site_label IN ($site) AND {sd} IN (e.a, e.z) AND e.a < e.z),
+        av AS (
+            SELECT sum(new_critical + new_high + new_medium + new_low) AS n_al, sum(closed_today) AS f_al,
+                   sum(open_total) FILTER (WHERE {sd} = e.a AND e.a < e.z) AS s_al,
+                   sum(open_total) FILTER (WHERE {sd} = e.z AND e.a < e.z) AS z_al
+            FROM daily_alert_metrics, {ends('daily_alert_metrics', 'AND open_total IS NOT NULL')} e
+            WHERE site_label IN ($site) AND {rng_d(sd)}),
+        iv AS (
+            SELECT sum(value) FILTER (WHERE {sd} = e.a) AS s_id, sum(value) FILTER (WHERE {sd} = e.z) AS z_id
+            FROM daily_identity_metrics, {ends('daily_identity_metrics', "AND metric = 'risk:high'")} e
+            WHERE site_label IN ($site) AND metric = 'risk:high' AND {sd} IN (e.a, e.z) AND e.a < e.z),
+        r AS (
+            SELECT 1 AS o, 'All vulnerabilities' AS area, s_all AS st, z_all AS nw, n_all AS nn, f_all AS ff,
+                   c_all AS cv FROM fl, sv
+            UNION ALL SELECT 2, 'Critical and high vulnerabilities', s_ch, z_ch, n_ch, f_ch, c_ch FROM fl, sv
+            UNION ALL SELECT 3, 'Known-exploited vulnerabilities', s_k, z_k, NULL, NULL, NULL FROM kv
+            UNION ALL SELECT 4, 'Internet-facing risks (Hadrian)', s_ext, z_ext, n_ext, f_ext, c_ext FROM fl, sv
+            UNION ALL SELECT 5, 'Security alerts', s_al, z_al, n_al, f_al, NULL FROM av
+            UNION ALL SELECT 6, 'High-risk accounts', s_id, z_id, NULL, NULL, NULL FROM iv)
+        SELECT area AS "Area", st AS "Open at start", nw AS "Open now", nw - st AS "Change",
+               nn AS "New", ff AS "Fixed / closed", cv AS "From newly checked devices",
+               {verdict('st', 'nw', 'cv')} AS "Verdict"
+        FROM r ORDER BY o""", h=7, overrides=[
+        {"matcher": {"id": "byName", "options": "Verdict"},
+         "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                        {"id": "mappings", "value": [{"type": "value", "options": {
+                            "Winning": {"color": "green", "index": 0}, "Keeping up": {"color": "blue", "index": 1},
+                            "Falling behind": {"color": "red", "index": 2},
+                            "Not enough history yet": {"color": "transparent", "index": 3}}}]}]},
+        thresh_bg("Change", [{"color": "green", "value": None}, {"color": "transparent", "value": 0},
+                             {"color": "red", "value": 1}])],
+        description="Over the time picker's range. **Verdict** asks: is the open count lower than at the start? "
+                    "Findings on devices checked for the first time (**From newly checked devices**) are taken out "
+                    "first, because more coverage isn't losing ground. Winning = down by more than 5% (and at least 1), "
+                    "Keeping up = within that, Falling behind = up by more; the 5% band is assumed, not policy. **New** and "
+                    "**Fixed / closed** show why it moved; the open count also falls when devices are retired or "
+                    "findings expire, so the two needn't balance. Known-exploited and high-risk accounts only "
+                    "record the open count.")
+    b.row("Site scorecard", note="One row per site, most known-exploited weaknesses first: which sites need "
+          "attention. Click a count for that site's list. Vulnerability columns are as at last night; email follows "
+          "the time picker; the rest are live.")
     scorecard = b.table("Site scorecard", """
         WITH v AS (
             SELECT site_label,
@@ -445,12 +528,12 @@ def overview():
                      count(*) FILTER (WHERE source = 'falcon_unmanaged') AS unm
               FROM assets x WHERE NOT retired GROUP BY 1)
         SELECT s.site_label AS "Site",
-               COALESCE(v.ep_ch,0) AS "Endpoint C+H", COALESCE(v.ext_ch,0) AS "External C+H",
-               COALESCE(v.kev,0) AS "KEV", COALESCE(v.sla,0) AS "SLA breaches",
-               COALESCE(a.al,0) AS "Open C+H alerts", COALESCE(i.hi,0) AS "High-risk IDs",
-               COALESCE(r.ru,0) AS "Entra risky users", m.mfa AS "MFA registered %",
-               COALESCE(e.em,0) AS "Email threats", d.dm AS "DMARC pass %",
-               COALESCE(h.stale,0) AS "Sensors not reporting", COALESCE(h.unm,0) AS "Unmanaged"
+               COALESCE(v.ep_ch,0) AS "Device vulns (crit/high)", COALESCE(v.ext_ch,0) AS "Internet-facing (crit/high)",
+               COALESCE(v.kev,0) AS "Known exploited", COALESCE(v.sla,0) AS "Past fix deadline",
+               COALESCE(a.al,0) AS "Alerts open (crit/high)", COALESCE(i.hi,0) AS "High-risk accounts (Falcon)",
+               COALESCE(r.ru,0) AS "Risky users (Entra)", m.mfa AS "MFA set up %",
+               COALESCE(e.em,0) AS "Phishing and malware emails", d.dm AS "Mail checks passed %",
+               COALESCE(h.stale,0) AS "Sensors not reporting", COALESCE(h.unm,0) AS "No security sensor"
         FROM sites s
         LEFT JOIN v ON v.site_label = s.site_label LEFT JOIN a ON a.site_label = s.site_label
         LEFT JOIN i ON i.site_label = s.site_label LEFT JOIN r ON r.site_label = s.site_label
@@ -459,30 +542,30 @@ def overview():
         WHERE s.site_label IN ($site)
         ORDER BY s.site_label = 'Ungrouped', COALESCE(v.kev,0) DESC, COALESCE(v.ep_ch,0) DESC
     """, h=10, overrides=[
-        thresh_bg("KEV", BAD_UP), thresh_bg("Open C+H alerts", BAD_UP), thresh_bg("High-risk IDs", BAD_UP),
-        thresh_bg("Entra risky users", BAD_UP), thresh_bg("MFA registered %", GOOD_PCT),
-        thresh_bg("DMARC pass %", GOOD_PCT), thresh_bg("Sensors not reporting", BAD_UP),
-        bg("Endpoint C+H"), bg("External C+H"), bg("SLA breaches")])
+        thresh_bg("Known exploited", BAD_UP), thresh_bg("Alerts open (crit/high)", BAD_UP), thresh_bg("High-risk accounts (Falcon)", BAD_UP),
+        thresh_bg("Risky users (Entra)", BAD_UP), thresh_bg("MFA set up %", GOOD_PCT),
+        thresh_bg("Mail checks passed %", GOOD_PCT), thresh_bg("Sensors not reporting", BAD_UP),
+        bg("Device vulns (crit/high)"), bg("Internet-facing (crit/high)"), bg("Past fix deadline")])
 
     b.row("Trends", note="From the nightly snapshots. A step change usually means coverage changed (more hosts "
           "assessed, a feed added) rather than risk -- check before reading it as a trend.")
-    b.ts("Open vulns by source", f"""
+    b.ts("Open vulnerabilities: devices and internet-facing", f"""
         SELECT snapshot_date::timestamp AS time,
-               sum(total) FILTER (WHERE source = 'falcon_spotlight') AS "Endpoint (Falcon)",
-               sum(total) FILTER (WHERE source = 'hadrian') AS "External (Hadrian)",
-               sum(kev) AS "KEV"
+               sum(total) FILTER (WHERE source = 'falcon_spotlight') AS "Devices (Falcon)",
+               sum(total) FILTER (WHERE source = 'hadrian') AS "Internet-facing (Hadrian)",
+               sum(kev) AS "Known exploited"
         FROM daily_source_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
-        GROUP BY 1 ORDER BY 1""", colors={"KEV": "red"})
+        GROUP BY 1 ORDER BY 1""", colors={"Known exploited": "red"})
     b.ts("New alerts per day by severity", f"""
         SELECT snapshot_date::timestamp AS time, sum(new_critical) AS "Critical", sum(new_high) AS "High",
                sum(new_medium) AS "Medium", sum(new_low) AS "Low"
         FROM daily_alert_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY 1 ORDER BY 1""", colors=SEV_COLORS, stack=True, bars=True)
-    b.ts("Identity risk", f"""
+    b.ts("High-risk accounts over time", f"""
         SELECT snapshot_date::timestamp AS time,
                sum(value) FILTER (WHERE metric = 'risk:high') AS "Falcon high-risk",
                sum(value) FILTER (WHERE metric = 'risk:medium') AS "Falcon medium-risk",
-               sum(value) FILTER (WHERE metric LIKE 'entra_risky:%') AS "Entra risky users"
+               sum(value) FILTER (WHERE metric LIKE 'entra_risky:%') AS "Risky users (Entra)"
         FROM daily_identity_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY 1 ORDER BY 1""", colors={"Falcon high-risk": "red", "Falcon medium-risk": "dark-yellow"})
     b.ts("Email threats per day", f"""
@@ -558,12 +641,12 @@ def overview():
           "list what it counts here, full screen. Esc goes back. Scorecard cells also offer the detailed "
           "dashboard for the site. " + EXPORT_HINT)
     sev_rank = "CASE {0} WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END"
-    vuln_focus = {"Open critical/high vulns": "f.severity IN ('critical','high')",
-                  "Endpoint critical/high vulns": "f.severity IN ('critical','high') AND f.source <> 'hadrian'",
-                  "External critical/high vulns": "f.severity IN ('critical','high') AND f.source = 'hadrian'",
-                  "Open KEV findings": "EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve "
+    vuln_focus = {"Critical and high vulnerabilities": "f.severity IN ('critical','high')",
+                  "Critical and high vulnerabilities on devices": "f.severity IN ('critical','high') AND f.source <> 'hadrian'",
+                  "Critical and high internet-facing risks": "f.severity IN ('critical','high') AND f.source = 'hadrian'",
+                  "Known-exploited vulnerabilities": "EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve "
                                        "WHERE fc.finding_id = f.id)",
-                  "Vulns past SLA": "now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))"}
+                  "Vulnerabilities past their fix deadline": "now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))"}
     drill = b.table("Behind a number", f"""
         SELECT "What", "Item", "Site", "Severity", "Count", "Detail", "Since" FROM (
           SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS "What",
@@ -584,21 +667,21 @@ def overview():
           SELECT 'Alert', coalesce(hostname, user_name, alert_id), site_label, severity, 1,
                  concat_ws(' · ', name, tactic, status, user_name), created_at
           FROM security_alerts
-          WHERE ${{focus:sqlstring}} = 'Open critical/high alerts' AND site_label IN ($site) AND status <> 'closed'
+          WHERE ${{focus:sqlstring}} = 'Critical and high alerts open' AND site_label IN ($site) AND status <> 'closed'
             AND severity IN ('critical','high')
           UNION ALL
           SELECT 'Account (Falcon Identity)', coalesce(upn, sam_account_name, display_name), site_label, risk_severity,
                  1, concat_ws(' · ', 'risk score ' || risk_score, CASE WHEN enabled THEN 'enabled' ELSE 'disabled' END,
                               domain), NULL
           FROM identity_entities
-          WHERE ${{focus:sqlstring}} IN ('High-risk identities', 'High-risk accounts (Falcon)')
+          WHERE ${{focus:sqlstring}} IN ('High-risk accounts', 'High-risk accounts (Falcon)')
             AND site_label IN ($site) AND NOT retired AND risk_severity = 'high'
           UNION ALL
           SELECT 'User (Entra ID Protection)', coalesce(upn, display_name), site_label, risk_level, 1,
                  concat_ws(' · ', risk_state, risk_detail), risk_last_updated
           FROM entra_risky_users
-          WHERE ((${{focus:sqlstring}} = 'High-risk identities' AND risk_level = 'high')
-                 OR ${{focus:sqlstring}} = 'Entra risky users') AND site_label IN ($site)
+          WHERE ((${{focus:sqlstring}} = 'High-risk accounts' AND risk_level = 'high')
+                 OR ${{focus:sqlstring}} = 'Risky users (Entra)') AND site_label IN ($site)
           UNION ALL
           SELECT 'User without MFA', upn, site_label, CASE WHEN is_admin THEN 'high' END, 1,
                  concat_ws(' · ', CASE WHEN is_admin THEN 'holds an admin role' END,
@@ -610,14 +693,14 @@ def overview():
           SELECT 'Email', sender, site_label, severity, 1,
                  concat_ws(' · ', event_type, 'to ' || recipient_domain, action_taken), created_at
           FROM email_events
-          WHERE ${{focus:sqlstring}} = 'Email threats' AND site_label IN ($site) AND {rng_ts('created_at')}
+          WHERE ${{focus:sqlstring}} = 'Phishing and malware emails' AND site_label IN ($site) AND {rng_ts('created_at')}
             AND event_type IN ('phishing','malware','suspicious_phishing','suspicious_malware')
           UNION ALL
           SELECT 'Mail failing DMARC', header_from, site_label, NULL, sum(messages - dmarc_pass),
                  concat_ws(' · ', 'from ' || coalesce(source_name, source_base_domain, source_ip), source_ip,
                            source_country), min(report_date)::timestamptz
           FROM dmarc_daily
-          WHERE ${{focus:sqlstring}} = 'DMARC failures' AND site_label IN ($site) AND {rng_d('report_date')}
+          WHERE ${{focus:sqlstring}} = 'Mail in our name failing checks' AND site_label IN ($site) AND {rng_d('report_date')}
           GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country
           HAVING sum(messages - dmarc_pass) > 0
           UNION ALL
@@ -630,7 +713,7 @@ def overview():
           SELECT 'Unmanaged device', coalesce(hostname, source_asset_id), site_label, NULL, 1,
                  concat_ws(' · ', platform, discovery_class), last_seen
           FROM assets
-          WHERE ${{focus:sqlstring}} = 'Unmanaged devices' AND site_label IN ($site) AND source = 'falcon_unmanaged'
+          WHERE ${{focus:sqlstring}} = 'Devices with no security sensor' AND site_label IN ($site) AND source = 'falcon_unmanaged'
             AND NOT retired
         ) d
         ORDER BY {sev_rank.format('"Severity"')}, "Count" DESC, "Since" NULLS LAST LIMIT 5000""", h=12,
@@ -645,17 +728,17 @@ def overview():
     # scorecard: each count lists its rows for that site, and still offers the detailed dashboard
     for col, (focus, uid) in {
             "Site": (None, "secops-overview"),
-            "Endpoint C+H": ("Endpoint critical/high vulns", "vuln-mgmt-core"),
-            "External C+H": ("External critical/high vulns", "vuln-mgmt-core"),
-            "KEV": ("Open KEV findings", "vuln-mgmt-core"), "SLA breaches": ("Vulns past SLA", "vuln-mgmt-core"),
-            "Open C+H alerts": ("Open critical/high alerts", "secops-endpoint"),
-            "High-risk IDs": ("High-risk accounts (Falcon)", "secops-identity"),
-            "Entra risky users": ("Entra risky users", "secops-identity"),
-            "MFA registered %": ("Users without MFA registered", "secops-identity"),
-            "Email threats": ("Email threats", "secops-email"),
-            "DMARC pass %": ("DMARC failures", "secops-email"),
+            "Device vulns (crit/high)": ("Critical and high vulnerabilities on devices", "vuln-mgmt-core"),
+            "Internet-facing (crit/high)": ("Critical and high internet-facing risks", "vuln-mgmt-core"),
+            "Known exploited": ("Known-exploited vulnerabilities", "vuln-mgmt-core"), "Past fix deadline": ("Vulnerabilities past their fix deadline", "vuln-mgmt-core"),
+            "Alerts open (crit/high)": ("Critical and high alerts open", "secops-endpoint"),
+            "High-risk accounts (Falcon)": ("High-risk accounts (Falcon)", "secops-identity"),
+            "Risky users (Entra)": ("Risky users (Entra)", "secops-identity"),
+            "MFA set up %": ("Users without MFA registered", "secops-identity"),
+            "Phishing and malware emails": ("Phishing and malware emails", "secops-email"),
+            "Mail checks passed %": ("Mail in our name failing checks", "secops-email"),
             "Sensors not reporting": ("Sensors not reporting", "secops-worklist"),
-            "Unmanaged": ("Unmanaged devices", "secops-worklist")}.items():
+            "No security sensor": ("Devices with no security sensor", "secops-worklist")}.items():
         here = f"var-site={fld('Site')}&${{__url_time_range}}"
         links = [{"title": f"List them for this site ({focus.lower()})",
                   "url": f"/d/secops-overview/?{here}&var-focus={quote(focus)}&var-dkey=&viewPanel={drill['id']}"}] \
@@ -2448,6 +2531,7 @@ def worklist():
 NIGHTLY = "As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
 CVSS_BG = thresh_bg("CVSS", [{"color": "yellow", "value": None}, {"color": "dark-yellow", "value": 4},
                              {"color": "orange", "value": 7}, {"color": "red", "value": 9}])
+CVSS_PLAIN = {**CVSS_BG, "matcher": {"id": "byName", "options": "Severity score (CVSS)"}}
 NVD_LINK = {"CVE": "https://nvd.nist.gov/vuln/detail/${__value.text}"}
 SEV4 = {"Critical": "red", "High": "orange", "Medium": "dark-yellow", "Low": "yellow"}
 SITE_SUMMARY = f"FROM dash_vuln_site_summary WHERE site_label IN ($site) AND {exp_cols()}"
@@ -2467,98 +2551,113 @@ def week_change(table, expr):
 
 
 VULN_HELP = {
-    "Open findings": f"Open vulnerability findings (one per CVE per device, plus Hadrian's external risks). {NIGHTLY}",
-    "Critical + high open": f"Open findings rated critical or high. {NIGHTLY}",
-    "SLA breach rate": "Share of open findings older than their severity's SLA. Drops sharply whenever coverage "
-                       f"expands, because new findings start at age zero -- read it with the breach count. {NIGHTLY}",
-    "Share on CISA KEV": f"Share of open findings whose CVE CISA lists as actively exploited. {NIGHTLY}",
-    "Remote + no-auth critical/high": "Open critical/high findings exploitable over the network with no credentials "
-                                      f"and no user interaction: reachable by an attacker starting from nothing. {NIGHTLY}",
-    "Remote + no-auth critical/high trend": "The same count per day, from the nightly snapshot.",
-    "Open findings by severity": "Open findings per day by severity, from the nightly snapshot. Step changes are "
-                                 "usually coverage (more devices assessed), not risk.",
-    "Net change (opened − fixed)": "Findings opened minus fixed in the selected range, by the day each happened "
-                                   "(as the exec reports count them; expired records and findings on newly assessed "
-                                   "hosts aren't 'opened'). Positive = backlog growing.",
-    "Opened vs remediated per day": "Findings first detected (up) and fixed (down) per day, from the nightly rollup. "
-                                    "Opened = new findings on hosts already being assessed; newly assessed hosts = "
-                                    "everything found on a host's first day of assessment (coverage, not new vulns).",
-    "Open findings: change over 7 days": "Open findings now minus 7 days ago. Any rise is red.",
-    "Critical + high: change over 7 days": "Open critical + high findings now minus 7 days ago.",
-    "SLA breaches: change over 7 days": "Findings past SLA now minus 7 days ago: the count behind the rate, which "
-                                        "can fall while breaches rise when coverage grows.",
-    "SLA breach rate: change over 7 days": "Breach rate now minus 7 days ago, in percentage points: 10% -> 12% is "
-                                           "+2 pts (not +20%).",
-    "KEV share: change over 7 days": "Share of open findings on CISA KEV now minus 7 days ago, in percentage points.",
-    "Critical SLA (days)": "Days a critical finding may stay open before it breaches (current policy).",
-    "High SLA (days)": "Days a high finding may stay open before it breaches.",
-    "Medium SLA (days)": "Days a medium finding may stay open before it breaches.",
-    "Low SLA (days)": "Days a low finding may stay open before it breaches.",
-    "SLA breaches by site and risk (latest snapshot)": "Per site and risk band: open findings, how many are past SLA, "
-                                                       "and the rate. Worst rate first.",
-    "SLA breach rate by risk band": "Breach rate per day for each risk band, from the nightly snapshot.",
-    "Open KEV findings": "Open findings whose CVE is on CISA's Known Exploited list (latest snapshot).",
-    "Ransomware-linked": "Open KEV findings CISA notes are used in ransomware campaigns.",
-    "Past CISA due date": "Open KEV findings past the remediation date CISA set when listing them.",
-    "Open KEV trend": "Open KEV and ransomware-linked findings per day.",
-    "Open KEV findings by CVE (soonest due first)": "One row per KEV CVE: what it's in, how many findings, devices "
-                                                    f"and sites, and the oldest. CVE links to NVD. {NIGHTLY}",
-    "High EPSS, not yet KEV": "Open findings with EPSS of 50% or more (likely to be exploited within 30 days) that "
-                              "aren't on KEV yet (latest snapshot).",
-    "Average / max EPSS": "Average and highest EPSS across open findings per day.",
-    "NVD enrichment coverage": "Open CVE-backed findings with a CVSS vector (from the vendor, or looked up from NVD "
-                               f"when the vendor gave none). {NIGHTLY}",
-    "Likely next: high EPSS, not yet KEV (by CVE)": "One row per CVE with EPSS 50%+ not yet on KEV. Priority = "
-                                                    "severity-weighted findings, scaled up by EPSS, plus remote/no-auth "
-                                                    f"exposure. {NIGHTLY}",
-    "Worst devices (by risk score)": "Devices ranked by severity counts plus KEV and remote/no-auth bonuses. A "
-                                     f"ranking, not a unit. {NIGHTLY}",
-    "Top 10 patches to deploy (all sites)": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority "
-                                            "= devices affected + severity + remote/no-auth + KEV + EPSS: the single "
-                                            f"fixes that close the most, worst risk. Not filtered by Site. Click **Assets** or "
-                                            "**Findings** for the hosts (that list does follow Site). **Fix key** is "
-                                            f"the vendor's remediation ID (or product / rule) the row groups on. {NIGHTLY}",
-    "Average days to remediate by severity": "Average days from first detected to fixed, for findings fixed each "
-                                             "day.",
-    "Fixed within SLA by severity (range)": "Share of findings fixed in the range that were fixed within their SLA.",
-    "Top products by open findings (latest snapshot)": "Open findings per product, by severity.",
+    "Open vulnerabilities": "Open weaknesses: one per vulnerability per device, plus Hadrian's internet-facing "
+                            f"risks. {NIGHTLY}",
+    "Critical and high": f"Open weaknesses rated critical or high. {NIGHTLY}",
+    "Past fix deadline (% of open)": "Share of open weaknesses older than the days allowed to fix their severity. "
+                                     "Drops sharply when more devices are checked, because new findings start at age "
+                                     f"zero: read it with the count. {NIGHTLY}",
+    "Known exploited (% of open)": "Share of open weaknesses that attackers are known to be using (CISA's KEV "
+                                   f"list). {NIGHTLY}",
+    "Attackable with no login (critical/high)": "Critical and high weaknesses an attacker can use over the network "
+                                                "with no password and nobody clicking anything: reachable from "
+                                                f"nothing. {NIGHTLY}",
+    "Attackable with no login: trend": "The same count per day.",
+    "Open vulnerabilities by severity": "Open weaknesses per day by severity. A sudden step is usually more devices "
+                                        "being checked, not more risk.",
+    "Backlog change: new minus fixed (range)": "New weaknesses minus fixed ones in the selected range. Below zero = "
+                                               "we fixed more than arrived (winning); above zero = the backlog grew. "
+                                               "Weaknesses on devices checked for the first time aren't counted as "
+                                               "new (coverage, not new risk).",
+    "New vs fixed per day": "Weaknesses first found (up) and fixed (down) per day. Newly checked devices = "
+                            "everything found on a device's first day of checking (coverage, not new risk).",
+    "Open vulnerabilities: change over 7 days": "Open weaknesses now minus 7 days ago. Any rise is red.",
+    "Critical and high: change over 7 days": "Open critical and high weaknesses now minus 7 days ago.",
+    "Past fix deadline: change over 7 days": "Weaknesses past their fix deadline now minus 7 days ago: the count "
+                                             "behind the %, which can fall while the count rises when coverage grows.",
+    "% past fix deadline: change over 7 days": "The % past deadline now minus 7 days ago, in percentage points: "
+                                               "10% -> 12% is +2 pts (not +20%).",
+    "% known exploited: change over 7 days": "The % known exploited now minus 7 days ago, in percentage points.",
+    "Critical: days allowed to fix": "Days a critical weakness may stay open before it is past its deadline "
+                                     "(current policy).",
+    "High: days allowed to fix": "Days a high weakness may stay open before it is past its deadline.",
+    "Medium: days allowed to fix": "Days a medium weakness may stay open before it is past its deadline.",
+    "Low: days allowed to fix": "Days a low weakness may stay open before it is past its deadline.",
+    "Past fix deadline by site and severity": "Per site and severity: open weaknesses, how many are past their "
+                                              "deadline, and the %. Worst first.",
+    "% past fix deadline, by severity": "The % past deadline per day for each severity.",
+    "Known-exploited vulnerabilities": "Open weaknesses attackers are known to be using (CISA's KEV list), as at "
+                                       "last night.",
+    "Used in ransomware": "Known-exploited weaknesses CISA says ransomware gangs use.",
+    "Past CISA's fix-by date": "Known-exploited weaknesses still open after the fix-by date CISA set.",
+    "Known exploited: trend": "Known-exploited and ransomware-linked weaknesses per day.",
+    "Known-exploited vulnerabilities, soonest CISA deadline first": "One row per known-exploited vulnerability: "
+                                                                    "what it's in, how many devices and sites, and "
+                                                                    "the oldest. The ID links to its public record "
+                                                                    f"(NVD). {NIGHTLY}",
+    "Likely next: not yet known exploited": "Open weaknesses with a 50%+ chance of being used by attackers in the "
+                                            "next 30 days (EPSS) that aren't known exploited yet.",
+    "Chance of attack in the next 30 days (EPSS)": "Average and highest chance of attack across open weaknesses, "
+                                                   "per day.",
+    "Data quality: severity detail available": "How many open weaknesses have full severity detail (a CVSS vector, "
+                                               "from the vendor or looked up from NVD). For the cyber team: gaps "
+                                               f"weaken the 'no login needed' figures. {NIGHTLY}",
+    "Likely next, by vulnerability": "One row per vulnerability with a 50%+ chance of attack, not yet known "
+                                     "exploited. Priority = severity-weighted count, scaled up by the chance of "
+                                     f"attack, plus no-login exposure. {NIGHTLY}",
+    "Devices carrying the most risk, ranked": "Devices ranked by their weaknesses, weighted up for critical, "
+                                              f"known-exploited and no-login-needed ones. A ranking. {NIGHTLY}",
+    "Top 10 fixes to deploy (all sites)": "One row per fix (e.g. one browser update, or one Hadrian risk). Priority "
+                                          "= devices affected + severity + no login needed + known exploited + "
+                                          "chance of attack: the single fixes that close the most, worst risk. Not "
+                                          "filtered by Site. Click **Devices** or **Findings** for the devices (that "
+                                          "list does follow Site). **Fix ID** is the vendor's remediation ID (or "
+                                          f"product / rule) the row groups on. {NIGHTLY}",
+    "Average days to fix, by severity": "Average days from first found to fixed, for weaknesses fixed each day.",
+    "Fixed before the deadline, by severity (range)": "Share of weaknesses fixed in the range that were fixed "
+                                                      "before their deadline.",
+    "Products with the most open vulnerabilities": "Open weaknesses per product, by severity.",
     "Public hosts": "Managed hosts rated Public: a firewall or load balancer publishes them to more than a strict "
                     "source list, or their own public address is in the external scan.",
     "Possibly public hosts": "Managed hosts with weaker evidence of exposure: published to a strict source list, "
                              "Falcon's internet-exposure flag, a DMZ rule, or an external name resolving to them.",
     "Published hosts": "Managed hosts a firewall rule reaches (not WAN-only), directly or through a load balancer "
                        "vserver, whatever the source list.",
-    "Exposed hosts with KEV": "Exposed hosts (as filtered) carrying at least one open finding on CISA's KEV list.",
-    "Exposed hosts": "Every exposed managed host with its open findings (last nightly rollup) and the evidence for "
-                     "its tier. Worst first: public, then published, then KEV and critical counts.",
+    "Exposed hosts with a known-exploited weakness": "Exposed hosts (as filtered) carrying at least one known-exploited weakness.",
+    "Exposed hosts": "Every exposed managed host with its open weaknesses (as at last night) and the evidence for "
+                     "its exposure. Worst first: public, then published, then known-exploited and critical counts.",
 }
 
 
 def vuln():
     b = Builder()
-    b.text("Endpoint (Falcon Exposure Management) and external (Hadrian) vulnerabilities. Current figures are as at "
-           f"the last nightly run; trends come from the daily snapshots. {HOVER}\n\n{EXPOSURE_NOTE} Rows that "
-           "ignore it say so; exposed-host trends start from the night the filter was deployed.", h=4)
+    b.text("Weaknesses (vulnerabilities) on our devices (Falcon) and on our internet-facing systems (Hadrian): how "
+           "many, how bad, whether we're getting on top of them, and what to fix first. Figures are as at last night; "
+           "trends come from the daily snapshots. Click any number for the devices behind it, ready to hand to the "
+           f"team that fixes them. {HOVER}\n\n{EXPOSURE_NOTE} Rows that ignore it say so; exposed-host trends start "
+           "from the night the filter was deployed.", h=4)
 
-    b.row("Executive summary", note="Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); "
-          "green only ever means good news. A coverage jump raises counts and lowers rates for a few weeks.")
+    b.row("Where we stand", note="Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); "
+          "green only ever means good news. **Backlog change** answers \"are we winning?\": below zero means we "
+          "fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop "
+          "for a few weeks: that's coverage, not new risk.")
     tiles = {}   # focus -> stat panel; linked to the host list once it exists (bottom of the page)
-    tiles["Open findings"] = b.stat("Open findings", f'SELECT COALESCE(sum(n), 0) AS "Open Findings" {SITE_SUMMARY}', w=6,
+    tiles["Open vulnerabilities"] = b.stat("Open vulnerabilities", f'SELECT COALESCE(sum(n), 0) AS "Open Findings" {SITE_SUMMARY}', w=6,
            thresholds=NEUTRAL)
-    tiles["Critical or high"] = b.stat("Critical + high open", "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high')), 0) "
+    tiles["Critical and high"] = b.stat("Critical and high", "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high')), 0) "
            f'AS "Critical + High" {SITE_SUMMARY}', w=6,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 25}])
-    tiles["Past SLA"] = b.stat("SLA breach rate", "SELECT round(100.0 * sum(n) FILTER (WHERE sla_breach) / NULLIF(sum(n),0), 1) "
+    tiles["Past fix deadline"] = b.stat("Past fix deadline (% of open)", "SELECT round(100.0 * sum(n) FILTER (WHERE sla_breach) / NULLIF(sum(n),0), 1) "
            f'AS "SLA Breach Rate" {SITE_SUMMARY}', w=6, unit="percent",
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 10}, {"color": "red", "value": 25}])
-    tiles["On CISA KEV"] = b.stat("Share on CISA KEV", "SELECT round(100.0 * sum(n) FILTER (WHERE has_kev) / NULLIF(sum(n),0), 2) "
+    tiles["Known exploited"] = b.stat("Known exploited (% of open)", "SELECT round(100.0 * sum(n) FILTER (WHERE has_kev) / NULLIF(sum(n),0), 2) "
            f'AS "Active KEV %" {SITE_SUMMARY}', w=6, unit="percent", decimals=2,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 5}, {"color": "red", "value": 15}])
-    tiles["Remote, no auth, critical or high"] = b.stat("Remote + no-auth critical/high", "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') "
+    tiles["Attackable with no login (critical or high)"] = b.stat("Attackable with no login (critical/high)", "SELECT COALESCE(sum(n) FILTER (WHERE severity IN ('critical','high') "
            f'AND is_remote_no_auth), 0) AS "Remote+NoAuth Crit/High" {SITE_SUMMARY}', w=6, h=8,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 25}])
     # each trend reads the estate-wide snapshot under Exposure = All, else daily_exposure_* (one branch runs)
-    b.ts("Remote + no-auth critical/high trend", f"""
+    b.ts("Attackable with no login: trend", f"""
         SELECT snapshot_date::timestamp AS time, sum(remote_crit) AS "Remote Critical", sum(remote_high) AS "Remote High"
         FROM daily_site_metrics WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date
@@ -2567,7 +2666,7 @@ def vuln():
                sum(remote_no_auth) FILTER (WHERE severity = 'high')
         FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=18, colors={"Remote Critical": "red", "Remote High": "orange"})
-    b.ts("Open findings by severity", f"""
+    b.ts("Open vulnerabilities by severity", f"""
         SELECT snapshot_date::timestamp AS time, sum(crit) AS "Critical", sum(high) AS "High",
                sum(medium) AS "Medium", sum(low) AS "Low"
         FROM daily_site_metrics WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date::date')}
@@ -2578,7 +2677,7 @@ def vuln():
                sum(open_n) FILTER (WHERE severity = 'low')
         FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=24, colors=SEV4, stack=True)
-    b.stat("Net change (opened − fixed)", f"""
+    b.stat("Backlog change: new minus fixed (range)", f"""
         SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS "Net Change" FROM (
           SELECT opened, opened_new_host, fixed FROM daily_vuln_flow_metrics
           WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date')}
@@ -2586,7 +2685,7 @@ def vuln():
           SELECT opened, opened_new_host, fixed FROM {EXP_FLOW} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         ) x""", w=6, h=8,
            thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
-    b.ts("Opened vs remediated per day", f"""
+    b.ts("New vs fixed per day", f"""
         SELECT snapshot_date::timestamp AS time, sum(opened - opened_new_host) AS "Opened",
                sum(opened_new_host) AS "Newly assessed hosts", -sum(fixed) AS "Closed" FROM (
           SELECT snapshot_date, opened, opened_new_host, fixed FROM daily_vuln_flow_metrics
@@ -2604,105 +2703,106 @@ def vuln():
     xe_where = ("x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND "
                 + exp_cols("x.tier", "x.published"))
     xh_focus = {"Public hosts": "x.tier = 'Public'", "Possibly public hosts": "x.tier = 'Possibly public'",
-                "Published hosts": "x.published", "Exposed hosts with KEV": "coalesce(r.open_kev_count, 0) > 0"}
+                "Published hosts": "x.published", "Exposed hosts with a known-exploited weakness": "coalesce(r.open_kev_count, 0) > 0"}
     for title, cond in xh_focus.items():
         tiles[title] = b.stat(title, f"""SELECT count(*) FROM asset_exposure x
                    LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid
                    WHERE {xe_where} AND {cond}""", w=6, h=3,
-               thresholds=BAD_UP if "KEV" in title else NEUTRAL)
+               thresholds=BAD_UP if "Known exploited" in title else NEUTRAL)
     b.table("Exposed hosts", f"""
         SELECT x.hostname AS "Host", x.site_label AS "Site", x.product_type AS "Type",
                {EXP_LABEL.replace('xe.', 'x.')} AS "Exposure",
                coalesce(r.open_critical, 0) AS "Crit", coalesce(r.open_high, 0) AS "High",
-               coalesce(r.open_kev_count, 0) AS "KEV", coalesce(r.open_remote_no_auth, 0) AS "Remote/No-Auth",
+               coalesce(r.open_kev_count, 0) AS "Known exploited", coalesce(r.open_remote_no_auth, 0) AS "No login needed",
                array_to_string(x.external_names, ', ') AS "External names", x.reason AS "Why"
         FROM asset_exposure x
         LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid
         WHERE {xe_where}
-        ORDER BY x.tier = 'Public' DESC, x.published DESC, "KEV" DESC, "Crit" DESC, "High" DESC, x.hostname
-        LIMIT 1000""", h=10, overrides=[exp_cell(), thresh_bg("KEV", [{"color": "transparent", "value": None},
+        ORDER BY x.tier = 'Public' DESC, x.published DESC, "Known exploited" DESC, "Crit" DESC, "High" DESC, x.hostname
+        LIMIT 1000""", h=10, overrides=[exp_cell(), thresh_bg("Known exploited", [{"color": "transparent", "value": None},
                                                                      {"color": "red", "value": 1}]), bg("Crit")])
 
     b.row("Change over 7 days", collapsed=True, note="Today's figure minus the figure 7 days ago. Rates are in "
           "percentage points (**pts**): 10% -> 12% is +2 pts, not +20%. Any rise is red. Straight after a coverage "
           "jump, trust the counts over the rates." + NOT_FILTERED)
-    b.delta("Open findings: change over 7 days", week_change("daily_site_metrics", "coalesce(sum(total),0)"), w=5)
-    b.delta("Critical + high: change over 7 days",
+    b.delta("Open vulnerabilities: change over 7 days", week_change("daily_site_metrics", "coalesce(sum(total),0)"), w=5)
+    b.delta("Critical and high: change over 7 days",
             week_change("daily_site_metrics", "coalesce(sum(crit)+sum(high),0)"), w=5)
-    b.delta("SLA breaches: change over 7 days", week_change("daily_sla_metrics", "coalesce(sum(sla_breaches),0)"), w=5)
-    b.delta("SLA breach rate: change over 7 days", week_change(
+    b.delta("Past fix deadline: change over 7 days", week_change("daily_sla_metrics", "coalesce(sum(sla_breaches),0)"), w=5)
+    b.delta("% past fix deadline: change over 7 days", week_change(
         "daily_sla_metrics", "round(100.0*sum(sla_breaches)/NULLIF(sum(total_vulns),0),1)"), w=5, suffix=" pts",
         decimals=1)
-    b.delta("KEV share: change over 7 days", week_change(
+    b.delta("% known exploited: change over 7 days", week_change(
         "daily_kev_metrics", "round(100.0*sum(kev_open_total)/NULLIF(sum(kev_open_total)+sum(non_kev_open_total),0),2)"),
         w=4, suffix=" pts", decimals=2)
 
-    b.row("SLA compliance", collapsed=True, note="A finding breaches once its age since first detected exceeds its "
-          "severity's SLA -- the policy is in the four tiles below, so check them rather than assuming." + NOT_FILTERED)
+    b.row("Fix deadlines (SLA)", collapsed=True, note="Each severity has a number of days to fix it (the SLA, in "
+          "the four tiles below). A vulnerability open longer than that is **past its fix deadline**." + NOT_FILTERED)
     for sev, color in (("critical", "red"), ("high", "orange"), ("medium", "dark-yellow"), ("low", "yellow")):
-        b.stat(f"{sev.title()} SLA (days)", f"SELECT threshold_days AS \"SLA (days)\" FROM sla_policy WHERE severity = '{sev}'",
+        b.stat(f"{sev.title()}: days allowed to fix", f"SELECT threshold_days AS \"Days\" FROM sla_policy WHERE severity = '{sev}'",
                w=6, h=3, color=color)
-    b.table("SLA breaches by site and risk (latest snapshot)", """
-        SELECT site_label AS "Site", risk AS "Risk", total_vulns AS "Total", sla_breaches AS "Breaches",
-               round(100.0 * sla_breaches / NULLIF(total_vulns,0), 1) AS "Breach Rate %"
+    b.table("Past fix deadline by site and severity", """
+        SELECT site_label AS "Site", risk AS "Severity", total_vulns AS "Open", sla_breaches AS "Past deadline",
+               round(100.0 * sla_breaches / NULLIF(total_vulns,0), 1) AS "% past deadline"
         FROM daily_sla_metrics WHERE site_label IN ($site)
           AND snapshot_date = (SELECT max(snapshot_date) FROM daily_sla_metrics)
-        ORDER BY "Breach Rate %" DESC""", w=12, h=8)
-    b.ts("SLA breach rate by risk band", f"""
+        ORDER BY "% past deadline" DESC""", w=12, h=8)
+    b.ts("% past fix deadline, by severity", f"""
         SELECT snapshot_date::timestamp AS time, risk AS metric,
                round(100.0 * sum(sla_breaches) / NULLIF(sum(total_vulns),0), 1) AS value
         FROM daily_sla_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date, risk ORDER BY time""", unit="percent", colors=SEV4)
 
-    b.row("CISA KEV exposure", collapsed=True, note="**KEV** = CISA has confirmed the CVE is being exploited in the "
-          "wild right now: the highest-priority signal here. **Past due** = beyond the fix-by date CISA set. The tiles "
-          "and trend are the whole estate; the table follows **Exposure**.")
+    b.row("Known exploited (CISA KEV)", collapsed=True, note="**Known exploited** = the US cyber agency (CISA) has confirmed "
+          "attackers are using this weakness right now (its KEV list): fix these first. CISA also sets a fix-by date. "
+          "The tiles and trend are the whole estate; the table follows **Exposure**.")
     latest_kev = "snapshot_date = (SELECT max(snapshot_date) FROM daily_kev_metrics)"
     kev_tiles = {}
-    for title, col, alias in (("Open KEV findings", "kev_open_total", "Open KEV"),
-                              ("Ransomware-linked", "kev_ransomware_total", "Ransomware-Flagged"),
-                              ("Past CISA due date", "kev_past_due_total", "Past Due")):
+    for title, col, alias in (("Known-exploited vulnerabilities", "kev_open_total", "Known exploited"),
+                              ("Used in ransomware", "kev_ransomware_total", "Used in ransomware"),
+                              ("Past CISA's fix-by date", "kev_past_due_total", "Past Due")):
         kev_tiles[title] = b.stat(title, f'SELECT sum({col}) AS "{alias}" FROM daily_kev_metrics WHERE site_label IN ($site) AND {latest_kev}',
                w=8, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
-    b.ts("Open KEV trend", f"""
-        SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS "Open KEV",
-               sum(kev_ransomware_total) AS "Ransomware-Flagged"
+    b.ts("Known exploited: trend", f"""
+        SELECT snapshot_date::timestamp AS time, sum(kev_open_total) AS "Known exploited",
+               sum(kev_ransomware_total) AS "Used in ransomware"
         FROM daily_kev_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
-        GROUP BY snapshot_date ORDER BY time""", w=24, colors={"Open KEV": "red", "Ransomware-Flagged": "dark-red"})
-    kev_cves = b.table("Open KEV findings by CVE (soonest due first)", f"""
+        GROUP BY snapshot_date ORDER BY time""", w=24, colors={"Known exploited": "red", "Used in ransomware": "dark-red"})
+    kev_cves = b.table("Known-exploited vulnerabilities, soonest CISA deadline first", f"""
         SELECT kev_cve_id AS "CVE",
                mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS "Application",
-               round(max(cvss_score)::numeric,1) AS "CVSS", max(kev_due_date) AS "KEV Due",
-               max(kev_ransomware_use) AS "Ransomware Use", count(*) AS "Findings",
-               count(DISTINCT source_asset_id) AS "Assets", count(DISTINCT site_label) AS "Sites",
+               round(max(cvss_score)::numeric,1) AS "Severity score (CVSS)", max(kev_due_date) AS "CISA fix-by",
+               max(kev_ransomware_use) AS "Used in ransomware", count(*) AS "Findings",
+               count(DISTINCT source_asset_id) AS "Devices", count(DISTINCT site_label) AS "Sites",
                count(*) FILTER (WHERE severity='critical') AS "Crit", count(*) FILTER (WHERE severity='high') AS "High",
                count(*) FILTER (WHERE severity='medium') AS "Med", count(*) FILTER (WHERE severity='low') AS "Low",
                round(max(age_days)::numeric,1) AS "Oldest (days)"
         FROM dash_vuln_kev_epss WHERE has_kev AND site_label IN ($site) AND {exp_cols()}
-        GROUP BY kev_cve_id ORDER BY "KEV Due" ASC NULLS LAST, "Crit" DESC LIMIT 100""", h=10,
-            overrides=[CVSS_BG], links=NVD_LINK)
+        GROUP BY kev_cve_id ORDER BY "CISA fix-by" ASC NULLS LAST, "Crit" DESC LIMIT 100""", h=10,
+            overrides=[CVSS_PLAIN], links=NVD_LINK)
 
-    b.row("Predictive risk (EPSS)", collapsed=True, note="**EPSS** (FIRST.org) = the probability a CVE is exploited "
-          "in the next 30 days, updated daily. Predictive, the complement to KEV: high EPSS but not yet KEV is the "
-          "'likely next' list. The tile and chart are the whole estate; the table follows **Exposure**.")
-    b.stat("High EPSS, not yet KEV", """
+    b.row("Likely to be attacked next (EPSS)", collapsed=True, note="**Chance of attack** (EPSS, from FIRST.org) = how likely a "
+          "weakness is to be used by attackers in the next 30 days, updated daily. A high chance but not yet known "
+          "exploited is the 'likely next' list: fix before it becomes urgent. The tile and chart are the whole "
+          "estate; the table follows **Exposure**.")
+    b.stat("Likely next: not yet known exploited", """
         SELECT sum(high_epss_non_kev_total) AS "High-EPSS Not Yet KEV" FROM daily_epss_metrics
         WHERE site_label IN ($site) AND snapshot_date = (SELECT max(snapshot_date) FROM daily_epss_metrics)""", w=6, h=8,
            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 25}])
-    b.ts("Average / max EPSS", f"""
+    b.ts("Chance of attack in the next 30 days (EPSS)", f"""
         SELECT snapshot_date::timestamp AS time, avg(avg_epss) AS "Avg EPSS", max(max_epss) AS "Max EPSS"
         FROM daily_epss_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date ORDER BY time""", w=18, unit="percentunit", minmax=(0, 1))
-    b.table("NVD enrichment coverage", "SELECT * FROM dash_nvd_coverage", h=4)
-    b.table("Likely next: high EPSS, not yet KEV (by CVE)", f"""
+    b.table("Data quality: severity detail available", "SELECT * FROM dash_nvd_coverage", h=4)
+    b.table("Likely next, by vulnerability", f"""
         SELECT epss_cve_id AS "CVE",
                mode() WITHIN GROUP (ORDER BY product_family) FILTER (WHERE product_family IS NOT NULL) AS "Application",
-               round(max(cvss_score)::numeric,1) AS "CVSS", round((epss_score*100)::numeric,1) AS "EPSS %",
-               round((epss_percentile*100)::numeric,1) AS "Percentile", count(*) AS "Findings",
-               count(DISTINCT source_asset_id) AS "Assets", count(DISTINCT site_label) AS "Sites",
+               round(max(cvss_score)::numeric,1) AS "Severity score (CVSS)", round((epss_score*100)::numeric,1) AS "Chance of attack %",
+               round((epss_percentile*100)::numeric,1) AS "Higher than % of all", count(*) AS "Findings",
+               count(DISTINCT source_asset_id) AS "Devices", count(DISTINCT site_label) AS "Sites",
                count(*) FILTER (WHERE severity='critical') AS "Crit", count(*) FILTER (WHERE severity='high') AS "High",
                count(*) FILTER (WHERE severity='medium') AS "Med", count(*) FILTER (WHERE severity='low') AS "Low",
-               count(*) FILTER (WHERE is_remote_no_auth) AS "Remote/No-Auth",
+               count(*) FILTER (WHERE is_remote_no_auth) AS "No login needed",
                round(max(age_days)::numeric,1) AS "Oldest (days)",
                ((count(*) FILTER (WHERE severity='critical')*10 + count(*) FILTER (WHERE severity='high')*5
                  + count(*) FILTER (WHERE severity='medium')*2 + count(*) FILTER (WHERE severity='low')*1)
@@ -2712,43 +2812,43 @@ def vuln():
                 + (count(*) FILTER (WHERE is_remote_no_auth) * 5))::int AS "Priority"
         FROM dash_vuln_kev_epss WHERE site_label IN ($site) AND epss_score >= 0.5 AND NOT has_kev AND {exp_cols()}
         GROUP BY epss_cve_id, epss_score, epss_percentile ORDER BY "Priority" DESC LIMIT 100""", h=10,
-            overrides=[CVSS_BG], links=NVD_LINK)
+            overrides=[CVSS_PLAIN], links=NVD_LINK)
 
-    b.row("Worst devices", collapsed=True, note="Devices ranked by risk score: severity counts plus a KEV bonus plus "
-          "a remote/no-auth bonus. A ranking tool, not an absolute unit.")
-    b.table("Worst devices (by risk score)", f"""
+    b.row("Devices carrying the most risk", collapsed=True, note="Devices ranked by how much risk they carry: more for critical, "
+          "known-exploited and no-login-needed weaknesses. The score is for ranking, not a measure on its own.")
+    b.table("Devices carrying the most risk, ranked", f"""
         SELECT hostname AS "Host", site_label AS "Site",
                CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS "Source", asset_type AS "Type",
                exp_tier || CASE WHEN exp_published THEN ' (published)' ELSE '' END AS "Exposure",
                open_critical AS "Crit", open_high AS "High", open_medium AS "Med", open_low AS "Low",
-               open_kev_count AS "KEV", open_remote_no_auth AS "Remote/No-Auth",
-               round(oldest_open_finding_age_days::numeric,1) AS "Oldest (days)", risk_score AS "Risk Score"
+               open_kev_count AS "Known exploited", open_remote_no_auth AS "No login needed",
+               round(oldest_open_finding_age_days::numeric,1) AS "Oldest (days)", risk_score AS "Risk score"
         FROM dash_asset_risk WHERE site_label IN ($site) AND {exp_cols()} ORDER BY risk_score DESC LIMIT 25""", h=10,
-            overrides=[bg("Risk Score"), exp_cell()])
+            overrides=[bg("Risk score"), exp_cell()])
 
-    b.row("Top patches to deploy", collapsed=True, note="Which single fixes close the most, worst risk across the "
-          "region -- not the same as the biggest raw counts. Not filtered by Site or Exposure.")
-    patches = b.table("Top 10 patches to deploy (all sites)", """
+    b.row("Fixes that close the most risk", collapsed=True, note="The single updates or changes that close the most, and the "
+          "worst, risk across the region: the shortlist to hand to patching teams. Not filtered by Site or Exposure.")
+    patches = b.table("Top 10 fixes to deploy (all sites)", """
         SELECT title AS "Fix", CASE source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS "Source",
-               affected_sites AS "Sites", product_family AS "Product Family", affected_assets AS "Assets",
+               affected_sites AS "Sites", product_family AS "Product", affected_assets AS "Devices",
                open_findings AS "Findings", crit AS "Crit", high AS "High", medium AS "Med", low AS "Low",
-               remote_no_auth_count AS "Remote/No-Auth", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS "KEV",
-               round((COALESCE(max_epss,0)*100)::numeric,1) AS "Max EPSS %", priority_score AS "Priority",
-               fix_key AS "Fix key"
+               remote_no_auth_count AS "No login needed", CASE WHEN has_kev THEN 'Yes' ELSE 'No' END AS "Known exploited",
+               round((COALESCE(max_epss,0)*100)::numeric,1) AS "Chance of attack %", priority_score AS "Priority",
+               fix_key AS "Fix ID"
         FROM dash_patch_impact ORDER BY priority_score DESC LIMIT 10""", h=10,
-        overrides=[bg("Priority"), {"matcher": {"id": "byName", "options": "Fix key"},
+        overrides=[bg("Priority"), {"matcher": {"id": "byName", "options": "Fix ID"},
                                     "properties": [{"id": "custom.width", "value": 120}]}])
 
-    b.row("Time to remediate", collapsed=True, note="How long fixes take: days from first detected to fixed, for "
-          "findings fixed in the period, and the share fixed inside their SLA." + NOT_FILTERED)
-    b.ts("Average days to remediate by severity", f"""
+    b.row("How fast we fix", collapsed=True, note="How long fixes take: days from first found to fixed, and the "
+          "share fixed before their deadline." + NOT_FILTERED)
+    b.ts("Average days to fix, by severity", f"""
         SELECT snapshot_date::timestamp AS time, severity AS metric, avg(avg_remediation_days) AS value
         FROM daily_mttr_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY snapshot_date, severity ORDER BY time""", w=14, unit="d",
          colors={"critical": "red", "high": "orange", "medium": "dark-yellow", "low": "yellow"})
-    b.bars("Fixed within SLA by severity (range)", f"""
+    b.bars("Fixed before the deadline, by severity (range)", f"""
         SELECT severity AS "Severity", round(100.0 * sum(sla_compliant_count) / NULLIF(sum(fixed_count),0), 1)
-               AS "SLA Compliance %"
+               AS "Fixed in time %"
         FROM daily_mttr_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date::date')}
         GROUP BY severity ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END""",
            w=10, unit="percent", minmax=(0, 100),
@@ -2756,7 +2856,7 @@ def vuln():
 
     b.row("Products", collapsed=True, note="Open findings by product from the latest snapshot -- where the backlog "
           "actually sits." + NOT_FILTERED + " The host list behind a count does follow it.")
-    products = b.table("Top products by open findings (latest snapshot)", """
+    products = b.table("Products with the most open vulnerabilities", """
         SELECT product AS "Product", vendor AS "Vendor", product_family AS "Family", sum(open_crit) AS "Crit",
                sum(open_high) AS "High", sum(open_medium) AS "Med", sum(open_low) AS "Low", sum(open_total) AS "Total"
         FROM daily_product_metrics WHERE site_label IN ($site)
@@ -2772,13 +2872,13 @@ def vuln():
            "count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low")
     live_open = f"state IN ('OPEN','REOPENED') AND site_label IN ($site) AND {exp_finding('source', 'source_asset_id')}"
     # the summary tiles: dash_asset_risk is built from the same nightly findings as dash_vuln_site_summary
-    risk_focus = {"Open findings": ("r.open_total > 0", "r.open_total"),
-                  "Critical or high": ("r.open_critical + r.open_high > 0", "r.open_critical + r.open_high"),
-                  "Past SLA": ("r.open_sla_breaches > 0", "r.open_sla_breaches"),
-                  "On CISA KEV": ("r.open_kev_count > 0", "r.open_kev_count")}
+    risk_focus = {"Open vulnerabilities": ("r.open_total > 0", "r.open_total"),
+                  "Critical and high": ("r.open_critical + r.open_high > 0", "r.open_critical + r.open_high"),
+                  "Past fix deadline": ("r.open_sla_breaches > 0", "r.open_sla_breaches"),
+                  "Known exploited": ("r.open_kev_count > 0", "r.open_kev_count")}
     risk_n = "CASE ${focus:sqlstring} %s END" % " ".join(f"WHEN '{k}' THEN {n}" for k, (_, n) in risk_focus.items())
-    kev_focus = {"Open KEV findings": "true", "Ransomware-linked": "kev_ransomware_use = 'Known'",
-                 "Past CISA due date": "kev_due_date < CURRENT_DATE"}
+    kev_focus = {"Known-exploited vulnerabilities": "true", "Used in ransomware": "kev_ransomware_use = 'Known'",
+                 "Past CISA's fix-by date": "kev_due_date < CURRENT_DATE"}
     drill = b.table("Hosts behind a number", f"""
         SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS "Host", x.site_label AS "Site",
                CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN {EXP_LABEL}
@@ -2789,7 +2889,7 @@ def vuln():
           SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings,
                  {sev}, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier
           FROM dash_vuln_kev_epss
-          WHERE ${{focus:sqlstring}} = 'Carrying this KEV CVE' AND has_kev AND kev_cve_id = ${{dkey:sqlstring}}
+          WHERE ${{focus:sqlstring}} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${{dkey:sqlstring}}
             AND site_label IN ($site) AND {exp_cols()}
           GROUP BY 2, 4
           UNION ALL
@@ -2817,7 +2917,7 @@ def vuln():
           SELECT source, source_asset_id, max(hostname), site_label, count(*), {sev},
                  round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL
           FROM vuln_findings
-          WHERE ${{focus:sqlstring}} = 'Remote, no auth, critical or high' AND {live_open}
+          WHERE ${{focus:sqlstring}} = 'Attackable with no login (critical or high)' AND {live_open}
             AND severity IN ('critical', 'high') AND is_remote_no_auth
           GROUP BY 1, 2, 4
           UNION ALL
@@ -2851,13 +2951,13 @@ def vuln():
         stat_link(panel, "vuln-mgmt-core", drill["id"], focus, noun="the hosts", keep=("site", "exposure"))
     for focus, panel in kev_tiles.items():   # these tiles are estate-wide; the list follows Exposure
         stat_link(panel, "vuln-mgmt-core", drill["id"], focus, noun="the hosts", keep=("site", "exposure"))
-    drill_links(kev_cves, "vuln-mgmt-core", drill["id"], {"Findings": "Carrying this KEV CVE",
-                "Assets": "Carrying this KEV CVE"}, {"dkey": fld("CVE")}, keep=("site", "exposure"), noun="the hosts")
+    drill_links(kev_cves, "vuln-mgmt-core", drill["id"], {"Findings": "Carrying this known-exploited vulnerability",
+                "Devices": "Carrying this known-exploited vulnerability"}, {"dkey": fld("CVE")}, keep=("site", "exposure"), noun="the hosts")
     drill_links(products, "vuln-mgmt-core", drill["id"], {c: "With open findings in this product" for c in
                 ("Crit", "High", "Med", "Low", "Total")}, {"dkey": fld("Product")}, keep=("site", "exposure"),
                 noun="the hosts")
-    drill_links(patches, "vuln-mgmt-core", drill["id"], {c: "Closed by this fix" for c in ("Assets", "Findings")},
-                {"dkey": fld("Fix key")}, keep=("site", "exposure"), noun="the hosts")
+    drill_links(patches, "vuln-mgmt-core", drill["id"], {c: "Closed by this fix" for c in ("Devices", "Findings")},
+                {"dkey": fld("Fix ID")}, keep=("site", "exposure"), noun="the hosts")
     return dashboard("vuln-mgmt-core", "Vulnerability Management",
                      "Site/severity trending, SLA compliance, CISA KEV exposure, worst-devices hit list and MTTR across "
                      "every vulnerability source in vuln_findings (Falcon Exposure Management endpoints + Hadrian "

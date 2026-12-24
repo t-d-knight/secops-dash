@@ -2127,7 +2127,7 @@ def main() -> int:
     vp = {p["title"]: p for r in vd["panels"] for p in [r, *r.get("panels", [])] if p.get("targets")}
     tiles = {}
     for ex in EXPOSURES:
-        cur.execute(dash_sql(vp["Open findings"]["targets"][0]["rawSql"], ex))
+        cur.execute(dash_sql(vp["Open vulnerabilities"]["targets"][0]["rawSql"], ex))
         tiles[ex] = cur.fetchone()[0]
         cur.execute(dash_sql(vp["Published hosts"]["targets"][0]["rawSql"], ex))
         tiles["pub_" + ex] = cur.fetchone()[0]
@@ -2324,12 +2324,12 @@ def main() -> int:
     rd = bd.rng_d("report_date")
     DRILLS = [
         ("secops-overview.json", "Behind a number", "Count", 6, set(), set(), {
-            "DMARC pass (range)": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
+            "Mail in our name passing checks (range)": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
          {}),
         ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12,
-         {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with KEV"}, set(), {
-            "SLA breach rate": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
-            "Share on CISA KEV": f"SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary WHERE {S}"},
+         {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with a known-exploited weakness"}, set(), {
+            "Past fix deadline (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
+            "Known exploited (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary WHERE {S}"},
          {}),
         ("secops-endpoint.json", "Behind a number", "Count", 25,
          {"People writing to USB", "Drives used", "PCs with a blocked device", "People blocked"},
@@ -2425,7 +2425,7 @@ def main() -> int:
     # Top patches: Assets / Findings link by the fix's key (titles repeat across fixes); every site, as the table
     vp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))["panels"]))
     od = next(p for p in vp if p["type"] == "table" and p["title"].startswith("Hosts behind a number"))
-    pt = next(p for p in vp if p["type"] == "table" and p["title"].startswith("Top 10 patches"))
+    pt = next(p for p in vp if p["type"] == "table" and p["title"].startswith("Top 10 fixes"))
     cur.execute(dash_sql(pt["targets"][0]["rawSql"]))
     names = [c[0] for c in cur.description]
     mism, tried = [], 0
@@ -2433,13 +2433,53 @@ def main() -> int:
         row = dict(zip(names, r))
         sql = (od["targets"][0]["rawSql"].replace("$site", "SELECT site_label FROM sites")
                .replace("${focus:sqlstring}", "'Closed by this fix'")
-               .replace("${dkey:sqlstring}", "'%s'" % row["Fix key"].replace("'", "''")))
+               .replace("${dkey:sqlstring}", "'%s'" % row["Fix ID"].replace("'", "''")))
         cur.execute(dash_sql(sql))
         hosts = cur.fetchall()
         tried += 1
-        if (len(hosts), sum(h[4] for h in hosts)) != (row["Assets"], row["Findings"]):
-            mism.append((row["Fix"], row["Assets"], row["Findings"], len(hosts)))
+        if (len(hosts), sum(h[4] for h in hosts)) != (row["Devices"], row["Findings"]):
+            mism.append((row["Fix"], row["Devices"], row["Findings"], len(hosts)))
     check(tried and not mism, f"top patches: each fix lists its assets and findings ({tried} fixes, mismatches {mism})")
+
+    # "Are we winning?": one row per area, verdict by its stated rule (open count now, less newly checked devices,
+    # against the start of the range; band 5%, at least 1)
+    ovp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "secops-overview.json")))["panels"]))
+    wp = next(p for p in ovp if p["type"] == "table" and p["title"].startswith("Are we winning"))
+    # tables with one snapshot day get one 10 days back, vulnerability counts doubled (so those read Winning),
+    # accounts unchanged (Keeping up); taken out again after
+    seeded = {"daily_source_metrics": "crit = crit * 2, high = high * 2, total = total * 2",
+              "daily_kev_metrics": "kev_open_total = kev_open_total * 2", "daily_alert_metrics": None,
+              "daily_identity_metrics": None}
+    for t, scale in list(seeded.items()):
+        if q(cur, f"SELECT count(DISTINCT snapshot_date) FROM {t}")[0][0] != 1:
+            del seeded[t]   # already has history (alerts are rebuilt per event day): use it as it is
+            continue
+        cur.execute(f"CREATE TEMP TABLE win_seed AS SELECT * FROM {t} WHERE snapshot_date = (SELECT max(snapshot_date) FROM {t})")
+        cur.execute("UPDATE win_seed SET snapshot_date = snapshot_date - 10" + (f", {scale}" if scale else ""))
+        cur.execute(f"INSERT INTO {t} SELECT * FROM win_seed")
+        cur.execute("DROP TABLE win_seed")
+    cur.execute(dash_sql(wp["targets"][0]["rawSql"]))
+    names = [c[0] for c in cur.description]
+    wrong = []
+    rows = [dict(zip(names, r)) for r in cur.fetchall()]
+    for r in rows:
+        st, nw, cv = r["Open at start"], r["Open now"], r["From newly checked devices"] or 0
+        if st is None or nw is None:
+            want = "Not enough history yet"
+        else:
+            band = max(float(st) * 0.05, 1)
+            adj = float(nw) - float(cv)
+            want = "Winning" if adj < st - band else "Keeping up" if adj <= st + band else "Falling behind"
+        if r["Verdict"] != want:
+            wrong.append((r["Area"], r["Verdict"], want))
+    for t in seeded:
+        cur.execute(f"DELETE FROM {t} WHERE snapshot_date = (SELECT max(snapshot_date) FROM {t}) - 10")
+    conn.commit()
+    verdicts = {r["Area"]: r["Verdict"] for r in rows}
+    check(len(rows) == 6 and not wrong and verdicts.get("All vulnerabilities") == "Winning"
+          and "daily_source_metrics" in seeded,
+          f"are we winning: 6 areas, each verdict follows its rule ({[(r['Area'], r['Verdict']) for r in rows]}, "
+          f"wrong {wrong})")
 
     ov = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "secops-overview.json")))["panels"]))
     sc = next(p for p in ov if p["type"] == "table" and p["title"] == "Site scorecard")

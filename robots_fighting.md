@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: Overview "Are we winning?"; plain language on Overview and Vulnerability Management
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-24: actionable for teams, understandable for execs; show where we're at and whether
+  we're winning, losing or keeping up.
+- **Changed:** Overview gets an "Are we winning?" row: per area (all, critical/high and known-exploited
+  vulnerabilities, internet-facing risks, alerts, high-risk accounts) open at start vs now over the time picker,
+  new and fixed, findings from newly checked devices, and a verdict. Verdict = open now less newly checked
+  devices vs the start: down by more than 5% (at least 1) Winning, within it Keeping up, else Falling behind.
+  **The 5% band is assumed, not policy**: owner to confirm or set one. Overview and Vuln tiles, columns, row
+  notes, hover text and drill focus names in plain words (e.g. KEV -> known exploited, SLA -> fix deadline,
+  EPSS -> chance of attack, remote/no-auth -> attackable with no login, assets -> devices, Fix key -> Fix ID).
+  Counts and SQL unchanged apart from the new table.
+- **Verified:** e2e passed, new check: six areas, each verdict follows its rule. Demo DB: verdicts read sensibly;
+  every Overview / Vuln panel still has hover text.
+- **Not verified / open:** live. On demo data critical/high new > fixed while the open count fell (findings also
+  leave by retirement or expiry), which is why the verdict uses the open count; check whether live data shows the
+  same gap, since it could also mean "fixed" is under-counted.
+
 ### 2026-12-24, Claude for TK: plain-language names on Endpoint, Identity, Email, External exposure
 - **Status:** pushed to `main`, not deployed. Dashboard-only.
 - **Why:** owner, 2026-12-24: half the job is getting the information to people who don't know or care what a
