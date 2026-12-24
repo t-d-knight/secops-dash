@@ -361,6 +361,10 @@ def dashboard(uid, title, description, b: Builder, help=None, tags=(), time_from
     }
 
 
+# New vs backlog rows (Overview): the Area a cell's row names, as a vuln_findings condition
+BL_AREA = ("(CASE $KEY WHEN 'Critical and high vulnerabilities' THEN f.severity IN ('critical','high') "
+           "WHEN 'Internet-facing risks (Hadrian)' THEN f.source = 'hadrian' ELSE true END)")
+
 # Site scorecard: active managed devices (sensor seen in 7 days) with their nightly risk counts. The same set
 # the impact scorecard uses for "devices with a known-exploited vulnerability".
 SC_DEVICES = ("assets a LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' "
@@ -374,6 +378,18 @@ OVERVIEW_HELP = {
     "Mail in our name passing checks (range)": "Share of mail sent using our domain names that passed the receiving "
                                                "server's checks (DMARC) in the selected range. Low usually means one "
                                                "of our own senders is set up wrongly, not that we're being spoofed.",
+    "New vs backlog (selected range)": "Is the old stuff getting fixed, or only the new? **Backlog** = open "
+                                       "30+ days. Open counts are from the latest nightly snapshot; **Backlog at "
+                                       "start** is the first snapshot in the range (counted from when this was "
+                                       "added). **Fixed: new / backlog** splits the range's fixes by how old the "
+                                       "finding was when fixed; **Fixes from backlog %** is the backlog's share. A "
+                                       "backlog grows every night that new findings pass 30 days unfixed, so "
+                                       "**Shrinking** needs backlog fixes to outpace that. Band as above: within "
+                                       "5% (at least 1) = Holding. Click an open count for the devices holding them.",
+    "Backlog: open 30+ days": "Open findings 30+ days old, per nightly snapshot (from when this was added). Rising "
+                              "= new findings are aging into the backlog faster than old ones are fixed.",
+    "Fixed per week: new vs backlog": "Fixes per week, split by how old the finding was when fixed. Mostly blue = "
+                                      "we're keeping up with new findings but not going back for old ones.",
     "Site scorecard": "Per site, sized to the site. Devices = managed devices whose sensor checked in within 7 days. "
                       "Crit/high vulns per device and Known exploited per device = their open critical and high, "
                       "and known-exploited, vulnerabilities divided by that count (colours compare sites). Devices "
@@ -452,8 +468,8 @@ def overview():
         return (f"(SELECT min({sd}) AS a, max({sd}) AS z FROM {table} WHERE site_label IN ($site) {where} "
                 f"AND {rng_d(sd)})")
     b.row("Are we winning?", note="Is each problem shrinking, holding or growing over the time picker's range? "
-          "The charts under **Trends** show the shape; **Change over time** on Vulnerability Management has 7-day "
-          "figures.")
+          "**New vs backlog** asks whether old findings (30+ days) get fixed or only new ones. The charts under "
+          "**Trends** show the shape; **Change over time** on Vulnerability Management has 7-day figures.")
     winning = b.table("Are we winning? (selected range)", f"""
         WITH fl AS (
             SELECT sum(opened - opened_new_host) AS n_all, sum(fixed) AS f_all,
@@ -515,6 +531,50 @@ def overview():
                     "old findings that reopened, negative = findings that left without a fix (device retired, finding "
                     "expired). Alerts are critical and high only, like the tile; their closures aren't kept per day, "
                     "so only new is shown. Known-exploited and high-risk accounts only record the open count.")
+    # New vs backlog: is the old stuff getting fixed, or only the new? Backlog = open 30+ days. Open counts are the
+    # nightly snapshot (from when this was added); fixes are split by the finding's age when fixed.
+    def bl_verdict(start, now):
+        band = f"greatest({start} * 0.05, 1)"
+        return (f"CASE WHEN {start} IS NULL OR {now} IS NULL THEN 'Not enough history yet' "
+                f"WHEN {now} < {start} - {band} THEN 'Shrinking' WHEN {now} <= {start} + {band} THEN 'Holding' "
+                f"ELSE 'Growing' END")
+    backlog = b.table("New vs backlog (selected range)", f"""
+        WITH e AS (SELECT min({sd}) AS a, max({sd}) AS z FROM daily_source_metrics
+                   WHERE site_label IN ($site) AND backlog IS NOT NULL AND {rng_d(sd)}),
+        sv AS (
+            SELECT sum(total) FILTER (WHERE {sd} = e.z) AS t_all, sum(backlog) FILTER (WHERE {sd} = e.z) AS b_all,
+                   sum(backlog) FILTER (WHERE {sd} = e.a AND e.a < e.z) AS s_all,
+                   sum(crit + high) FILTER (WHERE {sd} = e.z) AS t_ch, sum(backlog_ch) FILTER (WHERE {sd} = e.z) AS b_ch,
+                   sum(backlog_ch) FILTER (WHERE {sd} = e.a AND e.a < e.z) AS s_ch,
+                   sum(total) FILTER (WHERE {sd} = e.z AND source = 'hadrian') AS t_ext,
+                   sum(backlog) FILTER (WHERE {sd} = e.z AND source = 'hadrian') AS b_ext,
+                   sum(backlog) FILTER (WHERE {sd} = e.a AND e.a < e.z AND source = 'hadrian') AS s_ext
+            FROM daily_source_metrics, e WHERE site_label IN ($site) AND {sd} IN (e.a, e.z)),
+        fl AS (
+            SELECT sum(fixed - fixed_backlog) AS nf_all, sum(fixed_backlog) AS bf_all,
+                   sum(fixed - fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS nf_ch,
+                   sum(fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS bf_ch,
+                   sum(fixed - fixed_backlog) FILTER (WHERE source = 'hadrian') AS nf_ext,
+                   sum(fixed_backlog) FILTER (WHERE source = 'hadrian') AS bf_ext
+            FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND {rng_d(sd)}),
+        r AS (
+            SELECT 1 AS o, 'All vulnerabilities' AS area, t_all AS t, b_all AS bk, s_all AS st, nf_all AS nf,
+                   bf_all AS bf FROM sv, fl
+            UNION ALL SELECT 2, 'Critical and high vulnerabilities', t_ch, b_ch, s_ch, nf_ch, bf_ch FROM sv, fl
+            UNION ALL SELECT 3, 'Internet-facing risks (Hadrian)', t_ext, b_ext, s_ext, nf_ext, bf_ext FROM sv, fl)
+        SELECT area AS "Area", t - bk AS "New open (under 30 days)", bk AS "Backlog open (30+ days)",
+               st AS "Backlog at start", bk - st AS "Backlog change", nf AS "Fixed: new", bf AS "Fixed: backlog",
+               round(100.0 * bf / NULLIF(nf + bf, 0), 1) AS "Fixes from backlog %",
+               {bl_verdict('st', 'bk')} AS "Backlog"
+        FROM r ORDER BY o""", h=6, overrides=[
+        {"matcher": {"id": "byName", "options": "Backlog"},
+         "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                        {"id": "mappings", "value": [{"type": "value", "options": {
+                            "Shrinking": {"color": "green", "index": 0}, "Holding": {"color": "blue", "index": 1},
+                            "Growing": {"color": "red", "index": 2},
+                            "Not enough history yet": {"color": "transparent", "index": 3}}}]}]},
+        thresh_bg("Backlog change", [{"color": "green", "value": None}, {"color": "transparent", "value": 0},
+                                     {"color": "red", "value": 1}])])
     b.row("Site scorecard", note="One row per site, sized to the site so a big site isn't marked down for being "
           "big: vulnerabilities and sensors are **per device** or **% of devices**. Alerts, accounts and "
           "internet-facing risks stay as counts, because each one is a job whatever the site's size. Most "
@@ -581,6 +641,18 @@ def overview():
                sum(kev) AS "Known exploited"
         FROM daily_source_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY 1 ORDER BY 1""", colors={"Known exploited": "red"})
+    b.ts("Backlog: open 30+ days", f"""
+        SELECT snapshot_date::timestamp AS time, sum(backlog) AS "All", sum(backlog_ch) AS "Critical and high",
+               sum(backlog) FILTER (WHERE source = 'hadrian') AS "Internet-facing (Hadrian)"
+        FROM daily_source_metrics WHERE site_label IN ($site) AND backlog IS NOT NULL AND {rng_d('snapshot_date')}
+        GROUP BY 1 ORDER BY 1""", colors={"Critical and high": "orange"})
+    b.ts("Fixed per week: new vs backlog", f"""
+        SELECT date_trunc('week', snapshot_date)::timestamp AS time, sum(fixed - fixed_backlog) AS "New (under 30 days)",
+               sum(fixed_backlog) AS "Backlog (30+ days)"
+        FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL
+          AND {rng_d('snapshot_date')}
+        GROUP BY 1 ORDER BY 1""", bars=True, stack=True,
+         colors={"New (under 30 days)": "blue", "Backlog (30+ days)": "green"})
     b.ts("New alerts per day by severity", f"""
         SELECT snapshot_date::timestamp AS time, sum(new_critical) AS "Critical", sum(new_high) AS "High",
                sum(new_medium) AS "Medium", sum(new_low) AS "Low"
@@ -671,7 +743,10 @@ def overview():
                   "Critical and high internet-facing risks": "f.severity IN ('critical','high') AND f.source = 'hadrian'",
                   "Known-exploited vulnerabilities": "EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve "
                                        "WHERE fc.finding_id = f.id)",
-                  "Vulnerabilities past their fix deadline": "now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))"}
+                  "Vulnerabilities past their fix deadline": "now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))",
+                  # New vs backlog cells: $KEY is the row's Area
+                  "New (under 30 days)": f"f.first_found >= now() - interval '30 days' AND {BL_AREA}",
+                  "Backlog (30+ days)": f"f.first_found < now() - interval '30 days' AND {BL_AREA}"}
     drill = b.table("Behind a number", f"""
         SELECT "What", "Item", "Site", "Severity", "Count", "Detail", "Since" FROM (
           SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS "What",
@@ -763,6 +838,9 @@ def overview():
         "follow the time picker. Opened directly it's empty. " + EXPORT_HINT)
     for focus, panel in tiles.items():
         stat_link(panel, "secops-overview", drill["id"], focus, noun="what this counts", keep_time=True)
+    col_links(backlog, "secops-overview", drill["id"], {"New open (under 30 days)": "New (under 30 days)",
+                                                         "Backlog open (30+ days)": "Backlog (30+ days)"}, "Area",
+              noun="the devices holding them")
     # scorecard: each count lists its rows for that site, and still offers the detailed dashboard
     for col, (focus, uid) in {
             "Site": (None, "secops-overview"),
@@ -2626,7 +2704,7 @@ VULN_HELP = {
     "Attackable with no login: trend": "The same count per day.",
     "Open vulnerabilities by severity": "Open weaknesses per day by severity. A sudden step is usually more devices "
                                         "being checked, not more risk.",
-    "Backlog change: new minus fixed (range)": "New weaknesses minus fixed ones in the selected range. Below zero = "
+    "Net change: new minus fixed (range)": "New weaknesses minus fixed ones in the selected range. Below zero = "
                                                "we fixed more than arrived (winning); above zero = the backlog grew. "
                                                "Weaknesses on devices checked for the first time aren't counted as "
                                                "new (coverage, not new risk).",
@@ -2699,7 +2777,7 @@ def vuln():
            "from the night the filter was deployed.", h=4)
 
     b.row("Where we stand", note="Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); "
-          "green only ever means good news. **Backlog change** answers \"are we winning?\": below zero means we "
+          "green only ever means good news. **Net change** answers \"are we winning?\": below zero means we "
           "fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop "
           "for a few weeks: that's coverage, not new risk.")
     tiles = {}   # focus -> stat panel; linked to the host list once it exists (bottom of the page)
@@ -2738,7 +2816,7 @@ def vuln():
                sum(open_n) FILTER (WHERE severity = 'low')
         FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=24, colors=SEV4, stack=True)
-    b.stat("Backlog change: new minus fixed (range)", f"""
+    b.stat("Net change: new minus fixed (range)", f"""
         SELECT (COALESCE(sum(opened - opened_new_host),0) - COALESCE(sum(fixed),0))::int AS "Net Change" FROM (
           SELECT opened, opened_new_host, fixed FROM daily_vuln_flow_metrics
           WHERE {EXP_ALL} AND site_label IN ($site) AND {rng_d('snapshot_date')}

@@ -1014,6 +1014,12 @@ DDL_STATEMENTS = [
     # Coverage vs new: of `opened`, how many were found on the day their host was
     # first assessed (its very first finding) -- coverage growth, not new vulns.
     "ALTER TABLE daily_vuln_flow_metrics ADD COLUMN IF NOT EXISTS opened_new_host INTEGER NOT NULL DEFAULT 0;",
+    # New vs backlog (30 days): fixed_backlog = fixes of findings 30+ days old when fixed. NULL on days the flow
+    # rollup hasn't recomputed since it was added (rollup_daily_metrics.py --backfill-days fills them).
+    "ALTER TABLE daily_vuln_flow_metrics ADD COLUMN IF NOT EXISTS fixed_backlog INTEGER;",
+    # open findings 30+ days old at the snapshot (all, critical + high); NULL before this was added
+    "ALTER TABLE daily_source_metrics ADD COLUMN IF NOT EXISTS backlog INTEGER;",
+    "ALTER TABLE daily_source_metrics ADD COLUMN IF NOT EXISTS backlog_ch INTEGER;",
     """
     CREATE TABLE IF NOT EXISTS daily_vuln_coverage_metrics (
         snapshot_date   DATE NOT NULL,        -- day the hosts were first assessed

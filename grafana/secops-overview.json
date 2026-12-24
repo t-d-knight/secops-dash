@@ -185,7 +185,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -251,7 +251,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -317,7 +317,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -383,7 +383,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -441,7 +441,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -508,7 +508,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=32"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=35"
             }
           ]
         },
@@ -559,7 +559,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Is each problem shrinking, holding or growing over the time picker's range? The charts under **Trends** show the shape; **Change over time** on Vulnerability Management has 7-day figures."
+        "content": "Is each problem shrinking, holding or growing over the time picker's range? **New vs backlog** asks whether old findings (30+ days) get fixed or only new ones. The charts under **Trends** show the shape; **Change over time** on Vulnerability Management has 7-day figures."
       }
     },
     {
@@ -695,24 +695,189 @@
     },
     {
       "id": 14,
+      "type": "table",
+      "title": "New vs backlog (selected range)",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Backlog"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Shrinking": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Holding": {
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "Growing": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Not enough history yet": {
+                        "color": "transparent",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Backlog change"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "New open (under 30 days)"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the devices holding them",
+                    "url": "/d/secops-overview/?${site:queryparam}&var-focus=New%20%28under%2030%20days%29&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Backlog open (30+ days)"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the devices holding them",
+                    "url": "/d/secops-overview/?${site:queryparam}&var-focus=Backlog%20%2830%2B%20days%29&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH e AS (SELECT min(snapshot_date) AS a, max(snapshot_date) AS z FROM daily_source_metrics WHERE site_label IN ($site) AND backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date), sv AS ( SELECT sum(total) FILTER (WHERE snapshot_date = e.z) AS t_all, sum(backlog) FILTER (WHERE snapshot_date = e.z) AS b_all, sum(backlog) FILTER (WHERE snapshot_date = e.a AND e.a < e.z) AS s_all, sum(crit + high) FILTER (WHERE snapshot_date = e.z) AS t_ch, sum(backlog_ch) FILTER (WHERE snapshot_date = e.z) AS b_ch, sum(backlog_ch) FILTER (WHERE snapshot_date = e.a AND e.a < e.z) AS s_ch, sum(total) FILTER (WHERE snapshot_date = e.z AND source = 'hadrian') AS t_ext, sum(backlog) FILTER (WHERE snapshot_date = e.z AND source = 'hadrian') AS b_ext, sum(backlog) FILTER (WHERE snapshot_date = e.a AND e.a < e.z AND source = 'hadrian') AS s_ext FROM daily_source_metrics, e WHERE site_label IN ($site) AND snapshot_date IN (e.a, e.z)), fl AS ( SELECT sum(fixed - fixed_backlog) AS nf_all, sum(fixed_backlog) AS bf_all, sum(fixed - fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS nf_ch, sum(fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS bf_ch, sum(fixed - fixed_backlog) FILTER (WHERE source = 'hadrian') AS nf_ext, sum(fixed_backlog) FILTER (WHERE source = 'hadrian') AS bf_ext FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date), r AS ( SELECT 1 AS o, 'All vulnerabilities' AS area, t_all AS t, b_all AS bk, s_all AS st, nf_all AS nf, bf_all AS bf FROM sv, fl UNION ALL SELECT 2, 'Critical and high vulnerabilities', t_ch, b_ch, s_ch, nf_ch, bf_ch FROM sv, fl UNION ALL SELECT 3, 'Internet-facing risks (Hadrian)', t_ext, b_ext, s_ext, nf_ext, bf_ext FROM sv, fl) SELECT area AS \"Area\", t - bk AS \"New open (under 30 days)\", bk AS \"Backlog open (30+ days)\", st AS \"Backlog at start\", bk - st AS \"Backlog change\", nf AS \"Fixed: new\", bf AS \"Fixed: backlog\", round(100.0 * bf / NULLIF(nf + bf, 0), 1) AS \"Fixes from backlog %\", CASE WHEN st IS NULL OR bk IS NULL THEN 'Not enough history yet' WHEN bk < st - greatest(st * 0.05, 1) THEN 'Shrinking' WHEN bk <= st + greatest(st * 0.05, 1) THEN 'Holding' ELSE 'Growing' END AS \"Backlog\" FROM r ORDER BY o"
+        }
+      ],
+      "description": "Is the old stuff getting fixed, or only the new? **Backlog** = open 30+ days. Open counts are from the latest nightly snapshot; **Backlog at start** is the first snapshot in the range (counted from when this was added). **Fixed: new / backlog** splits the range's fixes by how old the finding was when fixed; **Fixes from backlog %** is the backlog's share. A backlog grows every night that new findings pass 30 days unfixed, so **Shrinking** needs backlog fixes to outpace that. Band as above: within 5% (at least 1) = Holding. Click an open count for the devices holding them."
+    },
+    {
+      "id": 15,
       "type": "row",
       "title": "Site scorecard",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 26,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 27,
         "w": 24,
         "h": 2
       },
@@ -722,12 +887,12 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "table",
       "title": "Site scorecard",
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 29,
         "w": 24,
         "h": 10
       },
@@ -1291,7 +1456,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high vulnerabilities per device)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities%20per%20device&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities%20per%20device&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1312,7 +1477,7 @@
                 "value": [
                   {
                     "title": "List them for this site (known-exploited vulnerabilities per device)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities%20per%20device&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities%20per%20device&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1333,7 +1498,7 @@
                 "value": [
                   {
                     "title": "List them for this site (devices with known-exploited vulnerabilities)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20known-exploited%20vulnerabilities&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20known-exploited%20vulnerabilities&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1354,7 +1519,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high internet-facing risks)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20internet-facing%20risks&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20internet-facing%20risks&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1375,7 +1540,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high alerts open)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1396,7 +1561,7 @@
                 "value": [
                   {
                     "title": "List them for this site (high-risk accounts (falcon))",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=High-risk%20accounts%20%28Falcon%29&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=High-risk%20accounts%20%28Falcon%29&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1417,7 +1582,7 @@
                 "value": [
                   {
                     "title": "List them for this site (risky users (entra))",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Risky%20users%20%28Entra%29&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Risky%20users%20%28Entra%29&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1438,7 +1603,7 @@
                 "value": [
                   {
                     "title": "List them for this site (users without mfa registered)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Users%20without%20MFA%20registered&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Users%20without%20MFA%20registered&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1459,7 +1624,7 @@
                 "value": [
                   {
                     "title": "List them for this site (phishing and malware emails)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1480,7 +1645,7 @@
                 "value": [
                   {
                     "title": "List them for this site (mail in our name failing checks)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1501,7 +1666,7 @@
                 "value": [
                   {
                     "title": "List them for this site (sensors not reporting)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1522,7 +1687,7 @@
                 "value": [
                   {
                     "title": "List them for this site (devices with no security sensor)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20no%20security%20sensor&var-dkey=&viewPanel=32"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20no%20security%20sensor&var-dkey=&viewPanel=35"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1552,25 +1717,25 @@
       "description": "Per site, sized to the site. Devices = managed devices whose sensor checked in within 7 days. Crit/high vulns per device and Known exploited per device = their open critical and high, and known-exploited, vulnerabilities divided by that count (colours compare sites). Devices with known exploited % = share of those devices with at least one, on fixed bands: red from 50%, orange from 20%, green below (assumed bands, not policy). Fix deadlines aren't here: by the documented deadlines nearly every device has something overdue, so it doesn't separate sites (see Vulnerability Management). Internet-facing risks, critical and high alerts, high-risk accounts and risky Entra users are counts: each one is a job. MFA set up and mail checks passed are shares; phishing and malware emails is a count in range (it says how much a site is targeted, not how well it does). Sensors not reporting % = of managed devices; no security sensor % = of all devices seen. Other colours compare sites on each column."
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "row",
       "title": "Trends",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 39,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 18,
+      "id": 19,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 40,
         "w": 24,
         "h": 2
       },
@@ -1580,12 +1745,12 @@
       }
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "timeseries",
       "title": "Open vulnerabilities: devices and internet-facing",
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 42,
         "w": 12,
         "h": 8
       },
@@ -1636,12 +1801,143 @@
       "description": "Open weaknesses per day, on our devices (Falcon) and on our internet-facing systems (Hadrian), with the known-exploited ones on top."
     },
     {
-      "id": 20,
+      "id": 21,
+      "type": "timeseries",
+      "title": "Backlog: open 30+ days",
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Critical and high"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(backlog) AS \"All\", sum(backlog_ch) AS \"Critical and high\", sum(backlog) FILTER (WHERE source = 'hadrian') AS \"Internet-facing (Hadrian)\" FROM daily_source_metrics WHERE site_label IN ($site) AND backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Open findings 30+ days old, per nightly snapshot (from when this was added). Rising = new findings are aging into the backlog faster than old ones are fixed."
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Fixed per week: new vs backlog",
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "New (under 30 days)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Backlog (30+ days)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT date_trunc('week', snapshot_date)::timestamp AS time, sum(fixed - fixed_backlog) AS \"New (under 30 days)\", sum(fixed_backlog) AS \"Backlog (30+ days)\" FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Fixes per week, split by how old the finding was when fixed. Mostly blue = we're keeping up with new findings but not going back for old ones."
+    },
+    {
+      "id": 23,
       "type": "timeseries",
       "title": "New alerts per day by severity",
       "gridPos": {
         "x": 12,
-        "y": 36,
+        "y": 50,
         "w": 12,
         "h": 8
       },
@@ -1816,12 +2112,12 @@
       "description": "Falcon security alerts by the day they were raised."
     },
     {
-      "id": 21,
+      "id": 24,
       "type": "timeseries",
       "title": "High-risk accounts over time",
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 58,
         "w": 12,
         "h": 8
       },
@@ -1887,12 +2183,12 @@
       "description": "High-risk accounts per day: Falcon Identity Protection and Entra ID."
     },
     {
-      "id": 22,
+      "id": 25,
       "type": "timeseries",
       "title": "Email threats per day",
       "gridPos": {
         "x": 12,
-        "y": 44,
+        "y": 58,
         "w": 12,
         "h": 8
       },
@@ -1931,25 +2227,25 @@
       "description": "Check Point email security events per day, by type."
     },
     {
-      "id": 23,
+      "id": 26,
       "type": "row",
       "title": "Data freshness",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 66,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 24,
+      "id": 27,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 67,
         "w": 24,
         "h": 2
       },
@@ -1959,12 +2255,12 @@
       }
     },
     {
-      "id": 25,
+      "id": 28,
       "type": "table",
       "title": "Data freshness (latest run per feed)",
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 69,
         "w": 12,
         "h": 9
       },
@@ -2090,24 +2386,24 @@
       "description": "A feed that hasn't succeeded in 26h+ is stale -- its numbers on every dashboard are old."
     },
     {
-      "id": 26,
+      "id": 29,
       "type": "row",
       "title": "Site mapping (config work)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 78,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 27,
+          "id": 30,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 65,
+            "y": 79,
             "w": 24,
             "h": 2
           },
@@ -2117,12 +2413,12 @@
           }
         },
         {
-          "id": 28,
+          "id": 31,
           "type": "table",
           "title": "Site mapping gaps (what landed in Ungrouped)",
           "gridPos": {
             "x": 0,
-            "y": 67,
+            "y": 81,
             "w": 12,
             "h": 9
           },
@@ -2192,12 +2488,12 @@
           "description": "Rows here need a matcher in config.yaml sites:. The next table shows examples to map."
         },
         {
-          "id": 29,
+          "id": 32,
           "type": "table",
           "title": "Unmapped examples (add these to config.yaml)",
           "gridPos": {
             "x": 0,
-            "y": 76,
+            "y": 90,
             "w": 24,
             "h": 9
           },
@@ -2229,24 +2525,24 @@
       ]
     },
     {
-      "id": 30,
+      "id": 33,
       "type": "row",
       "title": "Behind a number",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 99,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 31,
+          "id": 34,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 86,
+            "y": 100,
             "w": 24,
             "h": 2
           },
@@ -2256,12 +2552,12 @@
           }
         },
         {
-          "id": 32,
+          "id": 35,
           "type": "table",
           "title": "Behind a number: ${focus}",
           "gridPos": {
             "x": 0,
-            "y": 88,
+            "y": 102,
             "w": 24,
             "h": 12
           },
@@ -2346,7 +2642,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT \"What\", \"Item\", \"Site\", \"Severity\", \"Count\", \"Detail\", \"Since\" FROM ( SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS \"What\", coalesce(max(f.hostname), f.source_asset_id) AS \"Item\", f.site_label AS \"Site\", CASE WHEN bool_or(f.severity = 'critical') THEN 'critical' WHEN bool_or(f.severity = 'high') THEN 'high' WHEN bool_or(f.severity = 'medium') THEN 'medium' ELSE 'low' END AS \"Severity\", count(*) AS \"Count\", concat_ws(', ', nullif(count(*) FILTER (WHERE f.severity = 'critical'), 0) || ' critical', nullif(count(*) FILTER (WHERE f.severity = 'high'), 0) || ' high', nullif(count(*) FILTER (WHERE f.severity IN ('medium', 'low')), 0) || ' medium/low') AS \"Detail\", min(f.first_found) AS \"Since\" FROM vuln_findings f LEFT JOIN sla_policy sp ON sp.severity = f.severity WHERE (CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities' THEN (f.severity IN ('critical','high')) WHEN 'Critical and high vulnerabilities on devices' THEN (f.severity IN ('critical','high') AND f.source <> 'hadrian') WHEN 'Critical and high internet-facing risks' THEN (f.severity IN ('critical','high') AND f.source = 'hadrian') WHEN 'Known-exploited vulnerabilities' THEN (EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve WHERE fc.finding_id = f.id)) WHEN 'Vulnerabilities past their fix deadline' THEN (now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))) ELSE false END) AND f.state IN ('OPEN','REOPENED') AND f.last_found >= now() - interval '30 days' AND f.site_label IN ($site) GROUP BY f.source, f.source_asset_id, f.site_label UNION ALL SELECT 'Device', coalesce(a.hostname, a.source_asset_id), a.site_label, CASE WHEN r.open_critical > 0 THEN 'critical' WHEN r.open_high > 0 THEN 'high' END, CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) WHEN 'Known-exploited vulnerabilities per device' THEN coalesce(r.open_kev_count, 0) ELSE 1 END, concat_ws(', ', nullif(r.open_critical, 0) || ' critical', nullif(r.open_high, 0) || ' high', nullif(r.open_kev_count, 0) || ' known exploited', nullif(r.open_sla_breaches, 0) || ' past fix deadline'), a.last_seen FROM assets a LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) > 0 WHEN 'Known-exploited vulnerabilities per device' THEN r.open_kev_count > 0 WHEN 'Devices with known-exploited vulnerabilities' THEN r.open_kev_count > 0 ELSE false END UNION ALL SELECT 'Alert', coalesce(hostname, user_name, alert_id), site_label, severity, 1, concat_ws(' \u00b7 ', name, tactic, status, user_name), created_at FROM security_alerts WHERE ${focus:sqlstring} = 'Critical and high alerts open' AND site_label IN ($site) AND status <> 'closed' AND severity IN ('critical','high') UNION ALL SELECT 'Account (Falcon Identity)', coalesce(upn, sam_account_name, display_name), site_label, risk_severity, 1, concat_ws(' \u00b7 ', 'risk score ' || risk_score, CASE WHEN enabled THEN 'enabled' ELSE 'disabled' END, domain), NULL FROM identity_entities WHERE ${focus:sqlstring} IN ('High-risk accounts', 'High-risk accounts (Falcon)') AND site_label IN ($site) AND NOT retired AND risk_severity = 'high' UNION ALL SELECT 'User (Entra ID Protection)', coalesce(upn, display_name), site_label, risk_level, 1, concat_ws(' \u00b7 ', risk_state, risk_detail), risk_last_updated FROM entra_risky_users WHERE ((${focus:sqlstring} = 'High-risk accounts' AND risk_level = 'high') OR ${focus:sqlstring} = 'Risky users (Entra)') AND site_label IN ($site) UNION ALL SELECT 'User without MFA', upn, site_label, CASE WHEN is_admin THEN 'high' END, 1, concat_ws(' \u00b7 ', CASE WHEN is_admin THEN 'holds an admin role' END, CASE WHEN is_mfa_capable THEN 'MFA capable' END), NULL FROM entra_mfa_registration WHERE ${focus:sqlstring} = 'Users without MFA registered' AND site_label IN ($site) AND is_mfa_registered IS NOT TRUE UNION ALL SELECT 'Email', sender, site_label, severity, 1, concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, action_taken), created_at FROM email_events WHERE ${focus:sqlstring} = 'Phishing and malware emails' AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND event_type IN ('phishing','malware','suspicious_phishing','suspicious_malware') UNION ALL SELECT 'Mail failing DMARC', header_from, site_label, NULL, sum(messages - dmarc_pass), concat_ws(' \u00b7 ', 'from ' || coalesce(source_name, source_base_domain, source_ip), source_ip, source_country), min(report_date)::timestamptz FROM dmarc_daily WHERE ${focus:sqlstring} = 'Mail in our name failing checks' AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING sum(messages - dmarc_pass) > 0 UNION ALL SELECT 'Sensor not reporting', x.hostname, x.site_label, NULL, 1, concat_ws(' \u00b7 ', x.product_type, x.os_version, x.rfm), x.last_seen FROM assets x WHERE ${focus:sqlstring} = 'Sensors not reporting' AND x.site_label IN ($site) AND x.source = 'falcon' AND NOT x.retired AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) UNION ALL SELECT 'Unmanaged device', coalesce(hostname, source_asset_id), site_label, NULL, 1, concat_ws(' \u00b7 ', platform, discovery_class), last_seen FROM assets WHERE ${focus:sqlstring} = 'Devices with no security sensor' AND site_label IN ($site) AND source = 'falcon_unmanaged' AND NOT retired ) d ORDER BY CASE \"Severity\" WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"Since\" NULLS LAST LIMIT 5000"
+              "rawSql": "SELECT \"What\", \"Item\", \"Site\", \"Severity\", \"Count\", \"Detail\", \"Since\" FROM ( SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS \"What\", coalesce(max(f.hostname), f.source_asset_id) AS \"Item\", f.site_label AS \"Site\", CASE WHEN bool_or(f.severity = 'critical') THEN 'critical' WHEN bool_or(f.severity = 'high') THEN 'high' WHEN bool_or(f.severity = 'medium') THEN 'medium' ELSE 'low' END AS \"Severity\", count(*) AS \"Count\", concat_ws(', ', nullif(count(*) FILTER (WHERE f.severity = 'critical'), 0) || ' critical', nullif(count(*) FILTER (WHERE f.severity = 'high'), 0) || ' high', nullif(count(*) FILTER (WHERE f.severity IN ('medium', 'low')), 0) || ' medium/low') AS \"Detail\", min(f.first_found) AS \"Since\" FROM vuln_findings f LEFT JOIN sla_policy sp ON sp.severity = f.severity WHERE (CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities' THEN (f.severity IN ('critical','high')) WHEN 'Critical and high vulnerabilities on devices' THEN (f.severity IN ('critical','high') AND f.source <> 'hadrian') WHEN 'Critical and high internet-facing risks' THEN (f.severity IN ('critical','high') AND f.source = 'hadrian') WHEN 'Known-exploited vulnerabilities' THEN (EXISTS (SELECT 1 FROM vuln_finding_cves fc JOIN cisa_kev k ON k.cve_id = fc.cve WHERE fc.finding_id = f.id)) WHEN 'Vulnerabilities past their fix deadline' THEN (now() - f.first_found > make_interval(days => COALESCE(sp.threshold_days, 60))) WHEN 'New (under 30 days)' THEN (f.first_found >= now() - interval '30 days' AND (CASE ${dkey:sqlstring} WHEN 'Critical and high vulnerabilities' THEN f.severity IN ('critical','high') WHEN 'Internet-facing risks (Hadrian)' THEN f.source = 'hadrian' ELSE true END)) WHEN 'Backlog (30+ days)' THEN (f.first_found < now() - interval '30 days' AND (CASE ${dkey:sqlstring} WHEN 'Critical and high vulnerabilities' THEN f.severity IN ('critical','high') WHEN 'Internet-facing risks (Hadrian)' THEN f.source = 'hadrian' ELSE true END)) ELSE false END) AND f.state IN ('OPEN','REOPENED') AND f.last_found >= now() - interval '30 days' AND f.site_label IN ($site) GROUP BY f.source, f.source_asset_id, f.site_label UNION ALL SELECT 'Device', coalesce(a.hostname, a.source_asset_id), a.site_label, CASE WHEN r.open_critical > 0 THEN 'critical' WHEN r.open_high > 0 THEN 'high' END, CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) WHEN 'Known-exploited vulnerabilities per device' THEN coalesce(r.open_kev_count, 0) ELSE 1 END, concat_ws(', ', nullif(r.open_critical, 0) || ' critical', nullif(r.open_high, 0) || ' high', nullif(r.open_kev_count, 0) || ' known exploited', nullif(r.open_sla_breaches, 0) || ' past fix deadline'), a.last_seen FROM assets a LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Critical and high vulnerabilities per device' THEN coalesce(r.open_critical, 0) + coalesce(r.open_high, 0) > 0 WHEN 'Known-exploited vulnerabilities per device' THEN r.open_kev_count > 0 WHEN 'Devices with known-exploited vulnerabilities' THEN r.open_kev_count > 0 ELSE false END UNION ALL SELECT 'Alert', coalesce(hostname, user_name, alert_id), site_label, severity, 1, concat_ws(' \u00b7 ', name, tactic, status, user_name), created_at FROM security_alerts WHERE ${focus:sqlstring} = 'Critical and high alerts open' AND site_label IN ($site) AND status <> 'closed' AND severity IN ('critical','high') UNION ALL SELECT 'Account (Falcon Identity)', coalesce(upn, sam_account_name, display_name), site_label, risk_severity, 1, concat_ws(' \u00b7 ', 'risk score ' || risk_score, CASE WHEN enabled THEN 'enabled' ELSE 'disabled' END, domain), NULL FROM identity_entities WHERE ${focus:sqlstring} IN ('High-risk accounts', 'High-risk accounts (Falcon)') AND site_label IN ($site) AND NOT retired AND risk_severity = 'high' UNION ALL SELECT 'User (Entra ID Protection)', coalesce(upn, display_name), site_label, risk_level, 1, concat_ws(' \u00b7 ', risk_state, risk_detail), risk_last_updated FROM entra_risky_users WHERE ((${focus:sqlstring} = 'High-risk accounts' AND risk_level = 'high') OR ${focus:sqlstring} = 'Risky users (Entra)') AND site_label IN ($site) UNION ALL SELECT 'User without MFA', upn, site_label, CASE WHEN is_admin THEN 'high' END, 1, concat_ws(' \u00b7 ', CASE WHEN is_admin THEN 'holds an admin role' END, CASE WHEN is_mfa_capable THEN 'MFA capable' END), NULL FROM entra_mfa_registration WHERE ${focus:sqlstring} = 'Users without MFA registered' AND site_label IN ($site) AND is_mfa_registered IS NOT TRUE UNION ALL SELECT 'Email', sender, site_label, severity, 1, concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, action_taken), created_at FROM email_events WHERE ${focus:sqlstring} = 'Phishing and malware emails' AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND event_type IN ('phishing','malware','suspicious_phishing','suspicious_malware') UNION ALL SELECT 'Mail failing DMARC', header_from, site_label, NULL, sum(messages - dmarc_pass), concat_ws(' \u00b7 ', 'from ' || coalesce(source_name, source_base_domain, source_ip), source_ip, source_country), min(report_date)::timestamptz FROM dmarc_daily WHERE ${focus:sqlstring} = 'Mail in our name failing checks' AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING sum(messages - dmarc_pass) > 0 UNION ALL SELECT 'Sensor not reporting', x.hostname, x.site_label, NULL, 1, concat_ws(' \u00b7 ', x.product_type, x.os_version, x.rfm), x.last_seen FROM assets x WHERE ${focus:sqlstring} = 'Sensors not reporting' AND x.site_label IN ($site) AND x.source = 'falcon' AND NOT x.retired AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) UNION ALL SELECT 'Unmanaged device', coalesce(hostname, source_asset_id), site_label, NULL, 1, concat_ws(' \u00b7 ', platform, discovery_class), last_seen FROM assets WHERE ${focus:sqlstring} = 'Devices with no security sensor' AND site_label IN ($site) AND source = 'falcon_unmanaged' AND NOT retired ) d ORDER BY CASE \"Severity\" WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"Since\" NULLS LAST LIMIT 5000"
             }
           ],
           "description": "What the number you clicked counts. Vulnerabilities are one row per host with how many of the number sit on it; they are listed live, so they can differ slightly from the tiles' nightly count. Email and DMARC follow the time picker. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

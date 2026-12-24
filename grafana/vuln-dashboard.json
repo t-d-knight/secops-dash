@@ -179,7 +179,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. **Backlog change** answers \"are we winning?\": below zero means we fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop for a few weeks: that's coverage, not new risk."
+        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. **Net change** answers \"are we winning?\": below zero means we fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop for a few weeks: that's coverage, not new risk."
       }
     },
     {
@@ -683,7 +683,7 @@
     {
       "id": 12,
       "type": "stat",
-      "title": "Backlog change: new minus fixed (range)",
+      "title": "Net change: new minus fixed (range)",
       "gridPos": {
         "x": 0,
         "y": 27,

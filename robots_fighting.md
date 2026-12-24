@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: new vs backlog (30 days) on the Overview
+- **Status:** pushed to `main`, not deployed. Schema change (three nullable columns). After `./deploy.sh`, once:
+  `venv/bin/python3 rollup_daily_metrics.py --config config.yaml --backfill-days 90` to split past fixes (FIXED
+  findings are kept 180 days, so stay under that).
+- **Why:** owner, 2026-12-25: we may be keeping up with new findings without ever going back for old ones; track
+  new vs backlog on a 30-day line.
+- **Changed:** `daily_source_metrics.backlog` / `backlog_ch` (open 30+ days at each nightly snapshot, from deploy
+  on) and `daily_vuln_flow_metrics.fixed_backlog` (fixes of findings 30+ days old when fixed; recomputed with the
+  flow window, so history comes from the backfill). Overview, under "Are we winning?": "New vs backlog" table per
+  area (new open, backlog open, backlog at start and change, fixes new / backlog, backlog share of fixes, verdict
+  Shrinking / Holding / Growing on the same 5% band); open counts link to the devices holding them. Trends:
+  "Backlog: open 30+ days" and "Fixed per week: new vs backlog". Vuln's "Backlog change" tile renamed "Net change"
+  so "backlog" means one thing. Vulnerability Management left alone: the open-count table isn't readable by the
+  Remediation org.
+- **Verified:** e2e: new + backlog = open now and fixes split adds up to fixed, per area; verdict follows its rule;
+  no fix day left unsplit; linked cells match the device lists.
+- **Not verified / open:** live. The backlog verdict reads "Not enough history yet" until two nightly snapshots
+  after deploy fall in the range; the backlog trend starts at deploy.
+
 ### 2026-12-25, Claude for TK: scorecard: known exploited per device; fixed bands on the known-exploited share
 - **Status:** pushed to `main`, not deployed. Dashboard-only.
 - **Why:** owner, 2026-12-25, after the live look: "Devices past fix deadline %" read 96-100% at every site (by the

@@ -481,7 +481,8 @@ def rollup_source_metrics(cur, snapshot_date: dt.date, days_last_seen: int) -> N
     cur.execute(
         """
         INSERT INTO daily_source_metrics
-            (snapshot_date, site_label, source, crit, high, medium, low, total, kev, sla_breaches, assets)
+            (snapshot_date, site_label, source, crit, high, medium, low, total, kev, sla_breaches, assets,
+             backlog, backlog_ch)
         SELECT %(snap)s, site_label, source,
             count(*) FILTER (WHERE severity='critical'),
             count(*) FILTER (WHERE severity='high'),
@@ -490,7 +491,10 @@ def rollup_source_metrics(cur, snapshot_date: dt.date, days_last_seen: int) -> N
             count(*),
             count(*) FILTER (WHERE has_kev),
             count(*) FILTER (WHERE sla_breach),
-            count(DISTINCT source_asset_id)
+            count(DISTINCT source_asset_id),
+            -- backlog: open 30+ days (as the Overview drill counts it, against now())
+            count(*) FILTER (WHERE first_found < now() - interval '30 days'),
+            count(*) FILTER (WHERE first_found < now() - interval '30 days' AND severity IN ('critical','high'))
         FROM fact_vuln_findings_current
         WHERE last_found >= now() - (%(days)s || ' days')::interval
         GROUP BY site_label, source
@@ -616,17 +620,19 @@ def rollup_vuln_flow_metrics(cur, start: dt.date, snapshot_date: dt.date) -> Non
     cur.execute("CREATE INDEX ON host_first (source, source_asset_id)")
     cur.execute(
         """
-        INSERT INTO daily_vuln_flow_metrics (snapshot_date, site_label, severity, source, opened, fixed, opened_new_host)
-        SELECT d, site_label, severity, source, sum(opened), sum(fixed), sum(opened_new_host) FROM (
+        INSERT INTO daily_vuln_flow_metrics (snapshot_date, site_label, severity, source, opened, fixed, opened_new_host,
+                                             fixed_backlog)
+        SELECT d, site_label, severity, source, sum(opened), sum(fixed), sum(opened_new_host), sum(fixed_backlog) FROM (
             SELECT vf.first_found::date AS d, vf.site_label, vf.severity, vf.source, count(*) AS opened, 0 AS fixed,
-                   count(*) FILTER (WHERE vf.first_found::date = hf.d) AS opened_new_host
+                   count(*) FILTER (WHERE vf.first_found::date = hf.d) AS opened_new_host, 0 AS fixed_backlog
             FROM vuln_findings vf
             JOIN host_first hf ON hf.source = vf.source AND hf.source_asset_id = vf.source_asset_id
             WHERE vf.state IN ('OPEN','REOPENED','FIXED')
               AND vf.first_found >= %(start)s::date AND vf.first_found < %(snap)s::date + INTERVAL '1 day'
             GROUP BY 1, 2, 3, 4
             UNION ALL
-            SELECT last_fixed::date, site_label, severity, source, 0, count(*), 0
+            SELECT last_fixed::date, site_label, severity, source, 0, count(*), 0,
+                   count(*) FILTER (WHERE last_fixed - first_found >= interval '30 days')   -- backlog fixes
             FROM vuln_findings
             WHERE state = 'FIXED'
               AND last_fixed >= %(start)s::date AND last_fixed < %(snap)s::date + INTERVAL '1 day'

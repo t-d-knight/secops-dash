@@ -2353,7 +2353,7 @@ def main() -> int:
     DRILLS = [
         ("secops-overview.json", "Behind a number", "Count", 6, set(), set(), {
             "Mail in our name passing checks (range)": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
-         {}),
+         {"New vs backlog (selected range)": ("New open (under 30 days)", "Backlog open (30+ days)")}),
         ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12,
          {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with a known-exploited weakness"}, set(), {
             "Past fix deadline (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
@@ -2508,6 +2508,44 @@ def main() -> int:
           and "daily_source_metrics" in seeded,
           f"are we winning: 6 areas, each verdict follows its rule ({[(r['Area'], r['Verdict']) for r in rows]}, "
           f"wrong {wrong})")
+
+    # New vs backlog: new + backlog = open now (as "Are we winning?"), fixes split new / backlog add up to fixed,
+    # every fix day has the split, and the verdict follows its rule (a start snapshot with 100 more in backlog
+    # reads Shrinking; taken out again after)
+    bp = next(p for p in ovp if p["type"] == "table" and p["title"] == "New vs backlog (selected range)")
+    single = q(cur, "SELECT count(DISTINCT snapshot_date) FROM daily_source_metrics")[0][0] == 1
+    if single:
+        cur.execute("CREATE TEMP TABLE bl_seed AS SELECT * FROM daily_source_metrics")
+        cur.execute("UPDATE bl_seed SET snapshot_date = snapshot_date - 10, backlog = backlog + 100, "
+                    "backlog_ch = backlog_ch + 100")
+        cur.execute("INSERT INTO daily_source_metrics SELECT * FROM bl_seed")
+        cur.execute("DROP TABLE bl_seed")
+    cur.execute(dash_sql(wp["targets"][0]["rawSql"]))   # same snapshots: "Open now" needs two days
+    wn = [c[0] for c in cur.description]
+    win = {r[0]: dict(zip(wn, r)) for r in cur.fetchall()}
+    cur.execute(dash_sql(bp["targets"][0]["rawSql"]))
+    bn = [c[0] for c in cur.description]
+    brows = [dict(zip(bn, r)) for r in cur.fetchall()]
+    if single:
+        cur.execute("DELETE FROM daily_source_metrics WHERE snapshot_date = (SELECT max(snapshot_date) FROM "
+                    "daily_source_metrics) - 10")
+    conn.commit()
+    nulls = q(cur, "SELECT count(*) FROM daily_vuln_flow_metrics WHERE fixed_backlog IS NULL")[0][0]
+    bad = []
+    for r in brows:
+        w_ = win.get(r["Area"], {})
+        if (r["New open (under 30 days)"] or 0) + (r["Backlog open (30+ days)"] or 0) != (w_.get("Open now") or 0):
+            bad.append((r["Area"], "open", r["New open (under 30 days)"], r["Backlog open (30+ days)"], w_.get("Open now")))
+        if (r["Fixed: new"] or 0) + (r["Fixed: backlog"] or 0) != (w_.get("Fixed") or 0):
+            bad.append((r["Area"], "fixed", r["Fixed: new"], r["Fixed: backlog"], w_.get("Fixed")))
+        st, bk = r["Backlog at start"], r["Backlog open (30+ days)"]
+        want = ("Not enough history yet" if st is None or bk is None else
+                "Shrinking" if bk < st - max(st * 0.05, 1) else "Holding" if bk <= st + max(st * 0.05, 1) else "Growing")
+        if r["Backlog"] != want:
+            bad.append((r["Area"], "verdict", r["Backlog"], want))
+    check(len(brows) == 3 and not bad and not nulls and (not single or brows[0]["Backlog"] == "Shrinking"),
+          f"new vs backlog: adds up to open and fixed, verdict follows its rule ({[(r['Area'], r['Backlog'], r['Fixes from backlog %']) for r in brows]}, "
+          f"unsplit fix days {nulls}, wrong {bad})")
 
     ov = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "secops-overview.json")))["panels"]))
     sc = next(p for p in ov if p["type"] == "table" and p["title"] == "Site scorecard")
