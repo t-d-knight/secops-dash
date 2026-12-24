@@ -270,7 +270,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20high&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -330,7 +336,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20medium&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -382,7 +394,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Identity%3A%20low&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -442,7 +460,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=OverWatch%20open&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -647,7 +671,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the detections",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Open%20identity%20detections%20of%20this%20type&var-dkey=${__data.fields[\"Detection\"]:percentencode}&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -728,7 +758,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20managed%20hosts&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -789,7 +825,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -849,7 +891,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -909,7 +957,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -969,7 +1023,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Missing%20a%20sensor&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1029,7 +1089,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Hosts%20in%20Ungrouped&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1128,6 +1194,40 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Active hosts"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the machines for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Active%20managed%20hosts&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "% assessed"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the machines for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Active%20hosts%20not%20assessed&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Sensors not reporting"
             },
             "properties": [
@@ -1135,8 +1235,8 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "List the machines (sensors not reporting)",
-                    "url": "/d/secops-worklist/?${site:queryparam}&var-dkey=${__data.fields[\"Site\"]:percentencode}&var-focus=Sensors%20not%20reporting&viewPanel=60"
+                    "title": "List the machines for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=60"
                   }
                 ]
               }
@@ -1152,8 +1252,8 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "List the machines (missing a sensor)",
-                    "url": "/d/secops-worklist/?${site:queryparam}&var-dkey=${__data.fields[\"Site\"]:percentencode}&var-focus=Missing%20a%20sensor&viewPanel=60"
+                    "title": "List the machines for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Missing%20a%20sensor&var-dkey=&viewPanel=60"
                   }
                 ]
               }
@@ -1317,7 +1417,25 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Assets"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the devices",
+                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Unmanaged%20of%20this%20class&var-dkey=${__data.fields[\"Class\"]:percentencode}&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1448,7 +1566,25 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Devices"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the devices",
+                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Network%20devices%20from%20this%20vendor&var-dkey=${__data.fields[\"MAC vendor\"]:percentencode}&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1580,7 +1716,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Potential%20risks%20to%20triage&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1640,7 +1782,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Confirmed%20risks%20open&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1700,7 +1848,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Infostealer%20infections&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1760,7 +1914,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Assets%20not%20matched%20by%20tag&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1820,7 +1980,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Assets%20not%20seen%20in%2030%20days&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1880,7 +2046,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Reopened%20risks&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1991,8 +2163,8 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "List the assets (potential risk)",
-                    "url": "/d/secops-worklist/?${site:queryparam}&var-dkey=${__data.fields[\"Risk\"]:percentencode}&var-focus=Potential%20risk&viewPanel=60"
+                    "title": "List the assets",
+                    "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Potential%20risk&var-dkey=${__data.fields[\"Risk\"]:percentencode}&viewPanel=60"
                   }
                 ]
               }
@@ -2234,7 +2406,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Access%20accounts%2C%20enabled&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2294,7 +2472,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Access%20accounts%2C%20enabled%20and%20stale&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2354,7 +2538,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-worklist/?${site:queryparam}&var-focus=Access%20accounts%2C%20legacy%20and%20enabled&var-dkey=&viewPanel=60"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2431,6 +2621,108 @@
               {
                 "id": "fieldMinMax",
                 "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VPN"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%20for%20VPN&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Remote apps"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%20for%20remote%20apps&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VPN + remote apps"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%20for%20VPN%20and%20remote%20apps&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Legacy"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%2C%20legacy&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Enabled"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%2C%20enabled&var-dkey=&viewPanel=60"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Enabled + stale"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the accounts for this site",
+                    "url": "/d/secops-worklist/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Access%20accounts%2C%20enabled%20and%20stale&var-dkey=&viewPanel=60"
+                  }
+                ]
               }
             ]
           }
@@ -2668,7 +2960,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Click **Sensors not reporting** or **Missing a sensor** in Coverage by site, or **Open** in the Hadrian triage queue, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        "content": "Click a tile's number, a count in **Coverage by site**, **Unmanaged assets by class**, **Network devices by MAC vendor**, the Hadrian triage queue or the access-account **By site** table, or a detection-type bar, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
       }
     },
     {
@@ -2687,7 +2979,68 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -2701,10 +3054,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT * FROM ( SELECT x.hostname AS \"Name\", x.site_label AS \"Site\", x.product_type AS \"Detail\", x.os_version AS \"OS\", x.last_seen::date AS \"Last seen / first found\", array_to_string(x.groups, ', ') AS \"Host groups / asset\" FROM assets x WHERE ${focus:sqlstring} = 'Sensors not reporting' AND x.source = 'falcon' AND NOT x.retired AND x.site_label = ${dkey:sqlstring} AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) UNION ALL SELECT coalesce(x.hostname, '(no hostname)'), x.site_label, CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END, x.os_version, x.last_seen::date, x.description FROM assets x WHERE ${focus:sqlstring} = 'Missing a sensor' AND x.source = 'falcon_unmanaged' AND NOT x.retired AND x.site_label = ${dkey:sqlstring} AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor') UNION ALL SELECT coalesce(v.hostname, '(no hostname)'), v.site_label, v.vendor_priority, NULL, v.first_found::date, v.title FROM vuln_findings v WHERE ${focus:sqlstring} = 'Potential risk' AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring} AND v.site_label IN ($site) ) d ORDER BY \"Site\", \"Name\" LIMIT 3000"
+          "rawSql": "SELECT * FROM ( SELECT (CASE product WHEN 'idp' THEN 'Identity detection' WHEN 'overwatch' THEN 'OverWatch' ELSE product END)::text AS \"What\", (coalesce(user_name, hostname, alert_id))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', name, hostname, status))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM security_alerts WHERE (CASE ${focus:sqlstring} WHEN 'Identity: high' THEN (product = 'idp' AND severity IN ('critical','high')) WHEN 'Identity: medium' THEN (product = 'idp' AND severity = 'medium') WHEN 'Identity: low' THEN (product = 'idp' AND severity = 'low') WHEN 'OverWatch open' THEN (product = 'overwatch') WHEN 'Open identity detections of this type' THEN (product = 'idp' AND severity <> 'info' AND name = ${dkey:sqlstring}) ELSE false END) AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) UNION ALL SELECT ('Active host')::text AS \"What\", (a.hostname)::text AS \"Item\", (a.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id) THEN 'no vulnerability data' END))::text AS \"Detail\", (a.last_seen)::timestamptz AS \"When\" FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a WHERE (${focus:sqlstring} = 'Active managed hosts' OR (${focus:sqlstring} = 'Active hosts not assessed' AND NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id))) AND a.site_label IN ($site) UNION ALL SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)'))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'broken: machine still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END END, x.mac_vendor, x.description))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'Missing a sensor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor')) WHEN 'Hosts in Ungrouped' THEN (x.site_label = 'Ungrouped') WHEN 'Unmanaged of this class' THEN (x.source = 'falcon_unmanaged' AND CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END = ${dkey:sqlstring}) WHEN 'Network devices from this vendor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('vmware_nic', 'network_device') AND COALESCE(x.mac_vendor, '(unknown)') = ${dkey:sqlstring}) ELSE false END) AND NOT x.retired AND (${focus:sqlstring} = 'Hosts in Ungrouped' OR x.site_label IN ($site)) UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(v.hostname, v.source_asset_id))::text AS \"Item\", (v.site_label)::text AS \"Site\", (v.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', v.title, v.risk_type, v.state, v.plugin_family))::text AS \"Detail\", (v.first_found)::timestamptz AS \"When\" FROM vuln_findings v WHERE (CASE ${focus:sqlstring} WHEN 'Potential risks to triage' THEN (v.risk_type = 'Potential') WHEN 'Confirmed risks open' THEN (v.risk_type IN ('Verified','UnpatchedTechnology','InfectedDevice')) WHEN 'Infostealer infections' THEN (v.risk_type = 'InfectedDevice') WHEN 'Reopened risks' THEN (v.state = 'REOPENED') WHEN 'Potential risk' THEN (v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring}) ELSE false END) AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.site_label IN ($site) UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, 'site from ' || site_matched_by))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ((${focus:sqlstring} = 'Assets not matched by tag' AND site_matched_by <> 'hadrian_tag') OR (${focus:sqlstring} = 'Assets not seen in 30 days' AND (last_seen IS NULL OR last_seen < now() - interval '30 days'))) AND source = 'hadrian' AND NOT retired AND site_label IN ($site) UNION ALL SELECT ('Access account')::text AS \"What\", (coalesce(e.display_name, e.sam_account_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', e.sam_account_name, e.access_account, CASE WHEN e.enabled IS FALSE THEN 'disabled' END, CASE WHEN EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') THEN 'stale' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'Access accounts, enabled' THEN (e.enabled IS NOT FALSE) WHEN 'Access accounts, enabled and stale' THEN (e.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Access accounts, legacy and enabled' THEN (e.enabled IS NOT FALSE AND e.access_account = 'legacy') WHEN 'Access accounts for VPN' THEN (e.access_account = 'vpn') WHEN 'Access accounts for remote apps' THEN (e.access_account = 'rds') WHEN 'Access accounts for VPN and remote apps' THEN (e.access_account = 'vpn+rds') WHEN 'Access accounts, legacy' THEN (e.access_account = 'legacy') ELSE false END) AND e.access_account IS NOT NULL AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
         }
       ],
-      "description": "What the cell you clicked counts. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      "description": "What the number you clicked counts. **Hosts in Ungrouped** ignores the Site filter, as its tile does. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

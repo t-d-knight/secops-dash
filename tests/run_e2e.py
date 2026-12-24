@@ -2302,27 +2302,64 @@ def main() -> int:
     check(sum(slices.values()) == total and per == slices and links == set(slices),
           f"donut slices add up to every server, and each slice drills to its servers ({slices}, total {total})")
 
-    # Overview and Vulnerability Management: each tile's link lists what it counts. Count tiles: the list's count
-    # column adds up to the tile (host tiles: one row per host); rate tiles: the list adds up to the rate's numerator.
-    def drill_sum(dp, focus, col, site=None):
+    # "Behind a number": each tile's link lists what it counts, on every dashboard that has one. Count tiles: the
+    # list's count column adds up to the tile; "rows" tiles count one row per thing listed; rate tiles add up to
+    # the rate's numerator; "skip" tiles open a related list (bytes, a median). Linked table cells are checked the
+    # same way for their first rows, with the row's key and site from the link.
+    sys.path.insert(0, os.path.join(ROOT, "grafana"))
+    import build_dashboards as bd
+
+    def drill_sum(dp, focus, col, site=None, dkey=None):
         sql = dp["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'%s'" % focus.replace("'", "''"))
         if site:
             sql = sql.replace("$site", "'%s'" % site.replace("'", "''"))
+        if dkey is not None:
+            sql = sql.replace("${dkey:sqlstring}", "'%s'" % str(dkey).replace("'", "''"))
         cur.execute(dash_sql(sql))
         names = [c[0] for c in cur.description]
         rows = cur.fetchall()
         return len(rows), sum(r[names.index(col)] or 0 for r in rows)
 
-    numerators = {
-        "SLA breach rate": "SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary "
-                           "WHERE site_label IN ($site)",
-        "Share on CISA KEV": "SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary "
-                             "WHERE site_label IN ($site)",
-        "DMARC pass (range)": "SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE site_label IN "
-                              "($site) AND report_date >= current_date - 30"}
-    host_tiles = {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with KEV"}
-    for fname, prefix, col, want in (("secops-overview.json", "Behind a number", "Count", 6),
-                                     ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12)):
+    S = "site_label IN ($site)"
+    rd = bd.rng_d("report_date")
+    DRILLS = [
+        ("secops-overview.json", "Behind a number", "Count", 6, set(), set(), {
+            "DMARC pass (range)": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
+         {}),
+        ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12,
+         {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with KEV"}, set(), {
+            "SLA breach rate": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
+            "Share on CISA KEV": f"SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary WHERE {S}"},
+         {}),
+        ("secops-endpoint-identity.json", "Behind a number", "Count", 36,
+         {"People writing to USB", "Drives used", "PCs with a blocked device", "People blocked"},
+         {"Data to removable media", "Median time to close (range)"}, {
+            "Sensor coverage": f"SELECT count(*) FROM assets WHERE NOT retired AND NOT managed AND {S}",
+            "Stale: all enabled accounts": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
+                "e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN "
+                "($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id "
+                "= e.entity_id AND f.factor_type = 'STALE_ACCOUNT')",
+            "Stale: people's main accounts": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
+                "e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') = 'human' AND e.access_account IS NULL "
+                "AND e.site_label IN ($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = "
+                "e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')",
+            "MFA registered": f"SELECT count(*) FROM entra_mfa_registration WHERE is_mfa_registered IS NOT TRUE AND {S}"},
+         {"Top tactics (range)": ("Alerts", "Crit/High"), "Accounts by risk factor": ("Accounts",)}),
+        ("secops-email-external.json", "Behind a number", "Count", 19, set(), set(), {
+            "DMARC pass": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}",
+            "SPF aligned": f"SELECT coalesce(sum(messages - spf_aligned), 0) FROM dmarc_daily WHERE {S} AND {rd}",
+            "DKIM aligned": f"SELECT coalesce(sum(messages - dkim_aligned), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
+         {"Top sending domains (threats)": ("Events",), "Top sending domains (bulk / graymail)": ("Events",),
+          "Domains": ("Messages",), "Top failing sources": ("Failed msgs",), "External asset inventory": ("Open risks",)}),
+        ("secops-worklist.json", "Behind a number", "Count", 19, set(), set(), {
+            "Vulnerability assessment coverage": f"SELECT count(*) FROM ({bd.ACTIVE_HOSTS}) a WHERE a.{S} "
+                                                 f"AND NOT {bd.ASSESSED_A}"},
+         {"Open identity detections by type": ("Open",), "Unmanaged assets by class": ("Assets",),
+          "Network devices by MAC vendor": ("Devices",), "Triage queue: potential risks by title": ("Open",),
+          "Coverage by site": ("Active hosts", "Sensors not reporting", "Missing a sensor"),
+          "By site": ("VPN", "Remote apps", "VPN + remote apps", "Legacy", "Enabled", "Enabled + stale")}),
+    ]
+    for fname, prefix, col, want, rows_tiles, skip, numerators, tables in DRILLS:
         ps = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", fname)))["panels"]))
         od = next(p for p in ps if p["type"] == "table" and p["title"].startswith(prefix))
         mism, tried, nonzero = [], 0, 0
@@ -2331,17 +2368,46 @@ def main() -> int:
             if not links:
                 continue
             assert f"viewPanel={od['id']}" in links[0]["url"], (fname, p["title"])
+            tried += 1
+            if p["title"] in skip:
+                continue
             focus = unquote(re.search(r"var-focus=([^&]+)", links[0]["url"]).group(1))
             cur.execute(dash_sql(numerators.get(p["title"], p["targets"][0]["rawSql"])))
             tile = cur.fetchone()[0] or 0
             rows, total = drill_sum(od, focus, col)
-            got = rows if p["title"] in host_tiles else total
-            tried += 1
+            got = rows if p["title"] in rows_tiles else total
             nonzero += tile > 0
             if int(tile) != int(got):
                 mism.append((p["title"], focus, tile, got))
-        check(tried == want and not mism and nonzero >= want // 2,
+        check(tried == want and not mism and nonzero >= (want - len(skip)) // 2,
               f"{fname}: every tile's list adds up to the tile ({tried} tiles, {nonzero} non-zero, mismatches {mism})")
+        cells, cmism = 0, []
+        for title, cols in tables.items():
+            tp = next(p for p in ps if p["type"] in ("table", "bargauge") and p["title"] == title)
+            url_of = {}
+            for c in cols:
+                if tp["type"] == "bargauge":
+                    url_of[c] = tp["fieldConfig"]["defaults"]["links"][0]["url"]
+                else:
+                    url_of[c] = next(pr["value"][0]["url"] for o in tp["fieldConfig"]["overrides"]
+                                     if o["matcher"]["options"] == c for pr in o["properties"] if pr["id"] == "links")
+            cur.execute(dash_sql(tp["targets"][0]["rawSql"]))
+            names = [c[0] for c in cur.description]
+            for r in cur.fetchall()[:6]:
+                row = dict(zip(names, r))
+                for c, url in url_of.items():
+                    assert f"viewPanel={od['id']}" in url, (fname, title, c)
+                    focus = unquote(re.search(r"var-focus=([^&]+)", url).group(1))
+                    dk = re.search(r'var-dkey=\$\{__data\.fields\["([^"]+)"\]', url)
+                    st = re.search(r'var-site=\$\{__data\.fields\["([^"]+)"\]', url)
+                    got = drill_sum(od, focus, col, site=row[st.group(1)] if st else None,
+                                    dkey=row[dk.group(1)] if dk else None)[1]
+                    cells += 1
+                    if int(row[c] or 0) != int(got):
+                        cmism.append((title, c, row.get(dk.group(1)) if dk else row.get("Site"), row[c], got))
+        if tables:
+            check(cells and not cmism, f"{fname}: linked table cells list what they count ({cells} cells, "
+                                       f"mismatches {cmism[:6]})")
 
     # Top patches: Assets / Findings link by the fix's key (titles repeat across fixes); every site, as the table
     vp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))["panels"]))

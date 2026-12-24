@@ -76,6 +76,28 @@
           "text": "All",
           "value": "$__all"
         }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Showing",
+        "hide": 2,
+        "query": "All",
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
       }
     ]
   },
@@ -151,7 +173,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Managed%20hosts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -211,7 +239,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -271,7 +305,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Reduced%20functionality%20mode&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -331,7 +371,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Unmanaged%20assets&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -392,7 +438,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Without%20a%20sensor&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -452,7 +504,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Contained%20hosts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -735,7 +793,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Open%20alerts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -795,7 +859,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Open%20critical&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -847,7 +917,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=New%20in%20range&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -907,7 +983,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Closed%20in%20range&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -967,7 +1049,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Unassigned%20%3E%2024h&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1187,7 +1275,42 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Alerts"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the alerts",
+                    "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Tactic%20%28range%29&var-dkey=${__data.fields[\"Tactic\"]:percentencode}&viewPanel=78"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Crit/High"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the alerts",
+                    "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Tactic%2C%20critical/high%20%28range%29&var-dkey=${__data.fields[\"Tactic\"]:percentencode}&viewPanel=78"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1376,7 +1499,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Files%20to%20removable%20media&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1428,7 +1557,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Business-data%20files&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1480,7 +1615,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Email%20%26%20medical%20images&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1532,7 +1673,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Files%20to%20removable%20media&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1584,7 +1731,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=People%20writing%20to%20USB&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1636,7 +1789,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Drives%20used&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2110,7 +2269,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=USB%20scans%20%28range%29&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2162,7 +2327,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Incomplete%20scans&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2222,7 +2393,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Scans%20finding%20malware&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2282,7 +2459,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Detections%20from%20USB%20scans&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2421,7 +2604,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Blocked%20USB%20attempts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2473,7 +2662,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Policy%20violations&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2525,7 +2720,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=PCs%20with%20a%20blocked%20device&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2576,7 +2777,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=People%20blocked&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2833,7 +3040,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2885,7 +3098,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Medium-risk%20accounts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2945,7 +3164,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Enabled%2C%20password%20%3E%201%20year&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2997,7 +3222,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Enabled%20accounts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3058,7 +3289,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Stale%20enabled%20accounts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3119,7 +3356,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Stale%20people%27s%20main%20accounts&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3171,7 +3414,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List the accounts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=With%20this%20risk%20factor&var-dkey=${__data.fields[\"Factor\"]:percentencode}&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3506,7 +3755,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Users%20at%20risk&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3566,7 +3821,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Confirmed%20compromised&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3618,7 +3879,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Risk%20detections%20%28range%29&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3679,7 +3946,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Without%20MFA%20registered&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -3735,7 +4008,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-endpoint-identity/?${site:queryparam}&${__url_time_range}&var-focus=Admins%20without%20MFA&var-dkey=&viewPanel=78"
+            }
+          ]
         },
         "overrides": []
       },
@@ -4532,6 +4811,130 @@
           "description": "Sign-ins blocked by a Conditional Access policy, per day."
         }
       ]
+    },
+    {
+      "id": 76,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 194,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 77,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 195,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Click a tile's number, a count in **Top tactics** or a bar in **Accounts by risk factor** to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 78,
+      "type": "table",
+      "title": "Behind a number: ${focus} ${dkey}",
+      "gridPos": {
+        "x": 0,
+        "y": 197,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT * FROM ( SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'Unmanaged device' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', ')))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'sensor silent, machine still in use' END, x.product_type, x.os_version, 'sensor ' || x.sensor_version, CASE WHEN lower(x.rfm) = 'yes' THEN 'RFM' END, x.containment))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Managed hosts' THEN (x.source = 'falcon') WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'Reduced functionality mode' THEN (x.source = 'falcon' AND lower(x.rfm) = 'yes') WHEN 'Contained hosts' THEN (x.source = 'falcon' AND x.containment ILIKE 'contain%') WHEN 'Unmanaged assets' THEN (x.source = 'falcon_unmanaged') WHEN 'Without a sensor' THEN (NOT x.managed) ELSE false END) AND NOT x.retired AND x.site_label IN ($site) UNION ALL SELECT ('Alert')::text AS \"What\", (coalesce(a.hostname, a.user_name, a.alert_id))::text AS \"Item\", (a.site_label)::text AS \"Site\", (a.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.name, a.tactic, a.status, a.user_name, CASE WHEN a.closed_at IS NOT NULL THEN 'closed after ' || round((EXTRACT(EPOCH FROM a.closed_at - a.created_at) / 3600.0)::numeric, 1) || ' h' END))::text AS \"Detail\", (a.created_at)::timestamptz AS \"When\" FROM security_alerts a WHERE (CASE ${focus:sqlstring} WHEN 'Open alerts' THEN (a.status <> 'closed') WHEN 'Open critical' THEN (a.status <> 'closed' AND a.severity = 'critical') WHEN 'New in range' THEN (a.created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND a.created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day') WHEN 'Closed in range' THEN (a.closed_at IS NOT NULL AND a.closed_at >= date_trunc('day', '${__from:date}'::timestamptz) AND a.closed_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day') WHEN 'Unassigned > 24h' THEN (a.status = 'new' AND a.created_at < now() - interval '24 hours') WHEN 'Tactic (range)' THEN (a.created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND a.created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND coalesce(a.tactic, '(none)') = ${dkey:sqlstring}) WHEN 'Tactic, critical/high (range)' THEN (a.created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND a.created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND coalesce(a.tactic, '(none)') = ${dkey:sqlstring} AND a.severity IN ('critical','high')) WHEN 'Detections from USB scans' THEN (a.created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND a.created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND EXISTS (SELECT 1 FROM usb_scans s WHERE s.scan_id = a.scan_id)) ELSE false END) AND a.site_label IN ($site) UNION ALL SELECT ('Files to removable media')::text AS \"What\", (COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user)'))::text AS \"Item\", (string_agg(DISTINCT site_label, ', '))::text AS \"Site\", (NULL)::text AS \"Severity\", (sum(files))::bigint AS \"Count\", (concat_ws(' \u00b7 ', 'PC ' || max(hostname), string_agg(DISTINCT CASE category WHEN 'documents' THEN 'Documents' WHEN 'data' THEN 'Spreadsheets & data' WHEN 'email' THEN 'Email' WHEN 'clinical' THEN 'Medical images' WHEN 'archives' THEN 'Archives' WHEN 'images' THEN 'Images & media' WHEN 'software' THEN 'Applications & scripts' WHEN 'cad' THEN 'Design & CAD' WHEN 'system' THEN 'Disk images & system' WHEN 'other' THEN 'Other' ELSE category END, ', '), pg_size_pretty(sum(bytes)::bigint)))::text AS \"Detail\", (max(last_write))::timestamptz AS \"When\" FROM usb_file_writes_daily WHERE (CASE ${focus:sqlstring} WHEN 'Files to removable media' THEN (true) WHEN 'Business-data files' THEN (category IN ('documents', 'data', 'email', 'clinical', 'archives')) WHEN 'Email & medical images' THEN (category IN ('email', 'clinical')) ELSE false END) AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY user_key, aid UNION ALL SELECT ('Person writing to USB')::text AS \"What\", (COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user)'))::text AS \"Item\", (string_agg(DISTINCT site_label, ', '))::text AS \"Site\", (NULL)::text AS \"Severity\", (sum(files))::bigint AS \"Count\", (concat_ws(' \u00b7 ', count(DISTINCT aid) || ' PC(s)', string_agg(DISTINCT CASE category WHEN 'documents' THEN 'Documents' WHEN 'data' THEN 'Spreadsheets & data' WHEN 'email' THEN 'Email' WHEN 'clinical' THEN 'Medical images' WHEN 'archives' THEN 'Archives' WHEN 'images' THEN 'Images & media' WHEN 'software' THEN 'Applications & scripts' WHEN 'cad' THEN 'Design & CAD' WHEN 'system' THEN 'Disk images & system' WHEN 'other' THEN 'Other' ELSE category END, ', '), pg_size_pretty(sum(bytes)::bigint)))::text AS \"Detail\", (max(last_write))::timestamptz AS \"When\" FROM usb_file_writes_daily WHERE ${focus:sqlstring} = 'People writing to USB' AND user_key <> '' AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY user_key UNION ALL SELECT ('Removable drive')::text AS \"What\", (coalesce(nullif(concat_ws(' ', max(device_make), max(device_model)), ''), '(unnamed drive)'))::text AS \"Item\", (string_agg(DISTINCT site_label, ', '))::text AS \"Site\", (NULL)::text AS \"Severity\", (sum(files))::bigint AS \"Count\", (concat_ws(' \u00b7 ', 'serial ' || device_serial, count(DISTINCT user_key) || ' user(s)', count(DISTINCT aid) || ' PC(s)'))::text AS \"Detail\", (max(last_write))::timestamptz AS \"When\" FROM usb_file_writes_daily WHERE ${focus:sqlstring} = 'Drives used' AND device_serial <> '' AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY device_serial UNION ALL SELECT ('USB scan')::text AS \"What\", (hostname)::text AS \"Item\", (site_label)::text AS \"Site\", (CASE WHEN files_malicious > 0 THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', status, array_to_string(drives, ', '), files_malicious || ' malicious'))::text AS \"Detail\", (created_on)::timestamptz AS \"When\" FROM usb_scans WHERE (CASE ${focus:sqlstring} WHEN 'USB scans (range)' THEN (true) WHEN 'Incomplete scans' THEN (status IS DISTINCT FROM 'completed') WHEN 'Scans finding malware' THEN (files_malicious > 0) ELSE false END) AND site_label IN ($site) AND created_on >= date_trunc('day', '${__from:date}'::timestamptz) AND created_on < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT (CASE WHEN ${focus:sqlstring} IN ('PCs with a blocked device') THEN 'PC' WHEN ${focus:sqlstring} = 'People blocked' THEN 'Person' ELSE 'Blocked device' END)::text AS \"What\", (CASE WHEN ${focus:sqlstring} = 'PCs with a blocked device' THEN max(hostname) ELSE COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user)') END)::text AS \"Item\", (string_agg(DISTINCT site_label, ', '))::text AS \"Site\", (NULL)::text AS \"Severity\", (sum(attempts))::bigint AS \"Count\", (concat_ws(' \u00b7 ', string_agg(DISTINCT CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END, ', '), CASE WHEN ${focus:sqlstring} <> 'People blocked' THEN 'user ' || COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user)') END, CASE WHEN ${focus:sqlstring} <> 'PCs with a blocked device' THEN 'PC ' || string_agg(DISTINCT hostname, ', ') END, string_agg(DISTINCT coalesce(nullif(concat_ws(' ', device_make, device_model), ''), 'VID ' || vendor_id), ', ')))::text AS \"Detail\", (max(last_seen))::timestamptz AS \"When\" FROM usb_blocks_daily WHERE ${focus:sqlstring} IN ('Blocked USB attempts', 'Policy violations', 'PCs with a blocked device', 'People blocked') AND (outcome = 'blocked' OR ${focus:sqlstring} <> 'Blocked USB attempts') AND (outcome = 'violation' OR ${focus:sqlstring} <> 'Policy violations') AND (user_key <> '' OR ${focus:sqlstring} <> 'People blocked') AND site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY CASE WHEN ${focus:sqlstring} = 'PCs with a blocked device' THEN aid WHEN ${focus:sqlstring} = 'People blocked' THEN user_key ELSE concat_ws('|', user_key, aid, device_id, outcome) END UNION ALL SELECT ('Account (Falcon Identity)')::text AS \"What\", (coalesce(e.upn, e.sam_account_name, e.display_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (e.risk_severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', (SELECT string_agg(f.factor_type, ', ' ORDER BY f.factor_type) FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id), 'password ' || floor(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400) || ' days old', CASE WHEN e.enabled IS FALSE THEN 'disabled' END, e.account_kind))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'High-risk accounts' THEN (e.risk_severity = 'high') WHEN 'Medium-risk accounts' THEN (e.risk_severity = 'medium') WHEN 'Enabled, password > 1 year' THEN (e.enabled AND e.password_last_change < now() - interval '365 days') WHEN 'Enabled accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope') WHEN 'Stale enabled accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Stale people''s main accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') AND COALESCE(e.account_kind, 'human') = 'human' AND e.access_account IS NULL) WHEN 'With this risk factor' THEN (EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = ${dkey:sqlstring})) ELSE false END) AND NOT e.retired AND e.site_label IN ($site) UNION ALL SELECT ('User (Entra ID Protection)')::text AS \"What\", (coalesce(upn, display_name))::text AS \"Item\", (site_label)::text AS \"Site\", (risk_level)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', risk_state, risk_detail))::text AS \"Detail\", (risk_last_updated)::timestamptz AS \"When\" FROM entra_risky_users WHERE (${focus:sqlstring} = 'Users at risk' OR (${focus:sqlstring} = 'Confirmed compromised' AND risk_state = 'confirmedCompromised')) AND site_label IN ($site) UNION ALL SELECT ('Entra risk detection')::text AS \"What\", (upn)::text AS \"Item\", (site_label)::text AS \"Site\", (risk_level)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', risk_event_type, risk_state, ip_address, concat_ws(', ', city, country)))::text AS \"Detail\", (detected_at)::timestamptz AS \"When\" FROM entra_risk_detections WHERE ${focus:sqlstring} = 'Risk detections (range)' AND site_label IN ($site) AND detected_at >= date_trunc('day', '${__from:date}'::timestamptz) AND detected_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('User without MFA')::text AS \"What\", (upn)::text AS \"Item\", (site_label)::text AS \"Site\", (CASE WHEN is_admin THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN is_admin THEN 'holds an admin role' END, CASE WHEN is_mfa_capable THEN 'MFA capable' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM entra_mfa_registration WHERE ((${focus:sqlstring} = 'Without MFA registered' AND is_mfa_registered IS NOT TRUE) OR (${focus:sqlstring} = 'Admins without MFA' AND is_admin AND NOT is_mfa_registered)) AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+        }
+      ],
+      "description": "What the number you clicked counts. Ranges follow the time picker. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

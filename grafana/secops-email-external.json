@@ -76,6 +76,28 @@
           "text": "All",
           "value": "$__all"
         }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Showing",
+        "hide": 2,
+        "query": "All",
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
       }
     ]
   },
@@ -151,7 +173,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Phishing&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -203,7 +231,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Malware&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -255,7 +289,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Suspicious&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -307,7 +347,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=DLP&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -359,7 +405,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Anomaly&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -419,7 +471,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=High%2B%20severity&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -479,7 +537,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Not%20remediated&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -563,7 +627,25 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the emails",
+                    "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Threats%20from%20this%20domain&var-dkey=${__data.fields[\"Sender domain\"]:percentencode}&viewPanel=40"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -598,7 +680,25 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the emails",
+                    "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Bulk%20mail%20from%20this%20domain&var-dkey=${__data.fields[\"Sender domain\"]:percentencode}&viewPanel=40"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -787,7 +887,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Messages%20reported&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -848,7 +954,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=DMARC%20failures&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -909,7 +1021,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Not%20SPF%20aligned&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -970,7 +1088,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Not%20DKIM%20aligned&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1022,7 +1146,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=DMARC%20failures&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1074,7 +1204,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Rejected%20or%20quarantined&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1323,6 +1459,23 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Messages"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the sending servers for this site",
+                    "url": "/d/secops-email-external/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Mail%20for%20this%20domain&var-dkey=${__data.fields[\"Domain\"]:percentencode}&viewPanel=40"
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -1359,7 +1512,25 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed msgs"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the claimed domains",
+                    "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Failing%20mail%20from%20this%20source&var-dkey=${__data.fields[\"Source IP\"]:percentencode}&viewPanel=40"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -1434,7 +1605,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1486,7 +1663,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1546,7 +1729,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1602,7 +1791,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=KEV%20on%20the%20internet&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1662,7 +1857,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -1714,7 +1915,13 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-email-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=40"
+            }
+          ]
         },
         "overrides": []
       },
@@ -2107,6 +2314,23 @@
                 "value": true
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open risks"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the risks for this site",
+                    "url": "/d/secops-email-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=40"
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -2126,6 +2350,130 @@
         }
       ],
       "description": "Every monitored internet-facing asset with its IPs, ports and technologies."
+    },
+    {
+      "id": 38,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 39,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 90,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Click a tile's number, or a count in the domain, source or asset tables, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 40,
+      "type": "table",
+      "title": "Behind a number: ${focus} ${dkey}",
+      "gridPos": {
+        "x": 0,
+        "y": 92,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT * FROM ( SELECT ('Email')::text AS \"What\", (coalesce(sender, sender_domain))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, state, action_taken))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM email_events WHERE (CASE ${focus:sqlstring} WHEN 'Phishing' THEN (event_type LIKE '%phishing%') WHEN 'Malware' THEN (event_type LIKE '%malware%') WHEN 'Suspicious' THEN (event_type LIKE '%suspicious%') WHEN 'DLP' THEN (event_type LIKE '%dlp%') WHEN 'Anomaly' THEN (event_type LIKE '%anomaly%') WHEN 'High+ severity' THEN (severity IN ('critical','high')) WHEN 'Not remediated' THEN (state IN ('new','detected','pending') AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly')) WHEN 'Threats from this domain' THEN (event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') AND sender_domain = ${dkey:sqlstring}) WHEN 'Bulk mail from this domain' THEN (event_type IN ('graymail', 'spam', 'shadow_it', 'alert') AND sender_domain = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('Mail claiming ' || header_from)::text AS \"What\", (coalesce(source_name, source_base_domain, source_ip))::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END)::bigint AS \"Count\", (concat_ws(' \u00b7 ', source_ip, source_country, sum(messages) || ' messages', round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages), 0)) || '% passed DMARC'))::text AS \"Detail\", (max(report_date))::timestamptz AS \"When\" FROM dmarc_daily WHERE (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN (true) WHEN 'DMARC failures' THEN (true) WHEN 'Not SPF aligned' THEN (true) WHEN 'Not DKIM aligned' THEN (true) WHEN 'Rejected or quarantined' THEN (true) WHEN 'Mail for this domain' THEN (header_from = ${dkey:sqlstring}) WHEN 'Failing mail from this source' THEN (source_ip = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END > 0 UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution))::text AS \"Detail\", (f.first_found)::timestamptz AS \"When\" FROM fact_vuln_findings_current f WHERE (CASE ${focus:sqlstring} WHEN 'Open external risks' THEN (true) WHEN 'External critical/high' THEN (f.severity IN ('critical','high')) WHEN 'KEV on the internet' THEN (f.has_kev) WHEN 'External SLA breaches' THEN (f.sla_breach) WHEN 'Risks on this asset' THEN (f.source_asset_id IN (SELECT asset_id FROM external_assets WHERE NOT retired AND name = ${dkey:sqlstring})) ELSE false END) AND f.source = 'hadrian' AND f.site_label IN ($site) UNION ALL SELECT ('External risk fixed')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, f.solution))::text AS \"Detail\", (f.last_fixed)::timestamptz AS \"When\" FROM vuln_findings f WHERE ${focus:sqlstring} = 'External risks fixed' AND f.source = 'hadrian' AND f.state = 'FIXED' AND f.site_label IN ($site) AND f.last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND f.last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, array_to_string(ips, ', '), 'ports ' || array_to_string(ports, ', ')))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ${focus:sqlstring} = 'External assets' AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+        }
+      ],
+      "description": "What the number you clicked counts. Email and DMARC follow the time picker; DMARC rows are one per claimed domain and sending server. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
     }
   ]
 }

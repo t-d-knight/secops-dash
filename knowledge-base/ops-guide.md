@@ -90,10 +90,10 @@ Reports are published to each site's folder the morning they're made.
 | Dashboard | Use it for |
 | --- | --- |
 | SecOps Overview | Site scorecard across every feed, trends, data freshness. Click a tile or scorecard count for the list behind it |
-| Cyber Team Worklist | The daily to-do list: feed health, detections awaiting triage, stale and unmanaged endpoints, Hadrian triage |
+| Cyber Team Worklist | The daily to-do list: feed health, detections awaiting triage, stale and unmanaged endpoints, Hadrian triage. Click a tile or count for the list behind it |
 | Vulnerability Management | SLA, known-exploited vulnerabilities, worst devices, top fixes, time to fix. Click a tile, KEV count or top fix for the hosts behind it |
-| Endpoint & Identity | Sensor coverage, alerts, USB activity, risky accounts |
-| Email & External Exposure | Email threats, DMARC, internet-facing assets and risks |
+| Endpoint & Identity | Sensor coverage, alerts, USB activity, risky accounts. Click a tile or count for the list behind it |
+| Email & External Exposure | Email threats, DMARC, internet-facing assets and risks. Click a tile or count for the list behind it |
 | Published Services & NAT | What needs doing about each published service, what's published per server, load balancers (for the network team). Click a count for the services behind it |
 | Attack surface | What we expose and how it moved over 7 / 30 days, what was reduced or grew, exposed hosts needing work. Click a count for the items behind it |
 | Servers | The live version of the Servers report |

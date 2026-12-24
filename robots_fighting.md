@@ -65,6 +65,23 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: drill-downs on Worklist, Endpoint & Identity and Email & External
+- **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
+- **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.
+- **Changed:** each of the three pages has one "Behind a number" list with the same seven columns (What, Item,
+  Site, Severity, Count, Detail, When; Count adds up to the clicked number), built by new helpers `item_cols`,
+  `items_drill`, `link_tiles`, `cell_links`. Every tile links to it (Endpoint & Identity 36, Email & External 19,
+  Worklist 19), plus table cells: alert tactics, risk factors, sending domains, DMARC domains and sources, external
+  asset risks, unmanaged classes, MAC vendors, detection types, coverage by site, access accounts by site (cells
+  with a Site column list for that site). The Worklist's old list moved to the new shape. Rate tiles open the
+  numerator's list (e.g. MFA % opens users without MFA); "Data to removable media" opens the files list and
+  "Median time to close" the alerts closed in range.
+- **Verified:** e2e 357 passed, 468 dashboard queries clean. The tile check is now table-driven over all five
+  drill dashboards: every tile's list adds up to the tile (two skipped as above), and the first rows of each
+  linked table add up cell by cell (7 / 9 / 23 cells). Demo DB spot check: lists hold the expected kinds of row.
+- **Not verified / open:** live look and speed. Personal data in the lists (USB users, email senders, account
+  names) is what those pages already show; nothing new is exposed, but the lists make it easier to export.
+
 ### 2026-12-24, Claude for TK: drill-downs on SecOps Overview and Vulnerability Management
 - **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
 - **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.
