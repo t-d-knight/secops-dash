@@ -674,7 +674,7 @@ def overview():
 ENDPOINT_IDENTITY_HELP = {
     "Managed hosts": "Devices with a Falcon sensor (not retired), whatever their last check-in.",
     "Sensors not reporting": "Managed hosts whose sensor is silent past its type's limit (" + sh.describe() + ").",
-    "Contained hosts": "Hosts currently network-contained from the Falcon console.",
+    "Hosts isolated from the network": "Hosts currently network-contained from the Falcon console.",
     "Coverage trend": "Managed, unmanaged and stale-sensor counts per day from the nightly snapshot.",
     "Stale / degraded sensors": "Hosts silent 7+ days or in reduced-functionality mode, longest-silent first.",
     "Unmanaged assets": "Devices Falcon saw on the network or in AD that have no sensor, most recently seen first.",
@@ -684,7 +684,7 @@ ENDPOINT_IDENTITY_HELP = {
     "Median time to close (range)": "Median hours from raised to closed, for detections closed in the range.",
     "Unassigned > 24h": "Detections still 'new' (not picked up) a day after being raised.",
     "New alerts per day": "Falcon detections per day, stacked by severity.",
-    "Top tactics (range)": "MITRE ATT&CK tactic of the detections raised in the range.",
+    "Alerts by attack stage (range)": "MITRE ATT&CK tactic of the detections raised in the range.",
     "High-risk accounts": "Accounts Falcon Identity Protection currently rates high risk.",
     "Medium-risk accounts": "Accounts Falcon Identity Protection currently rates medium risk.",
     "Enabled, password > 1 year": "Enabled accounts whose password was last changed over a year ago.",
@@ -722,10 +722,10 @@ ENDPOINT_IDENTITY_HELP = {
     "Recent USB scans": "USB insertion scans in the range, ones that found malware first.",
     "Sign-ins: success vs failure": "Entra sign-ins per day from Log Analytics.",
     "MFA denied": "Sign-ins where the user denied or failed the MFA prompt, per day.",
-    "Legacy authentication by client": "Sign-ins using legacy protocols (IMAP, POP, SMTP auth, ...) that can't do "
+    "Old sign-in methods that skip MFA": "Sign-ins using legacy protocols (IMAP, POP, SMTP auth, ...) that can't do "
                                        "MFA, per day.",
     "Risky sign-ins": "Sign-ins Entra rated risky, per day by risk level.",
-    "Conditional Access blocks": "Sign-ins blocked by a Conditional Access policy, per day.",
+    "Sign-ins blocked by access policy": "Sign-ins blocked by a Conditional Access policy, per day.",
 }
 
 def endpoint():
@@ -739,7 +739,7 @@ def endpoint():
            thresholds=NEUTRAL)
     b.stat("Sensors not reporting", "SELECT count(*) FROM assets x WHERE x.source = 'falcon' AND NOT x.retired "
            "AND x.site_label IN ($site) AND " + sh.not_reporting_sql("x"), thresholds=BAD_UP)
-    b.stat("Reduced functionality mode", "SELECT count(*) FROM assets WHERE source = 'falcon' AND NOT retired "
+    b.stat("Sensors with reduced protection", "SELECT count(*) FROM assets WHERE source = 'falcon' AND NOT retired "
            "AND site_label IN ($site) AND lower(rfm) = 'yes'", thresholds=BAD_UP,
            description="Sensors in RFM -- usually an unsupported kernel/OS build. Protection is degraded.")
     b.stat("Unmanaged assets seen", "SELECT count(*) FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired "
@@ -748,7 +748,7 @@ def endpoint():
     b.stat("Sensor coverage", "SELECT round(100.0 * count(*) FILTER (WHERE managed) / NULLIF(count(*),0), 1) "
            "FROM assets WHERE NOT retired AND site_label IN ($site)", unit="percent", thresholds=GOOD_PCT, decimals=1,
            description="Managed / (managed + unmanaged-but-seen). Only as complete as Discover's visibility.")
-    b.stat("Contained hosts", "SELECT count(*) FROM assets WHERE source = 'falcon' AND NOT retired "
+    b.stat("Hosts isolated from the network", "SELECT count(*) FROM assets WHERE source = 'falcon' AND NOT retired "
            "AND site_label IN ($site) AND containment ILIKE 'contain%'", thresholds=BAD_UP)
     b.ts("Coverage trend", f"""
         SELECT snapshot_date::timestamp AS time, sum(managed_hosts) AS "Managed", sum(unmanaged_assets) AS "Unmanaged",
@@ -759,7 +759,7 @@ def endpoint():
           "**Worklist** has the same machines sorted for action; click a tile above for exactly what it counts.")
     b.table("Not reporting / degraded sensors", """
         SELECT x.hostname AS "Host", x.site_label AS "Site", x.product_type AS "Type", x.os_version AS "OS",
-               x.sensor_version AS "Sensor", x.rfm AS "RFM", x.last_seen AS "Last seen",
+               x.sensor_version AS "Sensor", x.rfm AS "Reduced protection", x.last_seen AS "Last seen",
                round(EXTRACT(EPOCH FROM now() - x.last_seen) / 86400.0, 1) AS "Days silent"
         FROM assets x WHERE x.source = 'falcon' AND NOT x.retired AND x.site_label IN ($site)
           AND (""" + sh.not_reporting_sql("x") + """ OR lower(x.rfm) = 'yes')
@@ -790,14 +790,14 @@ def endpoint():
                count(*) FILTER (WHERE severity = 'medium') AS "Medium", count(*) FILTER (WHERE severity = 'low') AS "Low"
         FROM security_alerts WHERE site_label IN ($site) AND {rng_ts('created_at')} GROUP BY 1 ORDER BY 1""",
          colors=SEV_COLORS, stack=True, bars=True, w=16)
-    tactics = b.table("Top tactics (range)", f"""
-        SELECT coalesce(tactic, '(none)') AS "Tactic", count(*) AS "Alerts",
+    tactics = b.table("Alerts by attack stage (range)", f"""
+        SELECT coalesce(tactic, '(none)') AS "Attack stage", count(*) AS "Alerts",
                count(*) FILTER (WHERE severity IN ('critical','high')) AS "Crit/High"
         FROM security_alerts WHERE site_label IN ($site) AND {rng_ts('created_at')}
         GROUP BY 1 ORDER BY 2 DESC LIMIT 12""", w=8, h=8)
     b.table("Open alerts", """
         SELECT created_at AS "Created", severity AS "Severity", status AS "Status", name AS "Alert",
-               coalesce(hostname, user_name) AS "Host / user", site_label AS "Site", tactic AS "Tactic",
+               coalesce(hostname, user_name) AS "Host / user", site_label AS "Site", tactic AS "Attack stage",
                product AS "Product", link AS "Link"
         FROM security_alerts WHERE status <> 'closed' AND site_label IN ($site)
         ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, created_at
@@ -910,12 +910,12 @@ def endpoint():
         ORDER BY files_malicious DESC NULLS LAST, created_on DESC LIMIT 200""", h=8,
             overrides=[thresh_bg("Malicious", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
 
-    b.row("Behind a number", collapsed=True, note="Click a tile's number or a count in **Top tactics** to list "
+    b.row("Behind a number", collapsed=True, note="Click a tile's number or a count in **Alerts by attack stage** to list "
           "what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     nr = sh.not_reporting_sql("x")
     host_focus = {"Managed hosts": "x.source = 'falcon'", "Sensors not reporting": f"x.source = 'falcon' AND {nr}",
-                  "Reduced functionality mode": "x.source = 'falcon' AND lower(x.rfm) = 'yes'",
-                  "Contained hosts": "x.source = 'falcon' AND x.containment ILIKE 'contain%'",
+                  "Sensors with reduced protection": "x.source = 'falcon' AND lower(x.rfm) = 'yes'",
+                  "Hosts isolated from the network": "x.source = 'falcon' AND x.containment ILIKE 'contain%'",
                   "Unmanaged assets": "x.source = 'falcon_unmanaged'", "Without a sensor": "NOT x.managed"}
     alert_focus = {"Open alerts": "a.status <> 'closed'",
                    "Open critical": "a.status <> 'closed' AND a.severity = 'critical'",
@@ -939,7 +939,7 @@ def endpoint():
                   f"CASE WHEN x.source = 'falcon' AND {nr} AND {sh.in_use_sql('x')} THEN 'high' END", 1,
                   f"concat_ws(' · ', CASE WHEN x.source = 'falcon' AND {nr} AND {sh.in_use_sql('x')} THEN "
                   "'sensor silent, machine still in use' END, x.product_type, x.os_version, 'sensor ' || "
-                  "x.sensor_version, CASE WHEN lower(x.rfm) = 'yes' THEN 'RFM' END, x.containment)", "x.last_seen")
+                  "x.sensor_version, CASE WHEN lower(x.rfm) = 'yes' THEN 'reduced protection (RFM)' END, x.containment)", "x.last_seen")
         + f" FROM assets x WHERE ({focus_case(host_focus)}) AND NOT x.retired AND x.site_label IN ($site)",
         item_cols("'Alert'", "coalesce(a.hostname, a.user_name, a.alert_id)", "a.site_label", "a.severity", 1,
                   "concat_ws(' · ', a.name, a.tactic, a.status, a.user_name, CASE WHEN a.closed_at IS NOT NULL THEN "
@@ -982,8 +982,8 @@ def endpoint():
     ], "What the number you clicked counts. Ranges follow the time picker.")
     link_tiles(b, "secops-endpoint", drill["id"], {
         "Managed hosts": "Managed hosts", "Sensors not reporting": "Sensors not reporting",
-        "Reduced functionality mode": "Reduced functionality mode", "Unmanaged assets seen": "Unmanaged assets",
-        "Sensor coverage": "Without a sensor", "Contained hosts": "Contained hosts", "Open alerts": "Open alerts",
+        "Sensors with reduced protection": "Sensors with reduced protection", "Unmanaged assets seen": "Unmanaged assets",
+        "Sensor coverage": "Without a sensor", "Hosts isolated from the network": "Hosts isolated from the network", "Open alerts": "Open alerts",
         "Open Critical": "Open critical", "New in range": "New in range",
         "Median time to close (range)": "Closed in range", "Unassigned > 24h": "Unassigned > 24h",
         "Files to removable media": "Files to removable media", "Business-data files": "Business-data files",
@@ -994,7 +994,7 @@ def endpoint():
         "Blocked USB attempts": "Blocked USB attempts", "Policy violations (monitor only)": "Policy violations",
         "PCs with a blocked device": "PCs with a blocked device", "People blocked": "People blocked"}, keep_time=True)
     cell_links(tactics, "secops-endpoint", drill["id"],
-               {"Alerts": "Tactic (range)", "Crit/High": "Tactic, critical/high (range)"}, dkey_col="Tactic",
+               {"Alerts": "Tactic (range)", "Crit/High": "Tactic, critical/high (range)"}, dkey_col="Attack stage",
                keep_time=True, noun="the alerts")
     return dashboard("secops-endpoint", "Endpoint",
                      "Falcon sensor coverage and detections, removable media (USB writes, scans and blocks).", b,
@@ -1025,11 +1025,11 @@ def identity():
     b.stat("Enabled accounts", f"SELECT count(*) {enabled}", thresholds=NEUTRAL,
            description="Enabled (or unknown-status) accounts, all kinds: people, service, mailbox, generic, "
                        "VPN / remote-app. The denominator for the stale percentages.")
-    b.stat("Stale: all enabled accounts", f"SELECT round(100.0 * count(*) FILTER (WHERE {stale}) / NULLIF(count(*), 0), 1) "
+    b.stat("Unused accounts, % of enabled", f"SELECT round(100.0 * count(*) FILTER (WHERE {stale}) / NULLIF(count(*), 0), 1) "
            f"{enabled}", unit="percent", decimals=1, thresholds=STALE_PCT,
            description="Enabled accounts Falcon Identity flags STALE_ACCOUNT (no recent activity). "
                        "Disable or confirm still needed.")
-    b.stat("Stale: people's main accounts", f"SELECT round(100.0 * count(*) FILTER (WHERE {stale}) / "
+    b.stat("Unused staff accounts, %", f"SELECT round(100.0 * count(*) FILTER (WHERE {stale}) / "
            f"NULLIF(count(*), 0), 1) {enabled} AND {people}", unit="percent", decimals=1, thresholds=STALE_PCT,
            description="As left, for human accounts only, excluding service / mailbox / generic accounts and "
                        "shared-domain VPN / remote-app second accounts: roughly, staff who've left or moved on.")
@@ -1056,12 +1056,12 @@ def identity():
          description="From the nightly identity snapshot (history from 14 Oct 2026, when the enabled-account "
                      "totals started being recorded).")
     b.table("Identity remediation list", """
-        SELECT coalesce(e.upn, e.display_name) AS "Account", e.sam_account_name AS "sAMAccountName", e.domain AS "Domain",
-               e.site_label AS "Site", e.risk_severity AS "Severity", round(e.risk_score::numeric, 2) AS "Score",
+        SELECT coalesce(e.upn, e.display_name) AS "Account", e.sam_account_name AS "Logon name", e.domain AS "Domain",
+               e.site_label AS "Site", e.risk_severity AS "Severity", round(e.risk_score::numeric, 2) AS "Risk score",
                string_agg(f.factor_type, ', ' ORDER BY f.factor_type) AS "Risk factors",
                e.enabled AS "Enabled",
                round(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400.0) AS "Password age (days)",
-               e.ou AS "OU"
+               e.ou AS "AD location (OU)"
         FROM identity_entities e
         LEFT JOIN identity_risk_factors f ON f.source = e.source AND f.entity_id = e.entity_id
         WHERE NOT e.retired AND e.site_label IN ($site) AND e.risk_severity IN ('high','medium')
@@ -1100,9 +1100,9 @@ def identity():
     b.row("Sign-in activity", collapsed=True)
     for q, title, dims in (("signins", "Sign-ins: success vs failure", None),
                            ("mfa_failures", "MFA denied", None),
-                           ("legacy_auth", "Legacy authentication by client", None),
+                           ("legacy_auth", "Old sign-in methods that skip MFA", None),
                            ("risky_signins", "Risky sign-ins", None),
-                           ("ca_failures", "Conditional Access blocks", None)):
+                           ("ca_failures", "Sign-ins blocked by access policy", None)):
         b.ts(title, f"""
             SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value
             FROM azure_log_metrics WHERE query_name = '{q}' AND site_label IN ($site) AND {rng_d('snapshot_date')}
@@ -1143,8 +1143,8 @@ def identity():
     link_tiles(b, "secops-identity", drill["id"], {
         "High-risk accounts": "High-risk accounts", "Medium-risk accounts": "Medium-risk accounts",
         "Enabled, password > 1 year": "Enabled, password > 1 year", "Enabled accounts": "Enabled accounts",
-        "Stale: all enabled accounts": "Stale enabled accounts",
-        "Stale: people's main accounts": "Stale people's main accounts", "Users at risk": "Users at risk",
+        "Unused accounts, % of enabled": "Stale enabled accounts",
+        "Unused staff accounts, %": "Stale people's main accounts", "Users at risk": "Users at risk",
         "Confirmed compromised": "Confirmed compromised", "Risk detections (range)": "Risk detections (range)",
         "MFA registered": "Without MFA registered", "Admins without MFA": "Admins without MFA"}, keep_time=True)
     cell_links(factors, "secops-identity", drill["id"], {"Accounts": "With this risk factor"},
@@ -1186,11 +1186,11 @@ EMAIL_EXTERNAL_HELP = {
     "Phishing (range)": "Check Point phishing events (including suspected) in the range.",
     "Malware (range)": "Check Point malware events (including suspected) in the range.",
     "Suspicious (range)": "Events Check Point marked suspicious rather than confirmed, in the range.",
-    "DLP (range)": "Outbound data-loss-prevention matches in the range.",
-    "Anomaly (range)": "Check Point anomaly events (unusual sending behaviour) in the range.",
-    "High+ severity (range)": "Email events Check Point rated high or critical, in the range.",
+    "Sensitive data sent (range)": "Outgoing mail that matched a data-loss-prevention (DLP) rule in the range.",
+    "Unusual activity (range)": "Check Point anomaly events (unusual sending behaviour) in the range.",
+    "Critical or high (range)": "Email events Check Point rated high or critical, in the range.",
     "Top sending domains (threats)": "Sender domains behind the most threat events, and how many sites they hit.",
-    "Recent High+ email events": "High and critical email events in the range, newest first.",
+    "Recent critical or high emails": "High and critical email events in the range, newest first.",
     "Messages reported (range)": "Messages covered by DMARC aggregate reports in the range.",
     "DMARC pass": "Share of reported messages that passed DMARC.",
     "SPF aligned": "Share of reported messages whose SPF result aligned with the From domain.",
@@ -1202,8 +1202,8 @@ EMAIL_EXTERNAL_HELP = {
     "External assets": "Internet-facing assets Hadrian monitors (domains, IPs, services), excluding archived ones.",
     "Open external risks": "Risks Hadrian currently has open against our assets.",
     "Critical + High": "Open external risks rated critical or high.",
-    "KEV on the internet": "Open external risks with a CVE on CISA's Known Exploited list.",
-    "SLA breaches": "Open external risks older than their severity's SLA.",
+    "Known exploited, on the internet": "Open external risks with a CVE on CISA's Known Exploited list.",
+    "Past fix deadline": "Open external risks older than the time allowed to fix their severity (the SLA).",
     "Fixed (range)": "External risks Hadrian closed in the range (fixed, or no longer found).",
     "External risks trend": "Open external risks per day by severity, from the nightly snapshot.",
     "External asset inventory": "Every monitored internet-facing asset with its IPs, ports and technologies.",
@@ -1221,10 +1221,10 @@ def email():
     b.row("Email threats (Check Point HEC)", note="Security events Check Point raised on mail in the selected "
           "range: one email can raise more than one. Site = the recipient's domain.")
     for t, title in (("phishing", "Phishing"), ("malware", "Malware"), ("suspicious", "Suspicious"),
-                      ("dlp", "DLP"), ("anomaly", "Anomaly")):
+                      ("dlp", "Sensitive data sent"), ("anomaly", "Unusual activity")):
         b.stat(f"{title} (range)", f"SELECT count(*) FROM email_events WHERE site_label IN ($site) "
                f"AND event_type LIKE '%{t}%' AND {rng_ts('created_at')}", thresholds=NEUTRAL)
-    b.stat("High+ severity (range)", f"SELECT count(*) FROM email_events WHERE site_label IN ($site) "
+    b.stat("Critical or high (range)", f"SELECT count(*) FROM email_events WHERE site_label IN ($site) "
            f"AND severity IN ('critical','high') AND {rng_ts('created_at')}", thresholds=BAD_UP)
     b.stat("Not remediated", f"SELECT count(*) FROM email_events WHERE site_label IN ($site) "
            f"AND state IN ('new','detected','pending') AND event_type IN {sql_in(THREAT_EVENT_TYPES)} "
@@ -1251,14 +1251,14 @@ def email():
         GROUP BY 1 ORDER BY 2 DESC LIMIT 15""", w=12, h=8,
         description="Bulk mail classification and SaaS-usage visibility (graymail/spam/shadow IT) -- real "
                      "volume, not inherently malicious. Kept visible so it isn't just dropped from the data.")
-    b.table("Recent High+ email events", f"""
+    b.table("Recent critical or high emails", f"""
         SELECT created_at AS "Time", event_type AS "Type", severity AS "Severity", state AS "State",
                site_label AS "Site", sender AS "Sender", recipient_domain AS "Recipient domain",
                action_taken AS "Action", link AS "Link"
         FROM email_events WHERE site_label IN ($site) AND severity IN ('critical','high') AND {rng_ts('created_at')}
         ORDER BY created_at DESC LIMIT 200""", h=9, overrides=[sev_cell()], links={"Link": "${__value.raw}"})
 
-    b.row("DMARC (parsedmarc)", note="Aggregate reports from receiving mail servers about mail claiming to be "
+    b.row("Mail sent in our name (DMARC)", note="Aggregate reports from receiving mail servers about mail claiming to be "
           "from our domains. Low pass rates are usually a misconfigured legitimate sender, not spoofing.")
     b.stat("Messages reported (range)", f"SELECT sum(messages) FROM dmarc_daily WHERE site_label IN ($site) "
            f"AND {rng_d('report_date')}", thresholds=NEUTRAL)
@@ -1306,7 +1306,7 @@ def email():
           "tables, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"
     mail_focus = {t: f"event_type LIKE '%{k}%'" for k, t in (("phishing", "Phishing"), ("malware", "Malware"),
-                  ("suspicious", "Suspicious"), ("dlp", "DLP"), ("anomaly", "Anomaly"))}
+                  ("suspicious", "Suspicious"), ("dlp", "Sensitive data sent"), ("anomaly", "Unusual activity"))}
     mail_focus.update({
         "High+ severity": "severity IN ('critical','high')",
         "Not remediated": f"state IN ('new','detected','pending') AND event_type IN {sql_in(THREAT_EVENT_TYPES)}",
@@ -1333,8 +1333,8 @@ def email():
     ], "What the number you clicked counts. Email and DMARC follow the time picker; DMARC rows are one per "
        "claimed domain and sending server.")
     link_tiles(b, "secops-email", drill["id"], {
-        **{f"{t} (range)": t for t in ("Phishing", "Malware", "Suspicious", "DLP", "Anomaly")},
-        "High+ severity (range)": "High+ severity", "Not remediated": "Not remediated",
+        **{f"{t} (range)": t for t in ("Phishing", "Malware", "Suspicious", "Sensitive data sent", "Unusual activity")},
+        "Critical or high (range)": "High+ severity", "Not remediated": "Not remediated",
         "Messages reported (range)": "Messages reported", "DMARC pass": "DMARC failures",
         "SPF aligned": "Not SPF aligned", "DKIM aligned": "Not DKIM aligned", "Failed DMARC (range)": "DMARC failures",
         "Rejected / quarantined": "Rejected or quarantined"}, keep_time=True)
@@ -1364,9 +1364,9 @@ def external():
            "AND site_label IN ($site)", thresholds=NEUTRAL)
     b.stat("Critical + High", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
            "AND severity IN ('critical','high') AND site_label IN ($site)", thresholds=BAD_UP)
-    b.stat("KEV on the internet", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
+    b.stat("Known exploited, on the internet", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
            "AND has_kev AND site_label IN ($site)", thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
-    b.stat("SLA breaches", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
+    b.stat("Past fix deadline", "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' "
            "AND sla_breach AND site_label IN ($site)", thresholds=BAD_UP)
     b.stat("Fixed (range)", f"SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state = 'FIXED' "
            f"AND site_label IN ($site) AND {rng_ts('last_fixed')}",
@@ -1378,8 +1378,9 @@ def external():
         GROUP BY 1 ORDER BY 1""", colors=SEV_COLORS, stack=True)
     b.table("Open external risks", """
         SELECT severity AS "Severity", title AS "Risk", hostname AS "Asset", site_label AS "Site",
-               plugin_family AS "Category", CASE WHEN has_kev THEN 'KEV' END AS "KEV",
-               round(age_days::numeric, 0) AS "Age (days)", sla_breach AS "SLA breach", solution AS "Fix"
+               plugin_family AS "Category", CASE WHEN has_kev THEN 'Yes' END AS "Known exploited",
+               round(age_days::numeric, 0) AS "Age (days)",
+               CASE WHEN sla_breach THEN 'Yes' END AS "Past fix deadline", solution AS "Fix"
         FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site)
         ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC
         LIMIT 300""", w=12, h=8, overrides=[sev_cell(), bg("Age (days)")])
@@ -1395,7 +1396,7 @@ def external():
           "inventory, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"
     ext_focus = {"Open external risks": "true", "External critical/high": "f.severity IN ('critical','high')",
-                 "KEV on the internet": "f.has_kev", "External SLA breaches": "f.sla_breach",
+                 "Known exploited, on the internet": "f.has_kev", "External SLA breaches": "f.sla_breach",
                  "Risks on this asset": "f.source_asset_id IN (SELECT asset_id FROM external_assets "
                                         "WHERE NOT retired AND name = $KEY)"}
     ext_detail = "concat_ws(' · ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution)"
@@ -1415,8 +1416,8 @@ def external():
     ], "What the number you clicked counts. Fixed risks follow the time picker.")
     link_tiles(b, "secops-external", drill["id"], {
         "External assets": "External assets", "Open external risks": "Open external risks",
-        "Critical + High": "External critical/high", "KEV on the internet": "KEV on the internet",
-        "SLA breaches": "External SLA breaches", "Fixed (range)": "External risks fixed"}, keep_time=True)
+        "Critical + High": "External critical/high", "Known exploited, on the internet": "Known exploited, on the internet",
+        "Past fix deadline": "External SLA breaches", "Fixed (range)": "External risks fixed"}, keep_time=True)
     cell_links(inventory, "secops-external", drill["id"], {"Open risks": "Risks on this asset"},
                dkey_col="Asset", site_col="Site", noun="the risks")
     return dashboard("secops-external", "External exposure", "Hadrian's external attack surface: internet-facing "

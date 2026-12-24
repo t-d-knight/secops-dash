@@ -397,7 +397,7 @@
     {
       "id": 9,
       "type": "stat",
-      "title": "Stale: all enabled accounts",
+      "title": "Unused accounts, % of enabled",
       "gridPos": {
         "x": 16,
         "y": 5,
@@ -464,7 +464,7 @@
     {
       "id": 10,
       "type": "stat",
-      "title": "Stale: people's main accounts",
+      "title": "Unused staff accounts, %",
       "gridPos": {
         "x": 20,
         "y": 5,
@@ -828,7 +828,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(e.upn, e.display_name) AS \"Account\", e.sam_account_name AS \"sAMAccountName\", e.domain AS \"Domain\", e.site_label AS \"Site\", e.risk_severity AS \"Severity\", round(e.risk_score::numeric, 2) AS \"Score\", string_agg(f.factor_type, ', ' ORDER BY f.factor_type) AS \"Risk factors\", e.enabled AS \"Enabled\", round(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400.0) AS \"Password age (days)\", e.ou AS \"OU\" FROM identity_entities e LEFT JOIN identity_risk_factors f ON f.source = e.source AND f.entity_id = e.entity_id WHERE NOT e.retired AND e.site_label IN ($site) AND e.risk_severity IN ('high','medium') GROUP BY e.source, e.entity_id, e.upn, e.display_name, e.sam_account_name, e.domain, e.site_label, e.risk_severity, e.risk_score, e.enabled, e.password_last_change, e.ou ORDER BY e.risk_score DESC NULLS LAST LIMIT 500"
+          "rawSql": "SELECT coalesce(e.upn, e.display_name) AS \"Account\", e.sam_account_name AS \"Logon name\", e.domain AS \"Domain\", e.site_label AS \"Site\", e.risk_severity AS \"Severity\", round(e.risk_score::numeric, 2) AS \"Risk score\", string_agg(f.factor_type, ', ' ORDER BY f.factor_type) AS \"Risk factors\", e.enabled AS \"Enabled\", round(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400.0) AS \"Password age (days)\", e.ou AS \"AD location (OU)\" FROM identity_entities e LEFT JOIN identity_risk_factors f ON f.source = e.source AND f.entity_id = e.entity_id WHERE NOT e.retired AND e.site_label IN ($site) AND e.risk_severity IN ('high','medium') GROUP BY e.source, e.entity_id, e.upn, e.display_name, e.sam_account_name, e.domain, e.site_label, e.risk_severity, e.risk_score, e.enabled, e.password_last_change, e.ou ORDER BY e.risk_score DESC NULLS LAST LIMIT 500"
         }
       ],
       "description": "Work list for the service desk (users) and cyber/systems (privileged/service accounts)."
@@ -1652,7 +1652,7 @@
         {
           "id": 28,
           "type": "timeseries",
-          "title": "Legacy authentication by client",
+          "title": "Old sign-in methods that skip MFA",
           "gridPos": {
             "x": 0,
             "y": 66,
@@ -1854,7 +1854,7 @@
         {
           "id": 30,
           "type": "timeseries",
-          "title": "Conditional Access blocks",
+          "title": "Sign-ins blocked by access policy",
           "gridPos": {
             "x": 0,
             "y": 74,

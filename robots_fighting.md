@@ -65,6 +65,18 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: plain-language names on Endpoint, Identity, Email, External exposure
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-24: half the job is getting the information to people who don't know or care what a
+  vector is. Plain words first, the vendor term in brackets or the hover text.
+- **Changed:** tile and column names, e.g. RFM -> "Sensors with reduced protection", contained -> "Hosts isolated
+  from the network", tactics -> "attack stage", stale -> "unused" accounts, sAMAccountName -> "Logon name", DLP ->
+  "Sensitive data sent", KEV -> "Known exploited", SLA breach -> "Past fix deadline", DMARC row -> "Mail sent in
+  our name (DMARC)", legacy auth / Conditional Access charts renamed. Counts and SQL unchanged.
+- **Verified:** e2e 363 passed, 474 dashboard queries clean (tile and cell checks follow the new names).
+- **Not verified / open:** Overview, Vulnerability Management, Servers and Worklist still carry jargon (CVSS, EPSS,
+  KEV, SLA, remote/no-auth); not renamed in this pass.
+
 ### 2026-12-24, Claude for TK: split Endpoint / Identity and Email / External; collapsed noisy rows
 - **Status:** pushed to `main`, not deployed. Dashboard-only; `./deploy.sh` pushes the four new dashboards.
 - **Why:** owner, 2026-12-24: endpoint and identity (and email and external) are fixed by different people; and the

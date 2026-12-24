@@ -323,7 +323,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "DLP (range)",
+      "title": "Sensitive data sent (range)",
       "gridPos": {
         "x": 12,
         "y": 5,
@@ -352,7 +352,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-email/?${site:queryparam}&${__url_time_range}&var-focus=DLP&var-dkey=&viewPanel=29"
+              "url": "/d/secops-email/?${site:queryparam}&${__url_time_range}&var-focus=Sensitive%20data%20sent&var-dkey=&viewPanel=29"
             }
           ]
         },
@@ -376,12 +376,12 @@
           "rawSql": "SELECT count(*) FROM email_events WHERE site_label IN ($site) AND event_type LIKE '%dlp%' AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
         }
       ],
-      "description": "Outbound data-loss-prevention matches in the range."
+      "description": "Outgoing mail that matched a data-loss-prevention (DLP) rule in the range."
     },
     {
       "id": 9,
       "type": "stat",
-      "title": "Anomaly (range)",
+      "title": "Unusual activity (range)",
       "gridPos": {
         "x": 16,
         "y": 5,
@@ -410,7 +410,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-email/?${site:queryparam}&${__url_time_range}&var-focus=Anomaly&var-dkey=&viewPanel=29"
+              "url": "/d/secops-email/?${site:queryparam}&${__url_time_range}&var-focus=Unusual%20activity&var-dkey=&viewPanel=29"
             }
           ]
         },
@@ -439,7 +439,7 @@
     {
       "id": 10,
       "type": "stat",
-      "title": "High+ severity (range)",
+      "title": "Critical or high (range)",
       "gridPos": {
         "x": 20,
         "y": 5,
@@ -721,7 +721,7 @@
     {
       "id": 15,
       "type": "table",
-      "title": "Recent High+ email events",
+      "title": "Recent critical or high emails",
       "gridPos": {
         "x": 0,
         "y": 25,
@@ -835,7 +835,7 @@
     {
       "id": 16,
       "type": "row",
-      "title": "DMARC (parsedmarc)",
+      "title": "Mail sent in our name (DMARC)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1668,7 +1668,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT * FROM ( SELECT ('Email')::text AS \"What\", (coalesce(sender, sender_domain))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, state, action_taken))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM email_events WHERE (CASE ${focus:sqlstring} WHEN 'Phishing' THEN (event_type LIKE '%phishing%') WHEN 'Malware' THEN (event_type LIKE '%malware%') WHEN 'Suspicious' THEN (event_type LIKE '%suspicious%') WHEN 'DLP' THEN (event_type LIKE '%dlp%') WHEN 'Anomaly' THEN (event_type LIKE '%anomaly%') WHEN 'High+ severity' THEN (severity IN ('critical','high')) WHEN 'Not remediated' THEN (state IN ('new','detected','pending') AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly')) WHEN 'Threats from this domain' THEN (event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') AND sender_domain = ${dkey:sqlstring}) WHEN 'Bulk mail from this domain' THEN (event_type IN ('graymail', 'spam', 'shadow_it', 'alert') AND sender_domain = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('Mail claiming ' || header_from)::text AS \"What\", (coalesce(source_name, source_base_domain, source_ip))::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END)::bigint AS \"Count\", (concat_ws(' \u00b7 ', source_ip, source_country, sum(messages) || ' messages', round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages), 0)) || '% passed DMARC'))::text AS \"Detail\", (max(report_date))::timestamptz AS \"When\" FROM dmarc_daily WHERE (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN (true) WHEN 'DMARC failures' THEN (true) WHEN 'Not SPF aligned' THEN (true) WHEN 'Not DKIM aligned' THEN (true) WHEN 'Rejected or quarantined' THEN (true) WHEN 'Mail for this domain' THEN (header_from = ${dkey:sqlstring}) WHEN 'Failing mail from this source' THEN (source_ip = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END > 0 ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+              "rawSql": "SELECT * FROM ( SELECT ('Email')::text AS \"What\", (coalesce(sender, sender_domain))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', event_type, 'to ' || recipient_domain, state, action_taken))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM email_events WHERE (CASE ${focus:sqlstring} WHEN 'Phishing' THEN (event_type LIKE '%phishing%') WHEN 'Malware' THEN (event_type LIKE '%malware%') WHEN 'Suspicious' THEN (event_type LIKE '%suspicious%') WHEN 'Sensitive data sent' THEN (event_type LIKE '%dlp%') WHEN 'Unusual activity' THEN (event_type LIKE '%anomaly%') WHEN 'High+ severity' THEN (severity IN ('critical','high')) WHEN 'Not remediated' THEN (state IN ('new','detected','pending') AND event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly')) WHEN 'Threats from this domain' THEN (event_type IN ('phishing', 'suspicious_phishing', 'malware', 'dlp', 'anomaly') AND sender_domain = ${dkey:sqlstring}) WHEN 'Bulk mail from this domain' THEN (event_type IN ('graymail', 'spam', 'shadow_it', 'alert') AND sender_domain = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND created_at >= date_trunc('day', '${__from:date}'::timestamptz) AND created_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('Mail claiming ' || header_from)::text AS \"What\", (coalesce(source_name, source_base_domain, source_ip))::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END)::bigint AS \"Count\", (concat_ws(' \u00b7 ', source_ip, source_country, sum(messages) || ' messages', round(100.0 * sum(dmarc_pass) / NULLIF(sum(messages), 0)) || '% passed DMARC'))::text AS \"Detail\", (max(report_date))::timestamptz AS \"When\" FROM dmarc_daily WHERE (CASE ${focus:sqlstring} WHEN 'Messages reported' THEN (true) WHEN 'DMARC failures' THEN (true) WHEN 'Not SPF aligned' THEN (true) WHEN 'Not DKIM aligned' THEN (true) WHEN 'Rejected or quarantined' THEN (true) WHEN 'Mail for this domain' THEN (header_from = ${dkey:sqlstring}) WHEN 'Failing mail from this source' THEN (source_ip = ${dkey:sqlstring}) ELSE false END) AND site_label IN ($site) AND report_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY header_from, site_label, source_ip, source_name, source_base_domain, source_country HAVING CASE ${focus:sqlstring} WHEN 'Messages reported' THEN sum(messages) WHEN 'DMARC failures' THEN sum(messages - dmarc_pass) WHEN 'Not SPF aligned' THEN sum(messages - spf_aligned) WHEN 'Not DKIM aligned' THEN sum(messages - dkim_aligned) WHEN 'Rejected or quarantined' THEN sum(rejected + quarantined) WHEN 'Mail for this domain' THEN sum(messages) WHEN 'Failing mail from this source' THEN sum(messages - dmarc_pass) END > 0 ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
             }
           ],
           "description": "What the number you clicked counts. Email and DMARC follow the time picker; DMARC rows are one per claimed domain and sending server. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

@@ -2335,13 +2335,13 @@ def main() -> int:
          {"People writing to USB", "Drives used", "PCs with a blocked device", "People blocked"},
          {"Data to removable media", "Median time to close (range)"}, {
             "Sensor coverage": f"SELECT count(*) FROM assets WHERE NOT retired AND NOT managed AND {S}"},
-         {"Top tactics (range)": ("Alerts", "Crit/High")}),
+         {"Alerts by attack stage (range)": ("Alerts", "Crit/High")}),
         ("secops-identity.json", "Behind a number", "Count", 11, set(), set(), {
-            "Stale: all enabled accounts": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
+            "Unused accounts, % of enabled": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
                 "e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN "
                 "($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id "
                 "= e.entity_id AND f.factor_type = 'STALE_ACCOUNT')",
-            "Stale: people's main accounts": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
+            "Unused staff accounts, %": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
                 "e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') = 'human' AND e.access_account IS NULL "
                 "AND e.site_label IN ($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = "
                 "e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')",

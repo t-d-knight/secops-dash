@@ -331,7 +331,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "KEV on the internet",
+      "title": "Known exploited, on the internet",
       "gridPos": {
         "x": 12,
         "y": 5,
@@ -364,7 +364,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=KEV%20on%20the%20internet&var-dkey=&viewPanel=16"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Known%20exploited%2C%20on%20the%20internet&var-dkey=&viewPanel=16"
             }
           ]
         },
@@ -393,7 +393,7 @@
     {
       "id": 9,
       "type": "stat",
-      "title": "SLA breaches",
+      "title": "Past fix deadline",
       "gridPos": {
         "x": 16,
         "y": 5,
@@ -454,7 +454,7 @@
           "rawSql": "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' AND sla_breach AND site_label IN ($site)"
         }
       ],
-      "description": "Open external risks older than their severity's SLA."
+      "description": "Open external risks older than the time allowed to fix their severity (the SLA)."
     },
     {
       "id": 10,
@@ -823,7 +823,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT severity AS \"Severity\", title AS \"Risk\", hostname AS \"Asset\", site_label AS \"Site\", plugin_family AS \"Category\", CASE WHEN has_kev THEN 'KEV' END AS \"KEV\", round(age_days::numeric, 0) AS \"Age (days)\", sla_breach AS \"SLA breach\", solution AS \"Fix\" FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site) ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC LIMIT 300"
+          "rawSql": "SELECT severity AS \"Severity\", title AS \"Risk\", hostname AS \"Asset\", site_label AS \"Site\", plugin_family AS \"Category\", CASE WHEN has_kev THEN 'Yes' END AS \"Known exploited\", round(age_days::numeric, 0) AS \"Age (days)\", CASE WHEN sla_breach THEN 'Yes' END AS \"Past fix deadline\", solution AS \"Fix\" FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site) ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC LIMIT 300"
         }
       ],
       "description": "Risks Hadrian currently has open against our assets."
@@ -1038,7 +1038,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT * FROM ( SELECT ('External risk')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution))::text AS \"Detail\", (f.first_found)::timestamptz AS \"When\" FROM fact_vuln_findings_current f WHERE (CASE ${focus:sqlstring} WHEN 'Open external risks' THEN (true) WHEN 'External critical/high' THEN (f.severity IN ('critical','high')) WHEN 'KEV on the internet' THEN (f.has_kev) WHEN 'External SLA breaches' THEN (f.sla_breach) WHEN 'Risks on this asset' THEN (f.source_asset_id IN (SELECT asset_id FROM external_assets WHERE NOT retired AND name = ${dkey:sqlstring})) ELSE false END) AND f.source = 'hadrian' AND f.site_label IN ($site) UNION ALL SELECT ('External risk fixed')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, f.solution))::text AS \"Detail\", (f.last_fixed)::timestamptz AS \"When\" FROM vuln_findings f WHERE ${focus:sqlstring} = 'External risks fixed' AND f.source = 'hadrian' AND f.state = 'FIXED' AND f.site_label IN ($site) AND f.last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND f.last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, array_to_string(ips, ', '), 'ports ' || array_to_string(ports, ', ')))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ${focus:sqlstring} = 'External assets' AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+              "rawSql": "SELECT * FROM ( SELECT ('External risk')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution))::text AS \"Detail\", (f.first_found)::timestamptz AS \"When\" FROM fact_vuln_findings_current f WHERE (CASE ${focus:sqlstring} WHEN 'Open external risks' THEN (true) WHEN 'External critical/high' THEN (f.severity IN ('critical','high')) WHEN 'Known exploited, on the internet' THEN (f.has_kev) WHEN 'External SLA breaches' THEN (f.sla_breach) WHEN 'Risks on this asset' THEN (f.source_asset_id IN (SELECT asset_id FROM external_assets WHERE NOT retired AND name = ${dkey:sqlstring})) ELSE false END) AND f.source = 'hadrian' AND f.site_label IN ($site) UNION ALL SELECT ('External risk fixed')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, f.solution))::text AS \"Detail\", (f.last_fixed)::timestamptz AS \"When\" FROM vuln_findings f WHERE ${focus:sqlstring} = 'External risks fixed' AND f.source = 'hadrian' AND f.state = 'FIXED' AND f.site_label IN ($site) AND f.last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND f.last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, array_to_string(ips, ', '), 'ports ' || array_to_string(ports, ', ')))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ${focus:sqlstring} = 'External assets' AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
             }
           ],
           "description": "What the number you clicked counts. Fixed risks follow the time picker. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
