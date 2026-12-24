@@ -605,7 +605,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Devices with KEV"
+              "options": "Devices with known exploited"
             },
             "properties": [
               {
@@ -631,7 +631,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'hosts_with_kev') / NULLIF(sum(value) FILTER (WHERE metric = 'hosts_active'), 0), 1) AS \"Devices with KEV\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'hosts_with_kev') / NULLIF(sum(value) FILTER (WHERE metric = 'hosts_active'), 0), 1) AS \"Devices with known exploited\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Share of active devices with at least one open CISA KEV finding."
@@ -639,7 +639,7 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "Open critical / high past SLA",
+      "title": "Open critical / high past fix deadline",
       "gridPos": {
         "x": 0,
         "y": 32,
@@ -707,7 +707,7 @@
           "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'crit_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'crit_open'), 0), 1) AS \"Critical\", round(100.0 * sum(value) FILTER (WHERE metric = 'high_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'high_open'), 0), 1) AS \"High\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
-      "description": "Share of open critical and of open high findings past the remediation SLA."
+      "description": "Share of open critical and of open high findings past their fix deadline (SLA)."
     },
     {
       "id": 16,
@@ -847,7 +847,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Exposed hosts with KEV"
+              "options": "Exposed hosts with known exploited"
             },
             "properties": [
               {
@@ -862,7 +862,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Unused VIPs"
+              "options": "Unused published addresses (VIPs)"
             },
             "properties": [
               {
@@ -903,7 +903,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(value) FILTER (WHERE metric = 'pub_internet') AS \"Internet-facing published services\", sum(value) FILTER (WHERE metric = 'pub_unrestricted') AS \"...open to anyone\", sum(value) FILTER (WHERE metric = 'pub_unused') AS \"Unused VIPs\", sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS \"Exposed hosts with KEV\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(value) FILTER (WHERE metric = 'pub_internet') AS \"Internet-facing published services\", sum(value) FILTER (WHERE metric = 'pub_unrestricted') AS \"...open to anyone\", sum(value) FILTER (WHERE metric = 'pub_unused') AS \"Unused published addresses (VIPs)\", sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS \"Exposed hosts with known exploited\" FROM daily_impact_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Internet-facing published services, those open to any source, unused VIPs and exposed hosts with a KEV finding, per night. Same counts as the Attack surface dashboard; the days before the nightly count began are rebuilt from first / last seen."
@@ -911,7 +911,7 @@
     {
       "id": 19,
       "type": "row",
-      "title": "Patch Tuesday cohorts",
+      "title": "How fast each Patch Tuesday gets fixed",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -939,7 +939,7 @@
     {
       "id": 21,
       "type": "table",
-      "title": "Patch Tuesday cohorts",
+      "title": "How fast each Patch Tuesday gets fixed",
       "gridPos": {
         "x": 0,
         "y": 51,
@@ -1132,7 +1132,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT cohort AS \"Patch Tuesday\", sum(findings) AS \"Findings\", sum(hosts) AS \"Hosts\", round(100.0 * sum(closed_7) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed in 7 days %\", round(100.0 * sum(closed_14) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"14 days %\", round(100.0 * sum(closed_30) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"30 days %\", round(100.0 * sum(closed_60) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"60 days %\", round(100.0 * sum(closed_now) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed so far %\", max(days_elapsed) AS \"Days since\" FROM patch_cohort_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) GROUP BY 1 ORDER BY 1 DESC"
+          "rawSql": "SELECT cohort AS \"Patch Tuesday\", sum(findings) AS \"Vulnerabilities\", sum(hosts) AS \"Hosts\", round(100.0 * sum(closed_7) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed in 7 days %\", round(100.0 * sum(closed_14) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"14 days %\", round(100.0 * sum(closed_30) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"30 days %\", round(100.0 * sum(closed_60) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"60 days %\", round(100.0 * sum(closed_now) / NULLIF(sum(findings) - sum(expired), 0), 1) AS \"Fixed so far %\", max(days_elapsed) AS \"Days since\" FROM patch_cohort_metrics WHERE site_label IN ($site) AND site_label <> ALL(ARRAY['TEST']) GROUP BY 1 ORDER BY 1 DESC"
         }
       ],
       "description": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until that many days have passed). The comparable, month-on-month measure of time to patch. Colours are the target for each window: 14 days green from 70%, amber from 50%; 30 days green from 90%, amber from 75%; 60 days green from 95%, amber from 85%. Below that is red. Fixed in 7 days and fixed so far aren't coloured."
@@ -1168,7 +1168,7 @@
     {
       "id": 24,
       "type": "stat",
-      "title": "Findings open at 60 days",
+      "title": "Vulnerabilities open at 60 days",
       "gridPos": {
         "x": 0,
         "y": 61,
@@ -1220,7 +1220,7 @@
     {
       "id": 25,
       "type": "stat",
-      "title": "Hosts with findings open at 60 days",
+      "title": "Devices with vulnerabilities open at 60 days",
       "gridPos": {
         "x": 6,
         "y": 61,
@@ -1494,7 +1494,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT m.site_label AS \"Site\", m.hosts AS \"Cohort hosts\", coalesce(x.hosts, 0) AS \"Hosts stuck\", coalesce(x.open60, 0) AS \"Open at 60 days\", round(100.0 * m.closed_60 / NULLIF(m.findings - m.expired, 0), 1) AS \"60 days %\", coalesce(x.opennow, 0) AS \"Still open now\" FROM patch_cohort_metrics m LEFT JOIN (SELECT s.site_label, count(*) AS hosts, sum(s.open_at_60) AS open60, sum(s.open_now) AS opennow FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) GROUP BY 1) x ON x.site_label = m.site_label WHERE m.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND m.site_label IN ($site) AND m.site_label <> ALL(ARRAY['TEST']) ORDER BY 4 DESC"
+          "rawSql": "SELECT m.site_label AS \"Site\", m.hosts AS \"Hosts in the group\", coalesce(x.hosts, 0) AS \"Hosts stuck\", coalesce(x.open60, 0) AS \"Open at 60 days\", round(100.0 * m.closed_60 / NULLIF(m.findings - m.expired, 0), 1) AS \"60 days %\", coalesce(x.opennow, 0) AS \"Still open now\" FROM patch_cohort_metrics m LEFT JOIN (SELECT s.site_label, count(*) AS hosts, sum(s.open_at_60) AS open60, sum(s.open_now) AS opennow FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) GROUP BY 1) x ON x.site_label = m.site_label WHERE m.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND m.site_label IN ($site) AND m.site_label <> ALL(ARRAY['TEST']) ORDER BY 4 DESC"
         }
       ],
       "description": "Per site: hosts in the cohort, how many still had findings open at day 60, and the site's 60-day fix rate against the same target as the cohort table."
@@ -1564,7 +1564,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT s.cohort AS \"Patch Tuesday\", coalesce(a.hostname, s.source_asset_id) AS \"Host\", s.site_label AS \"Site\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", CASE WHEN a.product_type IN ('server', 'domain_controller') THEN coalesce(array_to_string(lt.teams, ', '), '(no team)') END AS \"Team\", a.os_version AS \"OS\", CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", a.last_seen AS \"Last seen\", s.open_at_60 AS \"Open at 60 days\", s.open_now AS \"Still open now\", s.findings AS \"Cohort findings\", p.last_patch_confirmed AS \"Last patch confirmed\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id LEFT JOIN LATERAL (SELECT array_agg(DISTINCT trim(t) ORDER BY trim(t)) AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t WHERE NOT l.retired AND trim(t) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) lt ON true WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) ORDER BY s.open_at_60 DESC, 2 LIMIT 500"
+          "rawSql": "SELECT s.cohort AS \"Patch Tuesday\", coalesce(a.hostname, s.source_asset_id) AS \"Host\", s.site_label AS \"Site\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, 'unknown')) END AS \"Type\", CASE WHEN a.product_type IN ('server', 'domain_controller') THEN coalesce(array_to_string(lt.teams, ', '), '(no team)') END AS \"Team\", a.os_version AS \"OS\", CASE WHEN a.source_asset_id IS NULL OR a.retired THEN 'Gone from Falcon' WHEN a.last_seen >= now() - interval '7 days' THEN 'Seen in last 7 days' WHEN a.last_seen >= now() - interval '30 days' THEN 'Silent 7-30 days' ELSE 'Silent 30+ days' END AS \"Check-in\", a.last_seen AS \"Last seen\", s.open_at_60 AS \"Open at 60 days\", s.open_now AS \"Still open now\", s.findings AS \"Vulnerabilities in the group\", p.last_patch_confirmed AS \"Last patch confirmed\" FROM patch_cohort_stuck s LEFT JOIN assets a ON a.source = 'falcon' AND a.source_asset_id = s.source_asset_id LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id LEFT JOIN LATERAL (SELECT array_agg(DISTINCT trim(t) ORDER BY trim(t)) AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) t WHERE NOT l.retired AND trim(t) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) lt ON true WHERE s.cohort = (SELECT max(cohort) FROM patch_cohort_metrics WHERE closed_60 IS NOT NULL) AND s.site_label IN ($site) AND s.site_label <> ALL(ARRAY['TEST']) ORDER BY s.open_at_60 DESC, 2 LIMIT 500"
         }
       ],
       "description": "Hosts with findings from the cohort still open at day 60, most first. Team is shown for servers only (from LogicMonitor). Last patch confirmed is Falcon's installed-patches date."

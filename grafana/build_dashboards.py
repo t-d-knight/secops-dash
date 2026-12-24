@@ -759,7 +759,14 @@ ENDPOINT_IDENTITY_HELP = {
     "Sensors not reporting": "Managed hosts whose sensor is silent past its type's limit (" + sh.describe() + ").",
     "Hosts isolated from the network": "Hosts currently network-contained from the Falcon console.",
     "Coverage trend": "Managed, unmanaged and stale-sensor counts per day from the nightly snapshot.",
-    "Stale / degraded sensors": "Hosts silent 7+ days or in reduced-functionality mode, longest-silent first.",
+    "Not reporting / degraded sensors": "Hosts whose sensor has gone quiet past its limit, or is running with "
+                                        "reduced protection (RFM), longest-silent first.",
+    "PCs with a blocked device": "Distinct PCs with a blocked or policy-violation USB event in the range.",
+    "Blocked USB attempts per day": "Blocked plug-ins and policy violations per day, by site.",
+    "Blocked devices by make": "Which makes of USB device are being blocked most (the vendor ID if the make is "
+                               "unknown).",
+    "Blocked USB devices": "Each user, PC and device that was blocked or broke a policy in the range: who to "
+                           "talk to, and what to allow or replace.",
     "Unmanaged assets": "Devices Falcon saw on the network or in AD that have no sensor, most recently seen first.",
     "Open alerts": "Falcon detections not yet closed (any severity, including informational).",
     "Open Critical": "Critical-severity Falcon detections not yet closed.",
@@ -1673,7 +1680,7 @@ NAT_HELP = {
     "WAN only": "From a WAN interface only, and the external scan doesn't see the external address: reachable across "
                 "the WAN, not counted as internet-facing.",
     "Internal addresses": "Distinct internal addresses something is published to.",
-    "No Falcon sensor": "Published internal addresses with no Falcon host seen in 7 days on them (load balancers "
+    "No security sensor": "Published internal addresses with no Falcon host seen in 7 days on them (load balancers "
                         "excluded): appliances, Linux, or retired servers whose VIP outlived them.",
     "Published servers": "One row per internal address something is published to: what holds it, the broadest "
                          "scope that reaches it, every external address and port, and what needs doing. Click "
@@ -1683,7 +1690,7 @@ NAT_HELP = {
     "Load balancer virtual servers": "Each virtual server on the load balancers the collector reads (NetScaler): "
                                      "its state, backends up out of bound, the servers behind it and the firewall "
                                      "rules publishing it. Click the address for those rules.",
-    "Load balancer backends": "Every virtual server x backend pair, with the backend's state and whether Falcon saw "
+    "Servers behind the load balancers": "Every virtual server x backend pair, with the backend's state and whether Falcon saw "
                               "the backend server listening on that port in 35 days.",
 }
 
@@ -1707,13 +1714,13 @@ def published_nat():
         GROUP BY t.action ORDER BY {NAT_ACTION_RANK}""", w=24, h=8,
                       overrides=[map_cell("Action", NAT_ACTION_COLORS)])
     todo = b.table("To do", f"""
-        SELECT t.action AS "Action", coalesce(t.target, '(unknown)') AS "Server", t.scope AS "Scope",
+        SELECT t.action AS "Action", coalesce(t.target, '(unknown)') AS "Server", t.scope AS "Who can reach it",
                t.ext AS "External", t.int_ip AS "Internal", t.ports AS "Ports", t.rule AS "Rule",
                t.object AS "Object", t.issues AS "All issues", tm.teams AS "Team", t.site_label AS "Site",
                t.first_seen::date AS "First seen"
         FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.action IS NOT NULL
         ORDER BY {NAT_ACTION_RANK}, t.scope_rank, t.first_seen LIMIT 2000""", h=12,
-                   overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Scope", NAT_SCOPE_COLORS)])
+                   overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Who can reach it", NAT_SCOPE_COLORS)])
 
     b.row("What we publish", note="Who can reach it: **Open to anyone**, **Geo-restricted** (country objects), "
           "**Broad** (cloud / SaaS or large ranges), **Strict** (named sources). **WAN only**: from a WAN interface, "
@@ -1729,20 +1736,20 @@ def published_nat():
         links.append((b.stat(label, f"{rules} AND {cond}", thresholds=th, w=w), focus, dkey))
     links.append((b.stat("Internal addresses", f"SELECT count(DISTINCT t.int_ip) FROM {NAT_ROWS} WHERE {NAT_WHERE} "
                          "AND t.kind = 'rule'", thresholds=NEUTRAL, w=3), "All", ""))
-    links.append((b.stat("No Falcon sensor", f"SELECT count(DISTINCT t.int_ip) FROM {NAT_ROWS} WHERE {NAT_WHERE} "
+    links.append((b.stat("No security sensor", f"SELECT count(DISTINCT t.int_ip) FROM {NAT_ROWS} WHERE {NAT_WHERE} "
                          "AND t.kind = 'rule' AND t.port_state = 'No sensor'", thresholds=ORANGE_AT_1, w=3),
                   "No sensor", ""))
     needs = "coalesce(string_agg(DISTINCT t.action, '; ') FILTER (WHERE t.action NOT LIKE 'Review:%'), '')"
     servers = b.table("Published servers", f"""
         SELECT coalesce(t.target, '(unknown)') AS "Server", t.int_ip AS "Internal", t.target_state AS "State",
-               (array_agg(t.scope ORDER BY t.scope_rank))[1] AS "Broadest scope", count(*) AS "Services",
+               (array_agg(t.scope ORDER BY t.scope_rank))[1] AS "Widest reach", count(*) AS "Services",
                string_agg(DISTINCT nullif(t.ext, ''), ', ') AS "External",
                string_agg(DISTINCT nullif(t.ports, ''), ', ') AS "Ports",
                {needs} AS "Needs", max(tm.teams) AS "Team", max(t.site_label) AS "Site"
         FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.kind = 'rule'
         GROUP BY t.int_ip, t.target, t.target_state
         ORDER BY min(t.scope_rank), {needs} = '', 1 LIMIT 2000""", w=15, h=12,
-                      overrides=[map_cell("Broadest scope", NAT_SCOPE_COLORS),
+                      overrides=[map_cell("Widest reach", NAT_SCOPE_COLORS),
                                  map_cell("State", {"Live": "green", "Stale": "orange", "Retired": "red",
                                                     "Unknown": "dark-yellow", "Front end": "blue"})])
     by_svc = b.table("Published by service", f"""
@@ -1762,8 +1769,8 @@ def published_nat():
                s.vip AS "Address", coalesce(s.vport, 'any') AS "Port", s.protocol AS "Type", s.vserver_state AS "State",
                count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP')
                    || ' of ' || count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL)
-                   AS "Backends up",
-               string_agg(DISTINCT coalesce(fa.hostname, lm.display_name, s.backend_ip), ', ') AS "Backend servers",
+                   AS "Servers up",
+               string_agg(DISTINCT coalesce(fa.hostname, lm.display_name, s.backend_ip), ', ') AS "Servers behind it",
                coalesce(max(r.rules), '(not published)') AS "Published by"
         FROM front_end_services s
         LEFT JOIN LATERAL (SELECT string_agg(DISTINCT p.rule_id || coalesce(' ' || p.rule_name, ''), ', ') AS rules
@@ -1778,12 +1785,12 @@ def published_nat():
         ORDER BY max(r.rules) IS NULL, upper(coalesce(s.vserver_state, '')) = 'UP',
                  count(*) FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') > 0, 1, 2
         LIMIT 1000""", h=10, overrides=[map_cell("State", FE_STATE_COLORS)])
-    b.row("Load balancer backends", collapsed=True)
-    b.table("Load balancer backends", """
+    b.row("Servers behind the load balancers", collapsed=True)
+    b.table("Servers behind the load balancers", """
         SELECT s.source_name AS "Load balancer", s.vserver_type || ' ' || s.vserver AS "Virtual server",
                s.vip || coalesce(':' || s.vport, '') AS "Address", s.vserver_state AS "State",
-               coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)') AS "Backend",
-               s.backend_state AS "Backend state", coalesce(fa.hostname, lm.display_name) AS "Server",
+               coalesce(s.backend_ip || coalesce(':' || s.backend_port, ''), '(none bound)') AS "Server address",
+               s.backend_state AS "Server state", coalesce(fa.hostname, lm.display_name) AS "Server",
                CASE WHEN fa.aid IS NULL THEN 'No sensor'
                     WHEN EXISTS (SELECT 1 FROM server_listen_ports lp WHERE lp.aid = fa.aid
                                  AND lp.port::text = s.backend_port AND lp.last_seen > now() - interval '35 days')
@@ -1797,7 +1804,7 @@ def published_nat():
                            WHERE NOT l.retired AND s.backend_ip = ANY(l.ips) LIMIT 1) lm ON TRUE
         WHERE NOT s.retired
         ORDER BY s.source_name, s.vserver, s.backend_ip LIMIT 3000""", h=10,
-            overrides=[map_cell("State", FE_STATE_COLORS), map_cell("Backend state", FE_STATE_COLORS),
+            overrides=[map_cell("State", FE_STATE_COLORS), map_cell("Server state", FE_STATE_COLORS),
                        map_cell("Falcon saw", {"Yes": "green", "Not seen": "orange"})])
 
     b.row("Published services behind a number", collapsed=True,
@@ -1806,13 +1813,13 @@ def published_nat():
     drill = b.table("Published services behind a number", f"""
         SELECT coalesce(t.action, 'None') AS "Action", t.issues AS "Issues", t.target AS "Server",
                t.target_state AS "Target", t.target_seen::date AS "Last seen", t.port_state AS "Port check",
-               t.scope AS "Scope", t.sources AS "Sources", t.ext AS "External", t.int_ip AS "Internal",
+               t.scope AS "Who can reach it", t.sources AS "Sources", t.ext AS "External", t.int_ip AS "Internal",
                t.ports AS "Ports", array_to_string(t.services, ', ') AS "Services", t.rule AS "Rule",
                t.object AS "Object", t.container AS "Where", t.devices AS "Firewalls", tm.teams AS "Team",
                t.site_label AS "Site", t.first_seen::date AS "First seen"
         FROM {NAT_ROWS} WHERE {NAT_WHERE} AND {focus_case(NAT_FOCUS)}
         ORDER BY {NAT_ACTION_RANK} NULLS LAST, t.scope_rank, t.int_ip, t.rule LIMIT 3000""", h=14,
-                    overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Scope", NAT_SCOPE_COLORS)])
+                    overrides=[map_cell("Action", NAT_ACTION_COLORS), map_cell("Who can reach it", NAT_SCOPE_COLORS)])
     drill["title"] = "Published services behind a number: ${focus} ${dkey}"
     drill["description"] = ("What the number you clicked counts, one row per published service. Opened directly "
                             "it's empty: click a number above. " + EXPORT_HINT)
@@ -1897,11 +1904,11 @@ XH_SERVER = "a.product_type IN ('server', 'domain_controller')"
 XH_FOCUS = {
     "Exposed hosts": "true",
     "Public": "xe.tier = 'Public'",
-    "With a KEV finding": "coalesce(r.open_kev_count, 0) > 0",
-    "With a critical finding": "coalesce(r.open_critical, 0) > 0",
-    "Unsupported OS": "coalesce(i.os_is_eol, false)",
+    "With a known-exploited vulnerability": "coalesce(r.open_kev_count, 0) > 0",
+    "With a critical vulnerability": "coalesce(r.open_critical, 0) > 0",
+    "Out-of-support OS": "coalesce(i.os_is_eol, false)",
     "Not patched in 35+ days": f"{XH_SERVER} AND p.last_patch_confirmed < now() - interval '35 days'",
-    "Sensor silent 7+ days": "a.last_seen < now() - interval '7 days'",
+    "Sensor not reporting 7+ days": "a.last_seen < now() - interval '7 days'",
 }
 XH_ISSUES = ("concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, "
              "CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, "
@@ -1909,7 +1916,7 @@ XH_ISSUES = ("concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN '
              f"CASE WHEN {XH_FOCUS['Not patched in 35+ days']} THEN 'not patched 35+ days' END, "
              "CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END)")
 XH_COLS = f"""a.hostname AS "Host", {EXP_LABEL} AS "Exposure", {XH_ISSUES} AS "Issues",
-              r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+              r.open_kev_count AS "Known exploited", r.open_critical AS "Critical", r.open_high AS "High",
               floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int
                   AS "Days since patched", a.os_version AS "OS", a.last_seen::date AS "Last seen",
               xe.reason AS "Why exposed", array_to_string(xe.external_names, ', ') AS "External names",
@@ -1918,7 +1925,7 @@ XH_COLS = f"""a.hostname AS "Host", {EXP_LABEL} AS "Exposure", {XH_ISSUES} AS "I
 """
 XH_ORDER = ("coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, "
             "coalesce(r.open_high, 0) DESC, a.hostname")
-XH_OVERRIDES = [exp_cell(), thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
+XH_OVERRIDES = [exp_cell(), thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
                 thresh_bg("Days since patched", [{"color": "transparent", "value": None},
                                                  {"color": "orange", "value": 36}, {"color": "red", "value": 91}])]
 
@@ -1943,20 +1950,20 @@ AS_HELP = {
                      "publishes (directly or through a load balancer), from last night's run.",
     "Public": "Exposed hosts rated Public: a firewall or load balancer publishes them, or the external scan sees "
               "their own public address.",
-    "With a KEV finding": "Exposed hosts with an open finding on CISA's known-exploited list: fix first.",
-    "With a critical finding": "Exposed hosts with an open critical finding.",
-    "Unsupported OS": "Exposed hosts on an operating system past end of support.",
+    "With a known-exploited vulnerability": "Exposed hosts with an open finding on CISA's known-exploited list: fix first.",
+    "With a critical vulnerability": "Exposed hosts with an open critical finding.",
+    "Out-of-support OS": "Exposed hosts on an operating system past end of support.",
     "Not patched in 35+ days": "Exposed servers and DCs whose last confirmed patch is 35+ days old.",
-    "Sensor silent 7+ days": "Exposed hosts whose Falcon sensor hasn't checked in for 7+ days: no current "
+    "Sensor not reporting 7+ days": "Exposed hosts whose Falcon sensor hasn't checked in for 7+ days: no current "
                              "patch or vulnerability data, no protection evidence.",
     "Exposed hosts, worst first": "Every exposed host with its findings, patch age, why it's rated exposed and "
                                   "its team. KEV and critical first.",
-    "Published services by scope": "Published services live on each day, by who can reach them. Rebuilt from the "
+    "Published services by who can reach them": "Published services live on each day, by who can reach them. Rebuilt from the "
                                    "config history, using each service's current scope.",
     "External assets and risks": "External assets the scan saw, and open external risks, on each day.",
-    "Findings on exposed assets": "Open critical + high and KEV findings on exposed hosts, plus external risks "
+    "Vulnerabilities on exposed devices": "Open critical + high and KEV findings on exposed hosts, plus external risks "
                                   "(counted as Public), from the nightly snapshot.",
-    "Exposed assets: critical + high opened vs fixed per week": "Critical and high findings first found and fixed "
+    "Exposed devices: critical + high found vs fixed per week": "Critical and high findings first found and fixed "
                                                                 "on exposed assets, per week.",
 }
 
@@ -2021,9 +2028,9 @@ def attack_surface():
 
     b.row("Exposed hosts: what needs doing", note=EXPOSURE_NOTE)
     xh_stats = []
-    for label, th, w in (("Exposed hosts", NEUTRAL, 3), ("Public", NEUTRAL, 3), ("With a KEV finding", RED_AT_1, 4),
-                         ("With a critical finding", RED_AT_1, 4), ("Unsupported OS", ORANGE_AT_1, 3),
-                         ("Not patched in 35+ days", ORANGE_AT_1, 4), ("Sensor silent 7+ days", ORANGE_AT_1, 3)):
+    for label, th, w in (("Exposed hosts", NEUTRAL, 3), ("Public", NEUTRAL, 3), ("With a known-exploited vulnerability", RED_AT_1, 4),
+                         ("With a critical vulnerability", RED_AT_1, 4), ("Out-of-support OS", ORANGE_AT_1, 3),
+                         ("Not patched in 35+ days", ORANGE_AT_1, 4), ("Sensor not reporting 7+ days", ORANGE_AT_1, 3)):
         xh_stats.append((b.stat(label, f"SELECT count(*) FROM {XH_BASE} WHERE {XH_WHERE} AND {XH_FOCUS[label]}",
                                 thresholds=th, w=w), label))
     b.table("Exposed hosts, worst first", f"SELECT {XH_COLS} FROM {XH_BASE} WHERE {XH_WHERE} ORDER BY {XH_ORDER} "
@@ -2034,7 +2041,7 @@ def attack_surface():
             "interval '1 day') d")
     live_on = ("d::date >= i.history_from AND i.opened::date <= d::date "
                "AND (i.closed IS NULL OR i.closed::date >= d::date)")
-    b.ts("Published services by scope", f"""
+    b.ts("Published services by who can reach them", f"""
         SELECT d AS time, i.rating AS metric, count(*) AS value FROM {days}
         JOIN attack_surface_items i ON i.kind = 'Published service' AND i.site_label IN ($site) AND {live_on}
         GROUP BY 1, 2 ORDER BY 1""", colors=PUB_SCOPE_COLORS, stack=True)
@@ -2046,13 +2053,13 @@ def attack_surface():
              AND {live_on}
         GROUP BY 1, 2 ORDER BY 1""", colors={"External assets": "blue", "Risks: critical / high": "red",
                                               "Risks: medium / low": "dark-yellow"})
-    b.ts("Findings on exposed assets", f"""
+    b.ts("Vulnerabilities on exposed devices", f"""
         SELECT snapshot_date::timestamp AS time,
                sum(open_n) FILTER (WHERE severity IN ('critical', 'high')) AS "Critical + high",
-               sum(kev) AS "KEV"
+               sum(kev) AS "Known exploited"
         FROM daily_exposure_metrics WHERE site_label IN ($site) AND {rng_d('snapshot_date')}
-        GROUP BY 1 ORDER BY 1""", colors={"Critical + high": "orange", "KEV": "red"})
-    b.ts("Exposed assets: critical + high opened vs fixed per week", f"""
+        GROUP BY 1 ORDER BY 1""", colors={"Critical + high": "orange", "Known exploited": "red"})
+    b.ts("Exposed devices: critical + high found vs fixed per week", f"""
         SELECT date_trunc('week', snapshot_date)::timestamp AS time, sum(opened) AS "Opened", sum(fixed) AS "Fixed"
         FROM daily_exposure_flow WHERE site_label IN ($site) AND severity IN ('critical', 'high')
           AND {rng_d('snapshot_date')}
@@ -3223,19 +3230,19 @@ IMPACT_HELP = {
     "Days since Day 0": "How long the impact measures have been recorded.",
     "Servers patched within 35 days": "Share of active servers whose last confirmed patch is within 35 days.",
     "Devices with a known-exploited vulnerability": "Share of active devices with at least one open CISA KEV finding.",
-    "Open critical / high past SLA": "Share of open critical and of open high findings past the remediation SLA.",
+    "Open critical / high past fix deadline": "Share of open critical and of open high findings past their fix deadline (SLA).",
     "Enabled accounts that are stale": "Share of enabled accounts Falcon Identity flags stale.",
     "Attack surface": "Internet-facing published services, those open to any source, unused VIPs and exposed hosts "
                       "with a KEV finding, per night. Same counts as the Attack surface dashboard; the days before "
                       "the nightly count began are rebuilt from first / last seen.",
     "Backlogs": "Counts that should fall: servers not patched in 90+ days, identity detections awaiting triage, "
                 "confirmed external risks, machines missing a sensor.",
-    "Patch Tuesday cohorts": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts "
+    "How fast each Patch Tuesday gets fixed": "Each month's Microsoft findings that appeared in the week after Patch Tuesday on hosts "
                              "already being assessed, and the share fixed within 7 / 14 / 30 / 60 days (blank until "
                              "that many days have passed). The comparable, month-on-month measure of time to patch. " + COHORT_LEGEND,
-    "Findings open at 60 days": "In the latest cohort that is 60+ days old: its findings not fixed within 60 days "
+    "Vulnerabilities open at 60 days": "In the latest cohort that is 60+ days old: its findings not fixed within 60 days "
                                 "(expired ones left out, as in the percentages).",
-    "Hosts with findings open at 60 days": "Hosts with at least one of those findings.",
+    "Devices with vulnerabilities open at 60 days": "Hosts with at least one of those findings.",
     "Hosts holding 80% of them": "The fewest hosts that together hold 80% of the findings open at 60 days. Small "
                                  "compared with the hosts count = a few problem machines; close to it = spread wide.",
     "Still open now": "Of the findings open at 60 days, how many are still open today.",
@@ -3329,9 +3336,9 @@ def impact():
     b.ts("Servers patched within 35 days", _impact_rate("servers_patched_35d", "servers_active", "Patched within 35 days"),
          w=12, unit="percent", minmax=(0, 100), colors={"Patched within 35 days": "green"})
     b.ts("Devices with a known-exploited vulnerability",
-         _impact_rate("hosts_with_kev", "hosts_active", "Devices with KEV"), w=12, unit="percent", minmax=(0, 100),
-         colors={"Devices with KEV": "red"})
-    b.ts("Open critical / high past SLA", f"""
+         _impact_rate("hosts_with_kev", "hosts_active", "Devices with known exploited"), w=12, unit="percent", minmax=(0, 100),
+         colors={"Devices with known exploited": "red"})
+    b.ts("Open critical / high past fix deadline", f"""
         SELECT snapshot_date::timestamp AS time,
                round(100.0 * sum(value) FILTER (WHERE metric = 'crit_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'crit_open'), 0), 1) AS "Critical",
                round(100.0 * sum(value) FILTER (WHERE metric = 'high_past_sla') / NULLIF(sum(value) FILTER (WHERE metric = 'high_open'), 0), 1) AS "High"
@@ -3350,16 +3357,16 @@ def impact():
         SELECT snapshot_date::timestamp AS time,
                sum(value) FILTER (WHERE metric = 'pub_internet') AS "Internet-facing published services",
                sum(value) FILTER (WHERE metric = 'pub_unrestricted') AS "...open to anyone",
-               sum(value) FILTER (WHERE metric = 'pub_unused') AS "Unused VIPs",
-               sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS "Exposed hosts with KEV"
+               sum(value) FILTER (WHERE metric = 'pub_unused') AS "Unused published addresses (VIPs)",
+               sum(value) FILTER (WHERE metric = 'exposed_hosts_kev') AS "Exposed hosts with known exploited"
         FROM daily_impact_metrics WHERE {IMP_SITES} AND {rng_d('snapshot_date')} GROUP BY 1 ORDER BY 1""", w=12,
-         colors={"...open to anyone": "red", "Exposed hosts with KEV": "dark-red", "Unused VIPs": "dark-yellow",
+         colors={"...open to anyone": "red", "Exposed hosts with known exploited": "dark-red", "Unused published addresses (VIPs)": "dark-yellow",
                  "Internet-facing published services": "blue"})
 
-    b.row("Patch Tuesday cohorts", note="Time to patch, month by month: each cohort is fixed when it starts, so "
+    b.row("How fast each Patch Tuesday gets fixed", note="Time to patch, month by month: each cohort is fixed when it starts, so "
           "coverage growth can't move it. The first week after release is still collecting (hosts are rescanned).")
-    b.table("Patch Tuesday cohorts", f"""
-        SELECT cohort AS "Patch Tuesday", sum(findings) AS "Findings", sum(hosts) AS "Hosts",
+    b.table("How fast each Patch Tuesday gets fixed", f"""
+        SELECT cohort AS "Patch Tuesday", sum(findings) AS "Vulnerabilities", sum(hosts) AS "Hosts",
                round(100.0 * sum(closed_7) / NULLIF(sum(findings) - sum(expired), 0), 1) AS "Fixed in 7 days %",
                round(100.0 * sum(closed_14) / NULLIF(sum(findings) - sum(expired), 0), 1) AS "14 days %",
                round(100.0 * sum(closed_30) / NULLIF(sum(findings) - sum(expired), 0), 1) AS "30 days %",
@@ -3371,9 +3378,9 @@ def impact():
 
     b.row("Stuck after 60 days", note="The latest cohort that has reached 60 days: the findings still open at day "
           "60, by host. Is the tail a few problem machines, or spread across the fleet?")
-    b.stat("Findings open at 60 days", f"SELECT coalesce(sum(s.open_at_60), 0) FROM {STUCK}", w=6,
+    b.stat("Vulnerabilities open at 60 days", f"SELECT coalesce(sum(s.open_at_60), 0) FROM {STUCK}", w=6,
            thresholds=NEUTRAL)
-    b.stat("Hosts with findings open at 60 days", f"SELECT count(*) FROM {STUCK}", w=6, thresholds=NEUTRAL)
+    b.stat("Devices with vulnerabilities open at 60 days", f"SELECT count(*) FROM {STUCK}", w=6, thresholds=NEUTRAL)
     b.stat("Hosts holding 80% of them", f"""
         SELECT count(*) FROM (SELECT s.open_at_60, sum(s.open_at_60) OVER (ORDER BY s.open_at_60 DESC, s.source_asset_id) AS cum,
                                      sum(s.open_at_60) OVER () AS tot FROM {STUCK}) r
@@ -3386,7 +3393,7 @@ def impact():
                sum(s.open_now) AS "Still open now"
         FROM {STUCK} GROUP BY 1, 2 ORDER BY 4 DESC""", w=12, h=8)
     b.table("Stuck by site", f"""
-        SELECT m.site_label AS "Site", m.hosts AS "Cohort hosts", coalesce(x.hosts, 0) AS "Hosts stuck",
+        SELECT m.site_label AS "Site", m.hosts AS "Hosts in the group", coalesce(x.hosts, 0) AS "Hosts stuck",
                coalesce(x.open60, 0) AS "Open at 60 days",
                round(100.0 * m.closed_60 / NULLIF(m.findings - m.expired, 0), 1) AS "60 days %",
                coalesce(x.opennow, 0) AS "Still open now"
@@ -3408,7 +3415,7 @@ def impact():
         SELECT s.cohort AS "Patch Tuesday", coalesce(a.hostname, s.source_asset_id) AS "Host", s.site_label AS "Site",
                {STUCK_TYPE} AS "Type", CASE WHEN {STUCK_SERVER} THEN coalesce(array_to_string(lt.teams, ', '),
                '(no team)') END AS "Team", a.os_version AS "OS", {STUCK_CHECKIN} AS "Check-in", a.last_seen AS "Last seen",
-               s.open_at_60 AS "Open at 60 days", s.open_now AS "Still open now", s.findings AS "Cohort findings",
+               s.open_at_60 AS "Open at 60 days", s.open_now AS "Still open now", s.findings AS "Vulnerabilities in the group",
                p.last_patch_confirmed AS "Last patch confirmed"
         FROM {STUCK.replace(" WHERE ", " LEFT JOIN host_patch_status p ON p.aid = s.source_asset_id "
                             + STUCK_TEAMS + " WHERE ", 1)}
@@ -3491,14 +3498,14 @@ PC_GROUP_DRILL = {"Servers": "All", "Patched": "Patched this window", "Reboot": 
                   "Overdue": "Overdue"}
 PC_TEAM_DRILL = {"Servers": "All", "Overdue": "Overdue", "Behind 35+ d": "Behind 35+ days",
                  "Reboot pending": "Reboot pending after deadline", "In window now": "In window now",
-                 "No patch group": "No patch group", "Servers with KEV": "With KEV",
+                 "No patch group": "No patch group", "Servers with known exploited": "With KEV",
                  "Critical on off-track servers": "Off track"}
 # same filter as "Top missing fixes on servers not on track" (crit/high, open, Falcon)
 PC_FOCUS["Missing this fix, not on track"] = (
     "st.judged AND NOT st.on_track AND EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' "
     "AND vf.source_asset_id = c.aid AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') "
     "AND vf.fix_title = ${pfix:sqlstring})")
-PC_FIX_DRILL = {"Servers": "Missing this fix, not on track", "Crit/high findings": "Missing this fix, not on track",
+PC_FIX_DRILL = {"Servers": "Missing this fix, not on track", "Critical/high vulnerabilities": "Missing this fix, not on track",
                 "Critical": "Missing this fix, not on track"}
 PC_UID = "secops-patch-compliance"
 PC_BASE = ("server_patch_compliance c JOIN server_patch_compliance_status st USING (status) "
@@ -3575,7 +3582,7 @@ def patch_compliance():
                count(*) FILTER (WHERE x.schedule_state = 'In window') AS "In window now",
                count(*) FILTER (WHERE x.schedule_state = 'No patch group') AS "No patch group",
                percentile_disc(0.5) WITHIN GROUP (ORDER BY x.days_since_patched) AS "Median days since patched",
-               count(*) FILTER (WHERE x.kev > 0) AS "Servers with KEV",
+               count(*) FILTER (WHERE x.kev > 0) AS "Servers with known exploited",
                coalesce(sum(x.crit) FILTER (WHERE x.judged AND NOT x.on_track), 0) AS "Critical on off-track servers"
         FROM (SELECT trim(t) AS team, c.status, c.schedule_state, c.days_since_patched, st.on_track, st.judged,
                      r.open_kev_count AS kev, r.open_critical AS crit
@@ -3586,31 +3593,31 @@ def patch_compliance():
                                                 {"color": "green", "value": 95}]),
                        thresh_bg("Overdue", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}]),
                        thresh_bg("Behind 35+ d", [{"color": "transparent", "value": None}, {"color": "orange", "value": 1}]),
-                       thresh_bg("Servers with KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Servers with known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
 
     b.row("Biggest problems")
     b.table("Overdue servers", f"""
         SELECT c.hostname AS "Server", c.team AS "Team", c.site_label AS "Site", c.schedule AS "Patch group",
                to_char(c.deadline, 'YYYY-MM-DD') AS "Deadline", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed",
                c.days_since_patched AS "Days since patched", c.reboot_required AS "Reboot pending",
-               c.days_up AS "Days up", r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+               c.days_up AS "Days since restart", r.open_kev_count AS "Known exploited", r.open_critical AS "Critical", r.open_high AS "High",
                {EXP_LABEL} AS "Exposure", c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE} AND c.status = 'Overdue: past deadline'
         ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST
         LIMIT 500""", w=12, h=10,
             overrides=[thresh_bg("Days since patched", PC_DAYS),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
     b.table("Behind with no current window", f"""
         SELECT c.hostname AS "Server", c.team AS "Team", c.site_label AS "Site", c.schedule_state AS "Why no window",
                to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed", c.days_since_patched AS "Days since patched",
-               r.open_kev_count AS "KEV", r.open_critical AS "Crit", c.os_version AS "OS"
+               r.open_kev_count AS "Known exploited", r.open_critical AS "Critical", c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE} AND c.status = 'Behind: 35+ days'
         ORDER BY c.days_since_patched DESC NULLS FIRST, r.open_kev_count DESC NULLS LAST LIMIT 500""", w=12, h=10,
             overrides=[thresh_bg("Days since patched", PC_DAYS),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
     top_fixes = b.table("Top missing fixes on servers not on track", f"""
         SELECT vf.fix_title AS "Fix", max(vf.product_family) AS "Product",
-               count(DISTINCT vf.source_asset_id) AS "Servers", count(*) AS "Crit/high findings",
+               count(DISTINCT vf.source_asset_id) AS "Servers", count(*) AS "Critical/high vulnerabilities",
                count(*) FILTER (WHERE vf.severity = 'critical') AS "Critical",
                string_agg(DISTINCT trim(t), ', ') AS "Teams"
         FROM vuln_findings vf
@@ -3644,7 +3651,7 @@ def patch_compliance():
                c.schedule AS "Patch group", to_char(c.window_start, 'YYYY-MM-DD') AS "Window opens",
                to_char(c.deadline, 'YYYY-MM-DD') AS "Deadline", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed",
                c.days_since_patched AS "Days since patched", c.reboot_required AS "Reboot pending",
-               c.days_up AS "Days up", r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+               c.days_up AS "Days since restart", r.open_kev_count AS "Known exploited", r.open_critical AS "Critical", r.open_high AS "High",
                c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE}
           AND (${{pgroup:sqlstring}} = '' OR c.schedule = ${{pgroup:sqlstring}})
@@ -3652,7 +3659,7 @@ def patch_compliance():
         ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, c.days_since_patched DESC NULLS FIRST
         LIMIT 3000""", h=12,
             overrides=[status_cell(), thresh_bg("Days since patched", PC_DAYS),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
     drill["title"] = "Servers behind a number: ${focus} ${pgroup}${pfix}"
     drill["description"] = PC_HELP["Servers behind a number"] + " " + EXPORT_HINT
     drill_links(by_group, PC_UID, drill["id"], PC_GROUP_DRILL, keep=("site", "team"), noun="these servers",
@@ -3668,13 +3675,13 @@ def patch_compliance():
                c.schedule AS "Patch group", c.schedule_state AS "Schedule", to_char(c.window_start, 'YYYY-MM-DD') AS "Window opens",
                to_char(c.deadline, 'YYYY-MM-DD') AS "Deadline", to_char(c.last_patch_confirmed, 'YYYY-MM-DD') AS "Last patch confirmed",
                c.days_since_patched AS "Days since patched", c.reboot_required AS "Reboot pending",
-               c.pending_patches AS "Pending patches", c.days_up AS "Days up",
-               r.open_kev_count AS "KEV", r.open_critical AS "Crit", r.open_high AS "High",
+               c.pending_patches AS "Pending patches", c.days_up AS "Days since restart",
+               r.open_kev_count AS "Known exploited", r.open_critical AS "Critical", r.open_high AS "High",
                {EXP_LABEL} AS "Exposure", c.os_version AS "OS"
         FROM {PC_BASE} WHERE {PC_WHERE}
         ORDER BY st.sort_order, c.days_since_patched DESC NULLS FIRST LIMIT 3000""", h=14,
             overrides=[status_cell(), thresh_bg("Days since patched", PC_DAYS),
-                       thresh_bg("KEV", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
+                       thresh_bg("Known exploited", [{"color": "transparent", "value": None}, {"color": "red", "value": 1}])])
 
     team_var = {"name": "team", "type": "query", "label": "Team", "datasource": DS,
                 "query": "SELECT DISTINCT trim(t) FROM server_patch_compliance, unnest(string_to_array(team, ',')) t ORDER BY 1",
@@ -3859,7 +3866,7 @@ CW_HELP = {
     "Last checked": "Time since cve_watch.py last finished (every 30 min). Orange after an hour, red after three.",
     "Servers": "Every server in the watch's scope, most urgent first: vulnerable, then vulnerable "
                "with no fix, can't tell, no finding, patched last; public before possibly public before internal "
-               "within each. Click any number in the tiles or in Exposure x status to list just those servers. "
+               "within each. Click any number in the tiles or in Servers by exposure and status to list just those servers. "
                "External names: hostnames from the external scan tied to this server (internal DNS resolves them "
                "to its address, or they sit on its public IP). Why exposed: the evidence behind the Exposure column. "
                "A name that resolves to a reverse proxy marks the proxy, not the server behind it. Patch group and deadline come from "
@@ -3867,9 +3874,9 @@ CW_HELP = {
                "LogicMonitor, or both). Vulnerable: no fix = an open CVE has no update for this server's OS (config "
                "no_fix_builds, e.g. Server 2012 R2 / 2008 R2): it needs replacing, isolating or a filter in front. "
                "Watches: the picked watches that cover the server. With several picked, each server is listed "
-               "once at its worst status across them (vulnerable in any = Vulnerable), Open CVEs and Fix join "
+               "once at its worst status across them (vulnerable in any = Vulnerable), Open vulnerabilities (CVEs) and Fix join "
                "them, and Detail gives each watch's status.",
-    "Exposure x status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
+    "Servers by exposure and status": "Servers per exposure tier and status, as at the last check. Of which no fix = vulnerable "
                          "servers whose OS gets no update for an open CVE (out of support): patching can't close "
                          "them, so they need replacing, isolating or filtering in front.",
     "No fix available": "Vulnerable servers where an open CVE has no update for the server's OS (out of support, "
@@ -3877,12 +3884,12 @@ CW_HELP = {
                         "filter (WAF / reverse proxy rule) in front. Purple in the Status column.",
     "Restart pending (vulnerable)": "Vulnerable servers where Falcon reports a restart pending: usually the update "
                                     "is installed and the server just needs a reboot.",
-    "Falcon flags the CVE, outside the watch's scope": "Servers where Falcon has a finding for these "
+    "Falcon flags it on servers the watch doesn't cover": "Servers where Falcon has a finding for these "
         "CVEs but the watch's scope (its role from Falcon and LogicMonitor, or LogicMonitor's category) doesn't "
         "show the service (e.g. IIS). For a CVE in a shared component such as the .NET "
         "Framework that's most Windows servers, and most aren't exploitable this way. Look at the Public and "
         "Possibly public ones first: they may run the service without LogicMonitor knowing. Public ones still alert.",
-    "What Falcon sees per CVE": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
+    "What Falcon sees per vulnerability (CVE)": "Hosts with an open / closed finding per CVE across the whole estate (not just the "
                                 "servers above). Zero and zero = Spotlight isn't assessing that CVE yet, so "
                                 "'No finding' says nothing about it. For such a CVE with a fixed_by rule in config, "
                                 "the build/KB columns count the servers above judged by Windows build (live from "
@@ -3957,7 +3964,7 @@ CW_RANK = ("CASE WHEN h.status = 'Vulnerable' AND NOT h.no_fix THEN 0 WHEN h.sta
            "ELSE 4 END, CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END")
 CW_UID = "secops-cve-watch"
 CANT_TELL = "h.status IN ('No sensor', 'Sensor stale', 'Not assessed', 'Role unconfirmed')"
-# Drill-down: focus -> the condition the clicked number counts (tile titles; Exposure x status columns use $KEY)
+# Drill-down: focus -> the condition the clicked number counts (tile titles; Servers by exposure and status columns use $KEY)
 CW_FOCUS = {
     "Public + vulnerable": "h.exposure = 'Public' AND h.status = 'Vulnerable'",
     "Possibly public + vulnerable": "h.exposure = 'Possibly public' AND h.status = 'Vulnerable'",
@@ -3989,7 +3996,7 @@ CW_DONUT = [("Unpatched", "red"), ("Restart pending", "orange"), ("No fix", "pur
 CW_COLS = """h.hostname AS "Server", h.site_label AS "Site", coalesce(h.team, '') AS "Team",
                h.exposure AS "Exposure", array_to_string(h.external_names, ', ') AS "External names",
                CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
-               array_to_string(h.open_cves, ', ') AS "Open CVEs",
+               array_to_string(h.open_cves, ', ') AS "Open vulnerabilities (CVEs)",
                array_to_string(h.watches, ', ') AS "Watches", h.status_detail AS "Detail",
                h.exposure_reason AS "Why exposed", array_to_string(h.fix_titles, '; ') AS "Fix",
                CASE h.reboot_required WHEN true THEN 'Yes' WHEN false THEN 'No' END AS "Restart pending",
@@ -4073,7 +4080,7 @@ def cve_watch():
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
 
-    tier_tbl = b.table("Exposure x status", f"""
+    tier_tbl = b.table("Servers by exposure and status", f"""
         SELECT h.exposure AS "Exposure",
                count(*) FILTER (WHERE h.status = 'Vulnerable') AS "Vulnerable",
                count(*) FILTER (WHERE h.status = 'Vulnerable' AND h.no_fix) AS "Of which no fix",
@@ -4085,7 +4092,7 @@ def cve_watch():
         GROUP BY h.exposure
         ORDER BY CASE h.exposure WHEN 'Public' THEN 0 WHEN 'Possibly public' THEN 1 ELSE 2 END""", w=12, h=7,
         overrides=[map_cell("Exposure", CW_EXPOSURE_COLORS)])
-    b.table("What Falcon sees per CVE", """
+    b.table("What Falcon sees per vulnerability (CVE)", """
         SELECT c.cve_id AS "CVE", c.watch AS "Watch", c.open_hosts AS "Hosts open", c.fixed_hosts AS "Hosts fixed",
                CASE WHEN c.open_hosts + c.fixed_hosts > 0 THEN 'Assessed'
                     WHEN c.by_build_missing IS NOT NULL THEN 'Not assessed yet: checked by build / KB'
@@ -4095,11 +4102,11 @@ def cve_watch():
         FROM cve_watch_cves c WHERE c.watch IN (${watch:sqlstring}) ORDER BY c.cve_id, c.watch""", w=12, h=7,
         links=NVD_LINK)
 
-    b.row("Falcon flags the CVE, outside the watch's scope", collapsed=True)
-    b.table("Falcon flags the CVE, outside the watch's scope", f"""
+    b.row("Falcon flags it on servers the watch doesn't cover", collapsed=True)
+    b.table("Falcon flags it on servers the watch doesn't cover", f"""
         SELECT h.hostname AS "Server", h.watch AS "Watch", h.site_label AS "Site", h.exposure AS "Exposure",
                array_to_string(h.external_names, ', ') AS "External names", CASE WHEN h.status = 'Vulnerable' AND h.no_fix THEN 'Vulnerable: no fix' ELSE h.status END AS "Status",
-               array_to_string(h.open_cves, ', ') AS "Open CVEs", h.exposure_reason AS "Why exposed",
+               array_to_string(h.open_cves, ', ') AS "Open vulnerabilities (CVEs)", h.exposure_reason AS "Why exposed",
                h.os AS "OS", h.vulnerable_since AS "Vulnerable since", h.alerted_at AS "Alerted"
         FROM cve_watch_hosts h WHERE {CW_ANY} AND h.source = 'Falcon only'
         ORDER BY {CW_RANK}, h.hostname, h.watch""", h=12,
@@ -4112,7 +4119,7 @@ def cve_watch():
         ORDER BY {CW_RANK}, h.vulnerable_since NULLS LAST, h.hostname""", h=14,
         overrides=[map_cell("Status", CW_STATUS_COLORS), map_cell("Exposure", CW_EXPOSURE_COLORS)])
     drill["title"] = "Servers behind a number: ${focus} ${dkey}"
-    drill["description"] = ("The servers counted in the number you clicked (a tile, or a cell in Exposure x status), "
+    drill["description"] = ("The servers counted in the number you clicked (a tile, or a cell in Servers by exposure and status), "
                             "same filters. Opened directly it's empty. Esc goes back. " + EXPORT_HINT)
     for panel, title in tiles:
         stat_drill(panel, title, drill["id"])

@@ -1102,7 +1102,7 @@
     {
       "id": 19,
       "type": "stat",
-      "title": "With a KEV finding",
+      "title": "With a known-exploited vulnerability",
       "gridPos": {
         "x": 6,
         "y": 39,
@@ -1135,7 +1135,7 @@
           "links": [
             {
               "title": "List these hosts",
-              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20KEV%20finding&var-dkey=&viewPanel=33"
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20known-exploited%20vulnerability&var-dkey=&viewPanel=33"
             }
           ]
         },
@@ -1164,7 +1164,7 @@
     {
       "id": 20,
       "type": "stat",
-      "title": "With a critical finding",
+      "title": "With a critical vulnerability",
       "gridPos": {
         "x": 10,
         "y": 39,
@@ -1197,7 +1197,7 @@
           "links": [
             {
               "title": "List these hosts",
-              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20critical%20finding&var-dkey=&viewPanel=33"
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=With%20a%20critical%20vulnerability&var-dkey=&viewPanel=33"
             }
           ]
         },
@@ -1226,7 +1226,7 @@
     {
       "id": 21,
       "type": "stat",
-      "title": "Unsupported OS",
+      "title": "Out-of-support OS",
       "gridPos": {
         "x": 14,
         "y": 39,
@@ -1259,7 +1259,7 @@
           "links": [
             {
               "title": "List these hosts",
-              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Unsupported%20OS&var-dkey=&viewPanel=33"
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Out-of-support%20OS&var-dkey=&viewPanel=33"
             }
           ]
         },
@@ -1350,7 +1350,7 @@
     {
       "id": 23,
       "type": "stat",
-      "title": "Sensor silent 7+ days",
+      "title": "Sensor not reporting 7+ days",
       "gridPos": {
         "x": 21,
         "y": 39,
@@ -1383,7 +1383,7 @@
           "links": [
             {
               "title": "List these hosts",
-              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Sensor%20silent%207%2B%20days&var-dkey=&viewPanel=33"
+              "url": "/d/secops-attack-surface/?${site:queryparam}&var-focus=Sensor%20not%20reporting%207%2B%20days&var-dkey=&viewPanel=33"
             }
           ]
         },
@@ -1468,7 +1468,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "KEV"
+              "options": "Known exploited"
             },
             "properties": [
               {
@@ -1585,7 +1585,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 2000"
+          "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"Known exploited\", r.open_critical AS \"Critical\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 2000"
         }
       ],
       "description": "Every exposed host with its findings, patch age, why it's rated exposed and its team. KEV and critical first."
@@ -1606,7 +1606,7 @@
     {
       "id": 26,
       "type": "timeseries",
-      "title": "Published services by scope",
+      "title": "Published services by who can reach them",
       "gridPos": {
         "x": 0,
         "y": 55,
@@ -1811,7 +1811,7 @@
     {
       "id": 28,
       "type": "timeseries",
-      "title": "Findings on exposed assets",
+      "title": "Vulnerabilities on exposed devices",
       "gridPos": {
         "x": 0,
         "y": 63,
@@ -1848,7 +1848,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "KEV"
+              "options": "Known exploited"
             },
             "properties": [
               {
@@ -1874,7 +1874,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(open_n) FILTER (WHERE severity IN ('critical', 'high')) AS \"Critical + high\", sum(kev) AS \"KEV\" FROM daily_exposure_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(open_n) FILTER (WHERE severity IN ('critical', 'high')) AS \"Critical + high\", sum(kev) AS \"Known exploited\" FROM daily_exposure_metrics WHERE site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Open critical + high and KEV findings on exposed hosts, plus external risks (counted as Public), from the nightly snapshot."
@@ -1882,7 +1882,7 @@
     {
       "id": 29,
       "type": "timeseries",
-      "title": "Exposed assets: critical + high opened vs fixed per week",
+      "title": "Exposed devices: critical + high found vs fixed per week",
       "gridPos": {
         "x": 12,
         "y": 63,
@@ -2189,7 +2189,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "KEV"
+                  "options": "Known exploited"
                 },
                 "properties": [
                   {
@@ -2306,7 +2306,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Exposed hosts' THEN (true) WHEN 'Public' THEN (xe.tier = 'Public') WHEN 'With a KEV finding' THEN (coalesce(r.open_kev_count, 0) > 0) WHEN 'With a critical finding' THEN (coalesce(r.open_critical, 0) > 0) WHEN 'Unsupported OS' THEN (coalesce(i.os_is_eol, false)) WHEN 'Not patched in 35+ days' THEN (a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'Sensor silent 7+ days' THEN (a.last_seen < now() - interval '7 days') ELSE false END ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 3000"
+              "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"Known exploited\", r.open_critical AS \"Critical\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Exposed hosts' THEN (true) WHEN 'Public' THEN (xe.tier = 'Public') WHEN 'With a known-exploited vulnerability' THEN (coalesce(r.open_kev_count, 0) > 0) WHEN 'With a critical vulnerability' THEN (coalesce(r.open_critical, 0) > 0) WHEN 'Out-of-support OS' THEN (coalesce(i.os_is_eol, false)) WHEN 'Not patched in 35+ days' THEN (a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'Sensor not reporting 7+ days' THEN (a.last_seen < now() - interval '7 days') ELSE false END ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 3000"
             }
           ],
           "description": "The hosts counted in the tile you clicked. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."

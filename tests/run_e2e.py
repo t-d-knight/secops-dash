@@ -1120,7 +1120,7 @@ def main() -> int:
     ip = {p.get("title"): p for p in walk_panels(imp_dash.get("panels", []))}
     steps = {o["matcher"]["options"]: [st.get("value") for prop in o["properties"] if prop["id"] == "thresholds"
                                        for st in prop["value"]["steps"]]
-             for o in ip["Patch Tuesday cohorts"]["fieldConfig"]["overrides"]}
+             for o in ip["How fast each Patch Tuesday gets fixed"]["fieldConfig"]["overrides"]}
     want = {"14 days %": [None, *impact_spec.COHORT_TARGETS["closed_14"]],
             "30 days %": [None, *impact_spec.COHORT_TARGETS["closed_30"]],
             "60 days %": [None, *impact_spec.COHORT_TARGETS["closed_60"]]}
@@ -2537,14 +2537,14 @@ def main() -> int:
           and sum(slices2.values()) == len(names) and not mism2,
           f"two watches overlaid: each server once ({len(names)} of {expect[0]}), {len(shared)} in both, "
           f"vulnerable in either = Vulnerable ({vuln_in_both} of {expect[1]}), tiles match drills ({mism2})")
-    for t in ("Vulnerable servers by exposure", "Patch status over time (% of servers)", "What Falcon sees per CVE",
-              "Falcon flags the CVE, outside the watch's scope", "Exposure x status"):
+    for t in ("Vulnerable servers by exposure", "Patch status over time (% of servers)", "What Falcon sees per vulnerability (CVE)",
+              "Falcon flags it on servers the watch doesn't cover", "Servers by exposure and status"):
         cur.execute(dash2(next(p for p in cw if p.get("title") == t and p["type"] != "row")["targets"][0]["rawSql"]))
         cur.fetchall()
-    per_cve = q(cur, dash2(next(p for p in cw if p.get("title") == "What Falcon sees per CVE")["targets"][0]["rawSql"]))
+    per_cve = q(cur, dash2(next(p for p in cw if p.get("title") == "What Falcon sees per vulnerability (CVE)")["targets"][0]["rawSql"]))
     check({r[1] for r in per_cve} == {"nemesiis", "cve-2026-105519"},
           f"per-CVE table lists each picked watch's CVEs ({len(per_cve)} rows)")
-    tier = next(p for p in cw if p.get("title") == "Exposure x status")
+    tier = next(p for p in cw if p.get("title") == "Servers by exposure and status")
     cur.execute(dash_sql(tier["targets"][0]["rawSql"]))
     cols = [c[0] for c in cur.description]
     tiers_ = {r[0]: r for r in cur.fetchall()}
@@ -2552,7 +2552,7 @@ def main() -> int:
     row = dict(zip(cols, tiers_[tname]))
     cur.execute(dash_sql(drill["targets"][0]["rawSql"].replace("${focus:sqlstring}", "'Vulnerable in this tier'")
                          .replace("${dkey:sqlstring}", "'%s'" % tname)))
-    check(len(cur.fetchall()) == row["Vulnerable"], f"Exposure x status cell drills to the same servers ({row})")
+    check(len(cur.fetchall()) == row["Vulnerable"], f"Servers by exposure and status cell drills to the same servers ({row})")
     pct = next(p for p in cw if p.get("title") == "Patch status over time (% of servers)")
     cur.execute(dash_sql(pct["targets"][0]["rawSql"]).replace("AND ('__all' IN ('Systems','Cyber','Power BI','(no team)')", "AND (TRUE"))
     tot = collections.defaultdict(float)

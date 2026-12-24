@@ -720,7 +720,8 @@
               "editorMode": "code",
               "rawSql": "SELECT x.hostname AS \"Host\", x.site_label AS \"Site\", x.product_type AS \"Type\", x.os_version AS \"OS\", x.sensor_version AS \"Sensor\", x.rfm AS \"Reduced protection\", x.last_seen AS \"Last seen\", round(EXTRACT(EPOCH FROM now() - x.last_seen) / 86400.0, 1) AS \"Days silent\" FROM assets x WHERE x.source = 'falcon' AND NOT x.retired AND x.site_label IN ($site) AND ((((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days'))) OR lower(x.rfm) = 'yes') ORDER BY x.last_seen LIMIT 200"
             }
-          ]
+          ],
+          "description": "Hosts whose sensor has gone quiet past its limit, or is running with reduced protection (RFM), longest-silent first."
         },
         {
           "id": 15,
@@ -2020,7 +2021,8 @@
           "editorMode": "code",
           "rawSql": "SELECT count(DISTINCT aid) FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date"
         }
-      ]
+      ],
+      "description": "Distinct PCs with a blocked or policy-violation USB event in the range."
     },
     {
       "id": 37,
@@ -2847,7 +2849,8 @@
               "editorMode": "code",
               "rawSql": "SELECT day::timestamp AS time, CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END || ' -- ' || site_label AS metric, sum(attempts) AS value FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
             }
-          ]
+          ],
+          "description": "Blocked plug-ins and policy violations per day, by site."
         },
         {
           "id": 51,
@@ -2899,7 +2902,8 @@
               "editorMode": "code",
               "rawSql": "SELECT COALESCE(device_make, CASE WHEN vendor_id IS NOT NULL THEN 'VID ' || vendor_id END, '(unknown)') AS \"Make\", sum(attempts) AS \"Attempts\" FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
             }
-          ]
+          ],
+          "description": "Which makes of USB device are being blocked most (the vendor ID if the make is unknown)."
         },
         {
           "id": 52,
@@ -2973,7 +2977,8 @@
               "editorMode": "code",
               "rawSql": "SELECT COALESCE(NULLIF(max(display_name), ''), NULLIF(max(user_name), ''), '(no user on event)') AS \"User\", max(department) AS \"Department\", max(hostname) AS \"PC\", max(site_label) AS \"Site\", CASE outcome WHEN 'blocked' THEN 'Blocked' WHEN 'violation' THEN 'Policy violation' ELSE outcome END AS \"Outcome\", COALESCE(NULLIF(concat_ws(' ', max(device_make), max(device_model)), ''), CASE WHEN max(vendor_id) IS NOT NULL THEN 'VID ' || max(vendor_id) || ' PID ' || max(product_id) END) AS \"Device\", max(device_serial) AS \"Serial\", sum(attempts) AS \"Attempts\", count(DISTINCT day) AS \"Days\", min(first_seen) AS \"First\", max(last_seen) AS \"Last\" FROM usb_blocks_daily WHERE site_label IN ($site) AND day BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY user_key, aid, device_id, outcome ORDER BY 8 DESC, 11 DESC LIMIT 200"
             }
-          ]
+          ],
+          "description": "Each user, PC and device that was blocked or broke a policy in the range: who to talk to, and what to allow or replace."
         }
       ]
     },

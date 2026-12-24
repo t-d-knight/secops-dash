@@ -65,6 +65,22 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: plain-language names on the remaining dashboards
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-24: finish the plain-language pass before deploying.
+- **Changed:** Attack surface (KEV/Crit -> "Known exploited"/"Critical", "With a known-exploited vulnerability",
+  "Out-of-support OS", "Sensor not reporting 7+ days", scope -> "who can reach them"); Published Services & NAT
+  (Scope -> "Who can reach it", "Widest reach", backend -> "Server address"/"Server state"/"Servers behind it",
+  "No security sensor"); Server patch compliance (KEV/Crit, "Days since restart", "Critical/high
+  vulnerabilities"); Programme impact (SLA -> fix deadline, cohorts -> "How fast each Patch Tuesday gets fixed",
+  findings -> vulnerabilities); CVE watch (per CVE / outside the watch's scope / Exposure x status reworded).
+  Values the collectors store (NAT scope tiers, CVE watch statuses such as "No finding") are left as they are so
+  tiles still match the table cells. Added hover text to five Endpoint panels that never had it (also missing
+  live). Counts and SQL unchanged.
+- **Verified:** e2e passed; every column override still matches a column; every panel on every dashboard has
+  hover text.
+- **Not verified / open:** live. The impact PDF report keeps its own wording (impact_report.py), not changed.
+
 ### 2026-12-24, Claude for TK: plain-language names on Servers and Worklist
 - **Status:** pushed to `main`, not deployed. Dashboard-only.
 - **Why:** owner, 2026-12-24: same plain-language pass as the other pages.
