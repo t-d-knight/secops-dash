@@ -65,6 +65,18 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: e2e sends Grafana's real time-range format; last bare ::date fixed
+- **Status:** pushed to `main`, not deployed (Preview dashboard only; tests).
+- **Why:** owner, 2026-12-25: "I thought we had the timezones fixed". `dc0c3dd` (2026-12-13) fixed the dashboards'
+  range casts, but e2e substituted plain local dates for `${__from:date}` / `${__to:date}`, so it couldn't catch
+  the bug coming back, and the Preview "Feed health by night" panel still cast straight to `::date`. Live Postgres
+  is Australia/Melbourne (owner), so the rollup and dashboards agree on the date.
+- **Changed:** Preview panel casts through timestamptz. e2e substitutes the bounds as Grafana sends them (UTC ISO,
+  `...T21:20:00.000Z`), and a static check fails any panel that casts a range bound straight to `::date` (any hour).
+- **Verified:** e2e passed at 08:28 AEDT (UTC date a day behind); the check's pattern finds 7 bare casts in the
+  pre-`dc0c3dd` Overview and the Preview panel before this fix.
+- **Not verified / open:** Preview panel not viewed live.
+
 ### 2026-12-25, Claude for TK: e2e takes "today" from the database
 - **Status:** pushed to `main`. Tests only; nothing to deploy.
 - **Why:** owner, 2026-12-25: four checks failed before 11:00 AEDT. The Postgres container runs in UTC, a day

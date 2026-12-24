@@ -3811,7 +3811,7 @@ def preview():
           "a credential that expired shows as a run of red or purple cells.")
     codes = {name: i for i, (name, _) in enumerate(FEED_STATES)}
     feed = b._panel("status-history", "Feed health by night", f"""
-        WITH days AS (SELECT generate_series('${{__from:date}}'::date, '${{__to:date}}'::date,
+        WITH days AS (SELECT generate_series(('${{__from:date}}'::timestamptz)::date, ('${{__to:date}}'::timestamptz)::date,
                                              interval '1 day')::timestamptz AS d),
              c AS (SELECT DISTINCT collector FROM collector_runs WHERE {rng_ts('started_at')}),
              last AS (SELECT DISTINCT ON (collector, date_trunc('day', started_at))

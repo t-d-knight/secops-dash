@@ -152,6 +152,11 @@ def local_tz():
 DB_TODAY = dt.date.today()
 
 
+def grafana_ts(ago=dt.timedelta()):
+    """A time-range bound in Grafana's ${__from:date} / ${__to:date} form: UTC ISO with milliseconds and Z."""
+    return (dt.datetime.now(dt.timezone.utc) - ago).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def dash_sql(sql, exposure="all"):
     """Dashboard SQL with Grafana's variables and macros substituted, runnable in plain Postgres."""
     sql = (sql.replace("${exposure:sqlstring}", f"'{exposure}'").replace("$site", SITE_VALS).replace("${site:sqlstring}", SITE_VALS)
@@ -159,8 +164,9 @@ def dash_sql(sql, exposure="all"):
            .replace("$source", "'falcon_spotlight','hadrian'")
            .replace("$__timeFilter(", "TRUE OR (").replace("$__timeFrom()", "now()-interval '30 days'")
            .replace("$__timeTo()", "now()")
-           .replace("${__from:date}", (DB_TODAY - dt.timedelta(days=30)).isoformat())
-           .replace("${__to:date}", DB_TODAY.isoformat())
+           # as Grafana sends them: UTC instants, so a bare ::date (the UTC date) shows up before 11:00 AEDT
+           .replace("${__from:date}", grafana_ts(dt.timedelta(days=30)))
+           .replace("${__to:date}", grafana_ts())
            # patch compliance drill-down variables (textbox, quoted by Grafana's :sqlstring)
            .replace("${pgroup:sqlstring}", "'Tier 1'").replace("${focus:sqlstring}", "'Overdue'")
            .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'")
@@ -2536,6 +2542,13 @@ def main() -> int:
                 mism.append((site, c, want, got))
     check(len(focus_of) == 12 and tried and not mism,
           f"site scorecard: each count lists its rows for that site ({tried} cells, mismatches {mism[:5]})")
+
+    # Grafana's range bounds are UTC instants: cast through timestamptz (local day), never straight to ::date
+    bare = sorted({(os.path.basename(f), p.get("title"))
+                   for f in glob.glob(os.path.join(ROOT, "grafana", "*.json"))
+                   for p in walk_cw(json.load(open(f)).get("panels", []))
+                   for t in p.get("targets", []) if re.search(r"\{__(from|to):date\}'::date", t.get("rawSql", ""))})
+    check(not bare, f"no panel casts the time range straight to a date (UTC date before 11:00 AEDT): {bare}")
 
     # reopen counter (FindingsWriter): fixed -> open counts, a vendor flip to Reopened counts, staying Reopened
     # doesn't, expired -> open doesn't; first collected as Reopened starts at 1
