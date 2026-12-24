@@ -365,6 +365,14 @@ def dashboard(uid, title, description, b: Builder, help=None, tags=(), time_from
 BL_AREA = ("(CASE $KEY WHEN 'Critical and high vulnerabilities' THEN f.severity IN ('critical','high') "
            "WHEN 'Internet-facing risks (Hadrian)' THEN f.source = 'hadrian' ELSE true END)")
 
+BL_VERDICT_COLOURS = {"matcher": {"id": "byName", "options": "Backlog"},
+                      "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                                     {"id": "mappings", "value": [{"type": "value", "options": {
+                                         "Shrinking": {"color": "green", "index": 0},
+                                         "Holding": {"color": "blue", "index": 1},
+                                         "Growing": {"color": "red", "index": 2},
+                                         "Not enough history yet": {"color": "transparent", "index": 3}}}]}]}
+
 # Site scorecard: active managed devices (sensor seen in 7 days) with their nightly risk counts. The same set
 # the impact scorecard uses for "devices with a known-exploited vulnerability".
 SC_DEVICES = ("assets a LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' "
@@ -385,7 +393,8 @@ OVERVIEW_HELP = {
                                        "finding was when fixed; **Fixes from backlog %** is the backlog's share. A "
                                        "backlog grows every night that new findings pass 30 days unfixed, so "
                                        "**Shrinking** needs backlog fixes to outpace that. Band as above: within "
-                                       "5% (at least 1) = Holding. Click an open count for the devices holding them.",
+                                       "5% (at least 1) = Holding. Click **New open** for the devices holding them; "
+                                       "**Backlog open** or **Fixed: backlog** for the backlog by site.",
     "Backlog: open 30+ days": "Open findings 30+ days old, per nightly snapshot (from when this was added). Rising "
                               "= new findings are aging into the backlog faster than old ones are fixed.",
     "Fixed per week: new vs backlog": "Fixes per week, split by how old the finding was when fixed. Mostly blue = "
@@ -567,12 +576,7 @@ def overview():
                round(100.0 * bf / NULLIF(nf + bf, 0), 1) AS "Fixes from backlog %",
                {bl_verdict('st', 'bk')} AS "Backlog"
         FROM r ORDER BY o""", h=6, overrides=[
-        {"matcher": {"id": "byName", "options": "Backlog"},
-         "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
-                        {"id": "mappings", "value": [{"type": "value", "options": {
-                            "Shrinking": {"color": "green", "index": 0}, "Holding": {"color": "blue", "index": 1},
-                            "Growing": {"color": "red", "index": 2},
-                            "Not enough history yet": {"color": "transparent", "index": 3}}}]}]},
+        BL_VERDICT_COLOURS,
         thresh_bg("Backlog change", [{"color": "green", "value": None}, {"color": "transparent", "value": 0},
                                      {"color": "red", "value": 1}])])
     b.row("Site scorecard", note="One row per site, sized to the site so a big site isn't marked down for being "
@@ -735,7 +739,8 @@ def overview():
 
     b.row("Behind a number", collapsed=True,
           note="Click a tile's number, or a count in the **Site scorecard** (for that site), to "
-          "list what it counts here, full screen. Esc goes back. Scorecard cells also offer the detailed "
+          "list what it counts here, full screen. A backlog figure in **New vs backlog** opens **Backlog by site** "
+          "first. Esc goes back. Scorecard cells also offer the detailed "
           "dashboard for the site. " + EXPORT_HINT)
     sev_rank = "CASE {0} WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END"
     vuln_focus = {"Critical and high vulnerabilities": "f.severity IN ('critical','high')",
@@ -747,6 +752,51 @@ def overview():
                   # New vs backlog cells: $KEY is the row's Area
                   "New (under 30 days)": f"f.first_found >= now() - interval '30 days' AND {BL_AREA}",
                   "Backlog (30+ days)": f"f.first_found < now() - interval '30 days' AND {BL_AREA}"}
+    # Backlog by site: a New vs backlog backlog figure, split by site ($KEY = the row's Area). Same snapshots and
+    # fix days as that table, so the sites add up to it; each site's backlog opens its devices in the list below.
+    ext = "${dkey:sqlstring} = 'Internet-facing risks (Hadrian)'"
+    chk = "${dkey:sqlstring} = 'Critical and high vulnerabilities'"
+    bl_site = b.table("Backlog by site", f"""
+        WITH e AS (SELECT min({sd}) AS a, max({sd}) AS z FROM daily_source_metrics
+                   WHERE site_label IN ($site) AND backlog IS NOT NULL AND {rng_d(sd)}),
+        s AS (
+            SELECT site_label,
+                   sum(CASE WHEN {chk} THEN backlog_ch ELSE backlog END) FILTER (WHERE {sd} = e.z) AS bk,
+                   sum(CASE WHEN {chk} THEN crit + high ELSE total END) FILTER (WHERE {sd} = e.z) AS t,
+                   sum(CASE WHEN {chk} THEN backlog_ch ELSE backlog END)
+                       FILTER (WHERE {sd} = e.z AND source <> 'hadrian') AS bk_dev,
+                   sum(CASE WHEN {chk} THEN backlog_ch ELSE backlog END) FILTER (WHERE {sd} = e.a AND e.a < e.z) AS st
+            FROM daily_source_metrics, e
+            WHERE site_label IN ($site) AND {sd} IN (e.a, e.z) AND (NOT {ext} OR source = 'hadrian')
+            GROUP BY site_label),
+        fl AS (
+            SELECT site_label, sum(fixed - fixed_backlog) AS nf, sum(fixed_backlog) AS bf
+            FROM daily_vuln_flow_metrics f
+            WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND {rng_d(sd)} AND {BL_AREA.replace("$KEY", "${dkey:sqlstring}")}
+            GROUP BY site_label),
+        dv AS (SELECT a.site_label, count(*) AS devices FROM {SC_DEVICES} AND a.site_label IN ($site) GROUP BY 1)
+        SELECT coalesce(s.site_label, fl.site_label) AS "Site", dv.devices AS "Devices",
+               s.bk AS "Backlog open (30+ days)",
+               CASE WHEN NOT {ext} THEN round(s.bk_dev::numeric / NULLIF(dv.devices, 0), 1) END AS "Backlog per device",
+               round(100.0 * s.bk / NULLIF(s.t, 0), 1) AS "Backlog share of open %",
+               s.st AS "Backlog at start", s.bk - s.st AS "Backlog change", fl.bf AS "Fixed: backlog",
+               round(100.0 * fl.bf / NULLIF(fl.nf + fl.bf, 0), 1) AS "Fixes from backlog %",
+               {bl_verdict('s.st', 's.bk')} AS "Backlog"
+        FROM s FULL JOIN fl ON fl.site_label = s.site_label
+        LEFT JOIN dv ON dv.site_label = coalesce(s.site_label, fl.site_label)
+        ORDER BY coalesce(s.site_label, fl.site_label) = 'Ungrouped', 4 DESC NULLS LAST, 3 DESC NULLS LAST""",
+        h=12, overrides=[bg("Backlog per device"), bg("Backlog share of open %", minmax=(0, 100)),
+                         thresh_bg("Backlog change", [{"color": "green", "value": None},
+                                                      {"color": "transparent", "value": 0}, {"color": "red", "value": 1}]),
+                         BL_VERDICT_COLOURS])
+    bl_site["title"] = "Backlog by site: ${dkey}"
+    bl_site["description"] = (
+        "The backlog (findings open 30+ days) you clicked, per site, with the same snapshots and fixes as **New vs "
+        "backlog**, so the sites add up to it. **Backlog per device** = the site's device backlog divided by its "
+        "managed devices (sensor seen in 7 days), so a big site isn't marked down for size; most per device first "
+        "(internet-facing risks: most backlog first). **Backlog share of open %** = how much of what the site has "
+        "open is old. **Fixes from backlog %** = the share of the site's fixes in range that were old. Click a "
+        "site's backlog for the devices holding it. Opened directly it shows all vulnerabilities.")
     drill = b.table("Behind a number", f"""
         SELECT "What", "Item", "Site", "Severity", "Count", "Detail", "Since" FROM (
           SELECT CASE f.source WHEN 'hadrian' THEN 'External asset' ELSE 'Host' END AS "What",
@@ -838,9 +888,17 @@ def overview():
         "follow the time picker. Opened directly it's empty. " + EXPORT_HINT)
     for focus, panel in tiles.items():
         stat_link(panel, "secops-overview", drill["id"], focus, noun="what this counts", keep_time=True)
-    col_links(backlog, "secops-overview", drill["id"], {"New open (under 30 days)": "New (under 30 days)",
-                                                         "Backlog open (30+ days)": "Backlog (30+ days)"}, "Area",
-              noun="the devices holding them")
+    col_links(backlog, "secops-overview", drill["id"], {"New open (under 30 days)": "New (under 30 days)"}, "Area",
+              noun="the devices holding them", keep_time=True)
+    col_links(backlog, "secops-overview", bl_site["id"], {"Backlog open (30+ days)": "Backlog by site",
+                                                           "Fixed: backlog": "Backlog by site"}, "Area",
+              noun="the backlog by site", keep_time=True)
+    # a site's backlog: its devices, in the list below (the Area carries over)
+    bl_site["fieldConfig"]["overrides"].append({
+        "matcher": {"id": "byName", "options": "Backlog open (30+ days)"},
+        "properties": [{"id": "links", "value": [{"title": "List the devices holding it", "url":
+            "/d/secops-overview/?var-site=" + fld("Site") + "&${__url_time_range}&var-focus="
+            + quote("Backlog (30+ days)") + "&${dkey:queryparam}" + f"&viewPanel={drill['id']}"}]}]})
     # scorecard: each count lists its rows for that site, and still offers the detailed dashboard
     for col, (focus, uid) in {
             "Site": (None, "secops-overview"),

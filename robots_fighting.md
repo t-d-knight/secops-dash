@@ -65,6 +65,22 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: backlog by site (Overview drill-down)
+- **Status:** pushed to `main`, not deployed. Dashboard-only (Overview); no schema or rollup change.
+- **Why:** owner, 2026-12-25, after the first live look at New vs backlog (most of what's open is backlog, few fixes
+  come from it): "go ahead with the backlog by site drill-down", to see which sites are sitting on the old findings.
+- **Changed:** new **Backlog by site** panel in Overview's "Behind a number" row. **Backlog open** and **Fixed:
+  backlog** in New vs backlog open it for the clicked row's area; each site's backlog opens that site's devices in
+  the existing list. Per site: devices, backlog, backlog per device (devices only; not for internet-facing),
+  backlog share of open, backlog at start and change, backlog fixes and their share, and the same Shrinking /
+  Holding / Growing verdict. Most backlog per device first, Ungrouped last. New vs backlog links now keep the time
+  range. Verdict colours shared between the two tables.
+- **Verified:** e2e ALL PASSED. New check: for each area, the sites add up to New vs backlog's backlog, backlog at
+  start and backlog fixes; each verdict follows its rule; no per-device figure on internet-facing; per device matches
+  a direct count; the first sites' backlog lists that many findings on their devices.
+- **Not verified / open:** live. Like New vs backlog, start, change and verdict stay empty until there are two
+  snapshots in range.
+
 ### 2026-12-25, Claude for TK: known-exploited bands and the 5% band recorded as policy
 - **Status:** pushed to `main`, not deployed. Wording only (Overview scorecard hover text); deploy with the next change.
 - **Why:** owner, 2026-12-25: "keep the 20/50 bands for known exploited". Owner had already kept the 5% band "for now"

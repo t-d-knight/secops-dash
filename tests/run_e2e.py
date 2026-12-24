@@ -2353,7 +2353,7 @@ def main() -> int:
     DRILLS = [
         ("secops-overview.json", "Behind a number", "Count", 6, set(), set(), {
             "Mail in our name passing checks (range)": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
-         {"New vs backlog (selected range)": ("New open (under 30 days)", "Backlog open (30+ days)")}),
+         {"New vs backlog (selected range)": ("New open (under 30 days)",)}),
         ("vuln-dashboard.json", "Hosts behind a number", "Findings", 12,
          {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with a known-exploited weakness"}, set(), {
             "Past fix deadline (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
@@ -2526,6 +2526,52 @@ def main() -> int:
     cur.execute(dash_sql(bp["targets"][0]["rawSql"]))
     bn = [c[0] for c in cur.description]
     brows = [dict(zip(bn, r)) for r in cur.fetchall()]
+    # Backlog by site, on the same snapshots: the sites add up to each row's backlog, backlog at start and backlog
+    # fixes; per device = device backlog / devices; each site's backlog lists that many findings on its devices
+    sp = next(p for p in ovp if p["type"] == "table" and p["title"].startswith("Backlog by site"))
+    hd = next(p for p in ovp if p["type"] == "table" and p["title"].startswith("Behind a number"))
+    blinks = {o["matcher"]["options"]: pr["value"][0]["url"] for o in bp["fieldConfig"]["overrides"]
+              for pr in o["properties"] if pr["id"] == "links"}
+    slink = next(pr["value"][0]["url"] for o in sp["fieldConfig"]["overrides"]
+                 if o["matcher"]["options"] == "Backlog open (30+ days)" for pr in o["properties"] if pr["id"] == "links")
+    sbad, ssites = [], 0
+    if not (f"viewPanel={sp['id']}" in blinks.get("Backlog open (30+ days)", "")
+            and f"viewPanel={sp['id']}" in blinks.get("Fixed: backlog", "")
+            and f"viewPanel={hd['id']}" in slink and "var-site=" in slink and "${dkey:queryparam}" in slink):
+        sbad.append(("links", sorted(blinks), slink))
+    for r in brows:
+        area = r["Area"]
+        cur.execute(dash_sql(sp["targets"][0]["rawSql"].replace("${dkey:sqlstring}", "'%s'" % area)))
+        sn = [c[0] for c in cur.description]
+        srows = [dict(zip(sn, x)) for x in cur.fetchall()]
+        for c in ("Backlog open (30+ days)", "Backlog at start", "Fixed: backlog"):
+            tot = sum(x[c] or 0 for x in srows)
+            if tot != (r[c] or 0):
+                sbad.append((area, c, tot, r[c]))
+        for x in srows:
+            st, bk = x["Backlog at start"], x["Backlog open (30+ days)"]
+            want = ("Not enough history yet" if st is None or bk is None else
+                    "Shrinking" if bk < st - max(st * 0.05, 1) else "Holding" if bk <= st + max(st * 0.05, 1) else "Growing")
+            if x["Backlog"] != want:
+                sbad.append((area, x["Site"], "verdict", x["Backlog"], want))
+            if area == "Internet-facing risks (Hadrian)" and x["Backlog per device"] is not None:
+                sbad.append((area, x["Site"], "per device on Hadrian", x["Backlog per device"]))
+        for x in srows[:4]:
+            if not x["Backlog open (30+ days)"]:
+                continue
+            ssites += 1
+            got = drill_sum(hd, "Backlog (30+ days)", "Count", site=x["Site"], dkey=area)[1]
+            if int(got) != int(x["Backlog open (30+ days)"]):
+                sbad.append((area, x["Site"], "devices", x["Backlog open (30+ days)"], got))
+            if area == "All vulnerabilities" and x["Devices"]:
+                dev = q(cur, "SELECT count(*) FROM vuln_findings f WHERE f.site_label = %s AND f.source <> 'hadrian' "
+                             "AND f.state IN ('OPEN','REOPENED') AND f.last_found >= now() - interval '30 days' "
+                             "AND f.first_found < now() - interval '30 days'", x["Site"])[0][0]
+                want = round(dev / x["Devices"], 1)
+                if abs(float(x["Backlog per device"] or 0) - dev / x["Devices"]) > 0.0501:
+                    sbad.append((area, x["Site"], "per device", x["Backlog per device"], want))
+    check(not sbad and ssites >= 2, f"backlog by site: sites add up to new vs backlog, each site lists its "
+                                    f"backlog's devices ({ssites} sites checked, wrong {sbad[:6]})")
     if single:
         cur.execute("DELETE FROM daily_source_metrics WHERE snapshot_date = (SELECT max(snapshot_date) FROM "
                     "daily_source_metrics) - 10")

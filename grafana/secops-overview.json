@@ -185,7 +185,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -251,7 +251,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -317,7 +317,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -383,7 +383,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -441,7 +441,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -508,7 +508,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=35"
+              "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=36"
             }
           ]
         },
@@ -816,7 +816,7 @@
                 "value": [
                   {
                     "title": "List the devices holding them",
-                    "url": "/d/secops-overview/?${site:queryparam}&var-focus=New%20%28under%2030%20days%29&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
+                    "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=New%20%28under%2030%20days%29&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=36"
                   }
                 ]
               }
@@ -832,8 +832,25 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "List the devices holding them",
-                    "url": "/d/secops-overview/?${site:queryparam}&var-focus=Backlog%20%2830%2B%20days%29&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
+                    "title": "List the backlog by site",
+                    "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Backlog%20by%20site&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fixed: backlog"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the backlog by site",
+                    "url": "/d/secops-overview/?${site:queryparam}&${__url_time_range}&var-focus=Backlog%20by%20site&var-dkey=${__data.fields[\"Area\"]:percentencode}&viewPanel=35"
                   }
                 ]
               }
@@ -856,7 +873,7 @@
           "rawSql": "WITH e AS (SELECT min(snapshot_date) AS a, max(snapshot_date) AS z FROM daily_source_metrics WHERE site_label IN ($site) AND backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date), sv AS ( SELECT sum(total) FILTER (WHERE snapshot_date = e.z) AS t_all, sum(backlog) FILTER (WHERE snapshot_date = e.z) AS b_all, sum(backlog) FILTER (WHERE snapshot_date = e.a AND e.a < e.z) AS s_all, sum(crit + high) FILTER (WHERE snapshot_date = e.z) AS t_ch, sum(backlog_ch) FILTER (WHERE snapshot_date = e.z) AS b_ch, sum(backlog_ch) FILTER (WHERE snapshot_date = e.a AND e.a < e.z) AS s_ch, sum(total) FILTER (WHERE snapshot_date = e.z AND source = 'hadrian') AS t_ext, sum(backlog) FILTER (WHERE snapshot_date = e.z AND source = 'hadrian') AS b_ext, sum(backlog) FILTER (WHERE snapshot_date = e.a AND e.a < e.z AND source = 'hadrian') AS s_ext FROM daily_source_metrics, e WHERE site_label IN ($site) AND snapshot_date IN (e.a, e.z)), fl AS ( SELECT sum(fixed - fixed_backlog) AS nf_all, sum(fixed_backlog) AS bf_all, sum(fixed - fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS nf_ch, sum(fixed_backlog) FILTER (WHERE severity IN ('critical','high')) AS bf_ch, sum(fixed - fixed_backlog) FILTER (WHERE source = 'hadrian') AS nf_ext, sum(fixed_backlog) FILTER (WHERE source = 'hadrian') AS bf_ext FROM daily_vuln_flow_metrics WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date), r AS ( SELECT 1 AS o, 'All vulnerabilities' AS area, t_all AS t, b_all AS bk, s_all AS st, nf_all AS nf, bf_all AS bf FROM sv, fl UNION ALL SELECT 2, 'Critical and high vulnerabilities', t_ch, b_ch, s_ch, nf_ch, bf_ch FROM sv, fl UNION ALL SELECT 3, 'Internet-facing risks (Hadrian)', t_ext, b_ext, s_ext, nf_ext, bf_ext FROM sv, fl) SELECT area AS \"Area\", t - bk AS \"New open (under 30 days)\", bk AS \"Backlog open (30+ days)\", st AS \"Backlog at start\", bk - st AS \"Backlog change\", nf AS \"Fixed: new\", bf AS \"Fixed: backlog\", round(100.0 * bf / NULLIF(nf + bf, 0), 1) AS \"Fixes from backlog %\", CASE WHEN st IS NULL OR bk IS NULL THEN 'Not enough history yet' WHEN bk < st - greatest(st * 0.05, 1) THEN 'Shrinking' WHEN bk <= st + greatest(st * 0.05, 1) THEN 'Holding' ELSE 'Growing' END AS \"Backlog\" FROM r ORDER BY o"
         }
       ],
-      "description": "Is the old stuff getting fixed, or only the new? **Backlog** = open 30+ days. Open counts are from the latest nightly snapshot; **Backlog at start** is the first snapshot in the range (counted from when this was added). **Fixed: new / backlog** splits the range's fixes by how old the finding was when fixed; **Fixes from backlog %** is the backlog's share. A backlog grows every night that new findings pass 30 days unfixed, so **Shrinking** needs backlog fixes to outpace that. Band as above: within 5% (at least 1) = Holding. Click an open count for the devices holding them."
+      "description": "Is the old stuff getting fixed, or only the new? **Backlog** = open 30+ days. Open counts are from the latest nightly snapshot; **Backlog at start** is the first snapshot in the range (counted from when this was added). **Fixed: new / backlog** splits the range's fixes by how old the finding was when fixed; **Fixes from backlog %** is the backlog's share. A backlog grows every night that new findings pass 30 days unfixed, so **Shrinking** needs backlog fixes to outpace that. Band as above: within 5% (at least 1) = Holding. Click **New open** for the devices holding them; **Backlog open** or **Fixed: backlog** for the backlog by site."
     },
     {
       "id": 15,
@@ -1456,7 +1473,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high vulnerabilities per device)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities%20per%20device&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20vulnerabilities%20per%20device&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1477,7 +1494,7 @@
                 "value": [
                   {
                     "title": "List them for this site (known-exploited vulnerabilities per device)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities%20per%20device&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Known-exploited%20vulnerabilities%20per%20device&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1498,7 +1515,7 @@
                 "value": [
                   {
                     "title": "List them for this site (devices with known-exploited vulnerabilities)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20known-exploited%20vulnerabilities&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20known-exploited%20vulnerabilities&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1519,7 +1536,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high internet-facing risks)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20internet-facing%20risks&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20internet-facing%20risks&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1540,7 +1557,7 @@
                 "value": [
                   {
                     "title": "List them for this site (critical and high alerts open)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Critical%20and%20high%20alerts%20open&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1561,7 +1578,7 @@
                 "value": [
                   {
                     "title": "List them for this site (high-risk accounts (falcon))",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=High-risk%20accounts%20%28Falcon%29&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=High-risk%20accounts%20%28Falcon%29&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1582,7 +1599,7 @@
                 "value": [
                   {
                     "title": "List them for this site (risky users (entra))",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Risky%20users%20%28Entra%29&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Risky%20users%20%28Entra%29&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1603,7 +1620,7 @@
                 "value": [
                   {
                     "title": "List them for this site (users without mfa registered)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Users%20without%20MFA%20registered&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Users%20without%20MFA%20registered&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1624,7 +1641,7 @@
                 "value": [
                   {
                     "title": "List them for this site (phishing and malware emails)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Phishing%20and%20malware%20emails&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1645,7 +1662,7 @@
                 "value": [
                   {
                     "title": "List them for this site (mail in our name failing checks)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Mail%20in%20our%20name%20failing%20checks&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1666,7 +1683,7 @@
                 "value": [
                   {
                     "title": "List them for this site (sensors not reporting)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Sensors%20not%20reporting&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -1687,7 +1704,7 @@
                 "value": [
                   {
                     "title": "List them for this site (devices with no security sensor)",
-                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20no%20security%20sensor&var-dkey=&viewPanel=35"
+                    "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Devices%20with%20no%20security%20sensor&var-dkey=&viewPanel=36"
                   },
                   {
                     "title": "Open the dashboard for this site",
@@ -2548,16 +2565,246 @@
           },
           "options": {
             "mode": "markdown",
-            "content": "Click a tile's number, or a count in the **Site scorecard** (for that site), to list what it counts here, full screen. Esc goes back. Scorecard cells also offer the detailed dashboard for the site. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+            "content": "Click a tile's number, or a count in the **Site scorecard** (for that site), to list what it counts here, full screen. A backlog figure in **New vs backlog** opens **Backlog by site** first. Esc goes back. Scorecard cells also offer the detailed dashboard for the site. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
           }
         },
         {
           "id": 35,
           "type": "table",
-          "title": "Behind a number: ${focus}",
+          "title": "Backlog by site: ${dkey}",
           "gridPos": {
             "x": 0,
             "y": 102,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backlog per device"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "continuous-GrYlRd"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "fieldMinMax",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backlog share of open %"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "continuous-GrYlRd"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "min",
+                    "value": 0
+                  },
+                  {
+                    "id": "max",
+                    "value": 100
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backlog change"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "transparent",
+                          "value": 0
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backlog"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Shrinking": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "Holding": {
+                            "color": "blue",
+                            "index": 1
+                          },
+                          "Growing": {
+                            "color": "red",
+                            "index": 2
+                          },
+                          "Not enough history yet": {
+                            "color": "transparent",
+                            "index": 3
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Backlog open (30+ days)"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List the devices holding it",
+                        "url": "/d/secops-overview/?var-site=${__data.fields[\"Site\"]:percentencode}&${__url_time_range}&var-focus=Backlog%20%2830%2B%20days%29&${dkey:queryparam}&viewPanel=36"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "WITH e AS (SELECT min(snapshot_date) AS a, max(snapshot_date) AS z FROM daily_source_metrics WHERE site_label IN ($site) AND backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date), s AS ( SELECT site_label, sum(CASE WHEN ${dkey:sqlstring} = 'Critical and high vulnerabilities' THEN backlog_ch ELSE backlog END) FILTER (WHERE snapshot_date = e.z) AS bk, sum(CASE WHEN ${dkey:sqlstring} = 'Critical and high vulnerabilities' THEN crit + high ELSE total END) FILTER (WHERE snapshot_date = e.z) AS t, sum(CASE WHEN ${dkey:sqlstring} = 'Critical and high vulnerabilities' THEN backlog_ch ELSE backlog END) FILTER (WHERE snapshot_date = e.z AND source <> 'hadrian') AS bk_dev, sum(CASE WHEN ${dkey:sqlstring} = 'Critical and high vulnerabilities' THEN backlog_ch ELSE backlog END) FILTER (WHERE snapshot_date = e.a AND e.a < e.z) AS st FROM daily_source_metrics, e WHERE site_label IN ($site) AND snapshot_date IN (e.a, e.z) AND (NOT ${dkey:sqlstring} = 'Internet-facing risks (Hadrian)' OR source = 'hadrian') GROUP BY site_label), fl AS ( SELECT site_label, sum(fixed - fixed_backlog) AS nf, sum(fixed_backlog) AS bf FROM daily_vuln_flow_metrics f WHERE site_label IN ($site) AND fixed_backlog IS NOT NULL AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date AND (CASE ${dkey:sqlstring} WHEN 'Critical and high vulnerabilities' THEN f.severity IN ('critical','high') WHEN 'Internet-facing risks (Hadrian)' THEN f.source = 'hadrian' ELSE true END) GROUP BY site_label), dv AS (SELECT a.site_label, count(*) AS devices FROM assets a LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) GROUP BY 1) SELECT coalesce(s.site_label, fl.site_label) AS \"Site\", dv.devices AS \"Devices\", s.bk AS \"Backlog open (30+ days)\", CASE WHEN NOT ${dkey:sqlstring} = 'Internet-facing risks (Hadrian)' THEN round(s.bk_dev::numeric / NULLIF(dv.devices, 0), 1) END AS \"Backlog per device\", round(100.0 * s.bk / NULLIF(s.t, 0), 1) AS \"Backlog share of open %\", s.st AS \"Backlog at start\", s.bk - s.st AS \"Backlog change\", fl.bf AS \"Fixed: backlog\", round(100.0 * fl.bf / NULLIF(fl.nf + fl.bf, 0), 1) AS \"Fixes from backlog %\", CASE WHEN s.st IS NULL OR s.bk IS NULL THEN 'Not enough history yet' WHEN s.bk < s.st - greatest(s.st * 0.05, 1) THEN 'Shrinking' WHEN s.bk <= s.st + greatest(s.st * 0.05, 1) THEN 'Holding' ELSE 'Growing' END AS \"Backlog\" FROM s FULL JOIN fl ON fl.site_label = s.site_label LEFT JOIN dv ON dv.site_label = coalesce(s.site_label, fl.site_label) ORDER BY coalesce(s.site_label, fl.site_label) = 'Ungrouped', 4 DESC NULLS LAST, 3 DESC NULLS LAST"
+            }
+          ],
+          "description": "The backlog (findings open 30+ days) you clicked, per site, with the same snapshots and fixes as **New vs backlog**, so the sites add up to it. **Backlog per device** = the site's device backlog divided by its managed devices (sensor seen in 7 days), so a big site isn't marked down for size; most per device first (internet-facing risks: most backlog first). **Backlog share of open %** = how much of what the site has open is old. **Fixes from backlog %** = the share of the site's fixes in range that were old. Click a site's backlog for the devices holding it. Opened directly it shows all vulnerabilities."
+        },
+        {
+          "id": 36,
+          "type": "table",
+          "title": "Behind a number: ${focus}",
+          "gridPos": {
+            "x": 0,
+            "y": 114,
             "w": 24,
             "h": 12
           },
