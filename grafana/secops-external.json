@@ -1,0 +1,1049 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_POSTGRESQL",
+      "label": "PostgreSQL",
+      "description": "Postgres datasource pointing at the secops_dashboard database",
+      "type": "datasource",
+      "pluginId": "postgres",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "id": null,
+  "uid": "secops-external",
+  "title": "External exposure",
+  "description": "Hadrian's external attack surface: internet-facing assets and the risks on them.",
+  "tags": [
+    "secops",
+    "exposure"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1h",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "secops"
+      ],
+      "asDropdown": false,
+      "title": "SecOps",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "type": "query",
+        "label": "Site",
+        "datasource": {
+          "type": "postgres",
+          "uid": "${DS_POSTGRESQL}"
+        },
+        "query": "SELECT site_label FROM dim_site ORDER BY site_label = 'Ungrouped', site_label",
+        "definition": "SELECT site_label FROM dim_site",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Showing",
+        "hide": 2,
+        "query": "All",
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "What Hadrian sees from the internet: external assets and the risks on them. How it moves over time is on **Attack surface**; what the firewall publishes on **Published Services & NAT**; Hadrian triage and tagging on the **Worklist**. Hover the **i** on any panel for exactly what it counts."
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "External attack surface (Hadrian)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "What Hadrian sees from the internet. **Confirmed** = verified, unpatched-technology or infected-device risks; the rest are unverified detections."
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "External assets",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM external_assets WHERE NOT retired AND site_label IN ($site)"
+        }
+      ],
+      "description": "Internet-facing assets Hadrian monitors (domains, IPs, services), excluding archived ones."
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Open external risks",
+      "gridPos": {
+        "x": 4,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site)"
+        }
+      ],
+      "description": "Risks Hadrian currently has open against our assets."
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Critical + High",
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' AND severity IN ('critical','high') AND site_label IN ($site)"
+        }
+      ],
+      "description": "Open external risks rated critical or high."
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "KEV on the internet",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=KEV%20on%20the%20internet&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' AND has_kev AND site_label IN ($site)"
+        }
+      ],
+      "description": "Open external risks with a CVE on CISA's Known Exploited list."
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "SLA breaches",
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM fact_vuln_findings_current WHERE source = 'hadrian' AND sla_breach AND site_label IN ($site)"
+        }
+      ],
+      "description": "Open external risks older than their severity's SLA."
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Fixed (range)",
+      "gridPos": {
+        "x": 20,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=16"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM vuln_findings WHERE source = 'hadrian' AND state = 'FIXED' AND site_label IN ($site) AND last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
+        }
+      ],
+      "description": "External risks Hadrian closed in the range (fixed, or no longer found)."
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "External risks trend",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "High"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Medium"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "high"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "medium"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, sum(crit) AS \"Critical\", sum(high) AS \"High\", sum(medium) AS \"Medium\", sum(low) AS \"Low\" FROM daily_source_metrics WHERE source = 'hadrian' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "description": "Open external risks per day by severity, from the nightly snapshot."
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Open external risks",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Age (days)"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT severity AS \"Severity\", title AS \"Risk\", hostname AS \"Asset\", site_label AS \"Site\", plugin_family AS \"Category\", CASE WHEN has_kev THEN 'KEV' END AS \"KEV\", round(age_days::numeric, 0) AS \"Age (days)\", sla_breach AS \"SLA breach\", solution AS \"Fix\" FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site) ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC LIMIT 300"
+        }
+      ],
+      "description": "Risks Hadrian currently has open against our assets."
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "External asset inventory",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open risks"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Open risks"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the risks for this site",
+                    "url": "/d/secops-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=16"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT name AS \"Asset\", site_label AS \"Site\", asset_type AS \"Type\", array_to_string(ips, ', ') AS \"IPs\", array_to_string(ports, ', ') AS \"Ports\", array_to_string(technologies, ', ') AS \"Technologies\", last_seen AS \"Last seen\", (SELECT count(*) FROM fact_vuln_findings_current f WHERE f.source = 'hadrian' AND f.source_asset_id = external_assets.asset_id) AS \"Open risks\" FROM external_assets WHERE NOT retired AND site_label IN ($site) ORDER BY \"Open risks\" DESC, name LIMIT 500"
+        }
+      ],
+      "description": "Every monitored internet-facing asset with its IPs, ports and technologies."
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 15,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 27,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Click a tile's number, or **Open risks** in the asset inventory, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          }
+        },
+        {
+          "id": 16,
+          "type": "table",
+          "title": "Behind a number: ${focus} ${dkey}",
+          "gridPos": {
+            "x": 0,
+            "y": 29,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Severity"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Critical": {
+                            "color": "red",
+                            "index": 0
+                          },
+                          "High": {
+                            "color": "orange",
+                            "index": 1
+                          },
+                          "Medium": {
+                            "color": "dark-yellow",
+                            "index": 2
+                          },
+                          "Low": {
+                            "color": "yellow",
+                            "index": 3
+                          },
+                          "critical": {
+                            "color": "red",
+                            "index": 4
+                          },
+                          "high": {
+                            "color": "orange",
+                            "index": 5
+                          },
+                          "medium": {
+                            "color": "dark-yellow",
+                            "index": 6
+                          },
+                          "low": {
+                            "color": "yellow",
+                            "index": 7
+                          },
+                          "info": {
+                            "color": "blue",
+                            "index": 8
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT * FROM ( SELECT ('External risk')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, CASE WHEN f.has_kev THEN 'KEV' END, f.solution))::text AS \"Detail\", (f.first_found)::timestamptz AS \"When\" FROM fact_vuln_findings_current f WHERE (CASE ${focus:sqlstring} WHEN 'Open external risks' THEN (true) WHEN 'External critical/high' THEN (f.severity IN ('critical','high')) WHEN 'KEV on the internet' THEN (f.has_kev) WHEN 'External SLA breaches' THEN (f.sla_breach) WHEN 'Risks on this asset' THEN (f.source_asset_id IN (SELECT asset_id FROM external_assets WHERE NOT retired AND name = ${dkey:sqlstring})) ELSE false END) AND f.source = 'hadrian' AND f.site_label IN ($site) UNION ALL SELECT ('External risk fixed')::text AS \"What\", (coalesce(f.hostname, f.source_asset_id))::text AS \"Item\", (f.site_label)::text AS \"Site\", (f.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', f.title, f.risk_type, f.solution))::text AS \"Detail\", (f.last_fixed)::timestamptz AS \"When\" FROM vuln_findings f WHERE ${focus:sqlstring} = 'External risks fixed' AND f.source = 'hadrian' AND f.state = 'FIXED' AND f.site_label IN ($site) AND f.last_fixed >= date_trunc('day', '${__from:date}'::timestamptz) AND f.last_fixed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, array_to_string(ips, ', '), 'ports ' || array_to_string(ports, ', ')))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ${focus:sqlstring} = 'External assets' AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+            }
+          ],
+          "description": "What the number you clicked counts. Fixed risks follow the time picker. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        }
+      ]
+    }
+  ]
+}

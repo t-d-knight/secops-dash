@@ -1,0 +1,2083 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_POSTGRESQL",
+      "label": "PostgreSQL",
+      "description": "Postgres datasource pointing at the secops_dashboard database",
+      "type": "datasource",
+      "pluginId": "postgres",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "id": null,
+  "uid": "secops-identity",
+  "title": "Identity",
+  "description": "Falcon Identity Protection account risk, Entra ID risk and MFA, and sign-in activity.",
+  "tags": [
+    "secops",
+    "identity"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1h",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "secops"
+      ],
+      "asDropdown": false,
+      "title": "SecOps",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "type": "query",
+        "label": "Site",
+        "datasource": {
+          "type": "postgres",
+          "uid": "${DS_POSTGRESQL}"
+        },
+        "query": "SELECT site_label FROM dim_site ORDER BY site_label = 'Ungrouped', site_label",
+        "definition": "SELECT site_label FROM dim_site",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Key",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Showing",
+        "hide": 2,
+        "query": "All",
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Account risk from Falcon Identity Protection and Entra ID, MFA and sign-ins: the identity owners' page. Devices are on **Endpoint**. Hover the **i** on any panel for exactly what it counts."
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "Identity risk (Falcon Identity Protection)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Current state from the latest Identity Protection pull; trends from the nightly snapshot. **Enabled** includes accounts whose status is unknown."
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "High-risk accounts",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=High-risk%20accounts&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM identity_entities WHERE NOT retired AND risk_severity = 'high' AND site_label IN ($site)"
+        }
+      ],
+      "description": "Accounts Falcon Identity Protection currently rates high risk."
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Medium-risk accounts",
+      "gridPos": {
+        "x": 4,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Medium-risk%20accounts&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM identity_entities WHERE NOT retired AND risk_severity = 'medium' AND site_label IN ($site)"
+        }
+      ],
+      "description": "Accounts Falcon Identity Protection currently rates medium risk."
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Enabled, password > 1 year",
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Enabled%2C%20password%20%3E%201%20year&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM identity_entities WHERE NOT retired AND enabled AND password_last_change < now() - interval '365 days' AND site_label IN ($site)"
+        }
+      ],
+      "description": "Enabled accounts whose password was last changed over a year ago."
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Enabled accounts",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Enabled%20accounts&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN ($site)"
+        }
+      ],
+      "description": "Enabled (or unknown-status) accounts, all kinds: people, service, mailbox, generic, VPN / remote-app. The denominator for the stale percentages."
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Stale: all enabled accounts",
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 25
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Stale%20enabled%20accounts&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT round(100.0 * count(*) FILTER (WHERE EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) / NULLIF(count(*), 0), 1) FROM identity_entities e WHERE NOT e.retired AND e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN ($site)"
+        }
+      ],
+      "description": "Enabled accounts Falcon Identity flags STALE_ACCOUNT (no recent activity). Disable or confirm still needed."
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Stale: people's main accounts",
+      "gridPos": {
+        "x": 20,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 25
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Stale%20people%27s%20main%20accounts&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT round(100.0 * count(*) FILTER (WHERE EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) / NULLIF(count(*), 0), 1) FROM identity_entities e WHERE NOT e.retired AND e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN ($site) AND COALESCE(e.account_kind, 'human') = 'human' AND e.access_account IS NULL"
+        }
+      ],
+      "description": "As left, for human accounts only, excluding service / mailbox / generic accounts and shared-domain VPN / remote-app second accounts: roughly, staff who've left or moved on."
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Accounts by risk factor",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List the accounts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=With%20this%20risk%20factor&var-dkey=${__data.fields[\"Factor\"]:percentencode}&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT f.factor_type AS \"Factor\", count(DISTINCT f.entity_id) AS \"Accounts\" FROM identity_risk_factors f JOIN identity_entities e ON e.source = f.source AND e.entity_id = f.entity_id WHERE NOT e.retired AND e.site_label IN ($site) GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ],
+      "description": "Accounts carrying each Falcon Identity risk factor right now (one account can have several)."
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Risk factor trend",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, replace(metric, 'factor:', '') AS metric, sum(value) AS value FROM daily_identity_metrics WHERE metric LIKE 'factor:%' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "description": "Accounts per risk factor per day, from the nightly snapshot."
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Stale accounts, % of enabled",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "fillOpacity": 15
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "All enabled accounts"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "People's main accounts"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, round(100.0 * sum(value) FILTER (WHERE metric = 'cat:stale_accounts') / NULLIF(sum(value) FILTER (WHERE metric = 'total:enabled_accounts'), 0), 1) AS \"All enabled accounts\", round(100.0 * sum(value) FILTER (WHERE metric = 'total:stale_people') / NULLIF(sum(value) FILTER (WHERE metric = 'total:enabled_people'), 0), 1) AS \"People's main accounts\" FROM daily_identity_metrics WHERE metric IN ('cat:stale_accounts', 'total:enabled_accounts', 'total:stale_people', 'total:enabled_people') AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1 HAVING sum(value) FILTER (WHERE metric = 'total:enabled_accounts') > 0 ORDER BY 1"
+        }
+      ],
+      "description": "From the nightly identity snapshot (history from 14 Oct 2026, when the enabled-account totals started being recorded)."
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Identity remediation list",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Password age (days)"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(e.upn, e.display_name) AS \"Account\", e.sam_account_name AS \"sAMAccountName\", e.domain AS \"Domain\", e.site_label AS \"Site\", e.risk_severity AS \"Severity\", round(e.risk_score::numeric, 2) AS \"Score\", string_agg(f.factor_type, ', ' ORDER BY f.factor_type) AS \"Risk factors\", e.enabled AS \"Enabled\", round(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400.0) AS \"Password age (days)\", e.ou AS \"OU\" FROM identity_entities e LEFT JOIN identity_risk_factors f ON f.source = e.source AND f.entity_id = e.entity_id WHERE NOT e.retired AND e.site_label IN ($site) AND e.risk_severity IN ('high','medium') GROUP BY e.source, e.entity_id, e.upn, e.display_name, e.sam_account_name, e.domain, e.site_label, e.risk_severity, e.risk_score, e.enabled, e.password_last_change, e.ou ORDER BY e.risk_score DESC NULLS LAST LIMIT 500"
+        }
+      ],
+      "description": "Work list for the service desk (users) and cyber/systems (privileged/service accounts)."
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Entra ID",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Entra ID Protection risk and MFA registration (needs the Entra app registration; empty until the **entra** collector is enabled)."
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Users at risk",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Users%20at%20risk&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM entra_risky_users WHERE site_label IN ($site)"
+        }
+      ],
+      "description": "Users Entra ID Protection currently flags at risk."
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Confirmed compromised",
+      "gridPos": {
+        "x": 4,
+        "y": 37,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Confirmed%20compromised&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM entra_risky_users WHERE risk_state = 'confirmedCompromised' AND site_label IN ($site)"
+        }
+      ],
+      "description": "Users an admin marked confirmed compromised in Entra ID Protection."
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Risk detections (range)",
+      "gridPos": {
+        "x": 8,
+        "y": 37,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Risk%20detections%20%28range%29&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM entra_risk_detections WHERE site_label IN ($site) AND detected_at >= date_trunc('day', '${__from:date}'::timestamptz) AND detected_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day'"
+        }
+      ],
+      "description": "Entra ID Protection risk detections (unfamiliar sign-in, leaked credentials, ...) in the range."
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "MFA registered",
+      "gridPos": {
+        "x": 12,
+        "y": 37,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "green",
+                "value": 95
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Without%20MFA%20registered&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT round(100.0 * count(*) FILTER (WHERE is_mfa_registered) / NULLIF(count(*),0), 1) FROM entra_mfa_registration WHERE site_label IN ($site)"
+        }
+      ],
+      "description": "Share of member users with an MFA method registered (guests excluded)."
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Admins without MFA",
+      "gridPos": {
+        "x": 16,
+        "y": 37,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [
+            {
+              "title": "List what this counts",
+              "url": "/d/secops-identity/?${site:queryparam}&${__url_time_range}&var-focus=Admins%20without%20MFA&var-dkey=&viewPanel=33"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM entra_mfa_registration WHERE is_admin AND NOT is_mfa_registered AND site_label IN ($site)"
+        }
+      ],
+      "description": "Users holding an admin role with no MFA method registered. Should be zero."
+    },
+    {
+      "id": 22,
+      "type": "bargauge",
+      "title": "MFA registration by site",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "green",
+                "value": 95
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT site_label AS \"Site\", round(100.0 * count(*) FILTER (WHERE is_mfa_registered) / NULLIF(count(*),0), 1) AS \"MFA %\" FROM entra_mfa_registration WHERE site_label IN ($site) GROUP BY 1 ORDER BY 2"
+        }
+      ],
+      "description": "Share of member users with MFA registered, per site."
+    },
+    {
+      "id": 23,
+      "type": "table",
+      "title": "Risky users",
+      "gridPos": {
+        "x": 8,
+        "y": 41,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Risk"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT upn AS \"User\", site_label AS \"Site\", risk_level AS \"Risk\", risk_state AS \"State\", risk_detail AS \"Detail\", risk_last_updated AS \"Updated\", tenant AS \"Tenant\" FROM entra_risky_users WHERE site_label IN ($site) ORDER BY CASE risk_level WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, risk_last_updated DESC"
+        }
+      ],
+      "description": "Entra ID Protection's current risky-user list."
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "Recent risk detections",
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Risk"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT detected_at AS \"Detected\", upn AS \"User\", site_label AS \"Site\", risk_event_type AS \"Type\", risk_level AS \"Risk\", risk_state AS \"State\", ip_address AS \"IP\", concat_ws(', ', city, country) AS \"Location\" FROM entra_risk_detections WHERE site_label IN ($site) AND detected_at >= date_trunc('day', '${__from:date}'::timestamptz) AND detected_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' ORDER BY detected_at DESC LIMIT 200"
+        }
+      ],
+      "description": "Entra ID Protection risk detections in the range, newest first."
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Sign-in activity",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 26,
+          "type": "timeseries",
+          "title": "Sign-ins: success vs failure",
+          "gridPos": {
+            "x": 0,
+            "y": 58,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "fillOpacity": 15
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "success"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "high"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "medium"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-yellow"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value FROM azure_log_metrics WHERE query_name = 'signins' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+            }
+          ],
+          "description": "Entra sign-ins per day from Log Analytics."
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "MFA denied",
+          "gridPos": {
+            "x": 12,
+            "y": 58,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "fillOpacity": 15
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "success"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "high"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "medium"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-yellow"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value FROM azure_log_metrics WHERE query_name = 'mfa_failures' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+            }
+          ],
+          "description": "Sign-ins where the user denied or failed the MFA prompt, per day."
+        },
+        {
+          "id": 28,
+          "type": "timeseries",
+          "title": "Legacy authentication by client",
+          "gridPos": {
+            "x": 0,
+            "y": 66,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "fillOpacity": 15
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "success"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "high"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "medium"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-yellow"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value FROM azure_log_metrics WHERE query_name = 'legacy_auth' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+            }
+          ],
+          "description": "Sign-ins using legacy protocols (IMAP, POP, SMTP auth, ...) that can't do MFA, per day."
+        },
+        {
+          "id": 29,
+          "type": "timeseries",
+          "title": "Risky sign-ins",
+          "gridPos": {
+            "x": 12,
+            "y": 66,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "fillOpacity": 15
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "success"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "high"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "medium"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-yellow"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value FROM azure_log_metrics WHERE query_name = 'risky_signins' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+            }
+          ],
+          "description": "Sign-ins Entra rated risky, per day by risk level."
+        },
+        {
+          "id": 30,
+          "type": "timeseries",
+          "title": "Conditional Access blocks",
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "fillOpacity": 15
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failure"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "success"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "high"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "medium"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-yellow"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT snapshot_date::timestamp AS time, dimension AS metric, sum(value) AS value FROM azure_log_metrics WHERE query_name = 'ca_failures' AND site_label IN ($site) AND snapshot_date BETWEEN ('${__from:date}'::timestamptz)::date AND ('${__to:date}'::timestamptz)::date GROUP BY 1, 2 ORDER BY 1"
+            }
+          ],
+          "description": "Sign-ins blocked by a Conditional Access policy, per day."
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 82,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 32,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 83,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Click a tile's number or a bar in **Accounts by risk factor** to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          }
+        },
+        {
+          "id": 33,
+          "type": "table",
+          "title": "Behind a number: ${focus} ${dkey}",
+          "gridPos": {
+            "x": 0,
+            "y": 85,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Severity"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Critical": {
+                            "color": "red",
+                            "index": 0
+                          },
+                          "High": {
+                            "color": "orange",
+                            "index": 1
+                          },
+                          "Medium": {
+                            "color": "dark-yellow",
+                            "index": 2
+                          },
+                          "Low": {
+                            "color": "yellow",
+                            "index": 3
+                          },
+                          "critical": {
+                            "color": "red",
+                            "index": 4
+                          },
+                          "high": {
+                            "color": "orange",
+                            "index": 5
+                          },
+                          "medium": {
+                            "color": "dark-yellow",
+                            "index": 6
+                          },
+                          "low": {
+                            "color": "yellow",
+                            "index": 7
+                          },
+                          "info": {
+                            "color": "blue",
+                            "index": 8
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT * FROM ( SELECT ('Account (Falcon Identity)')::text AS \"What\", (coalesce(e.upn, e.sam_account_name, e.display_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (e.risk_severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', (SELECT string_agg(f.factor_type, ', ' ORDER BY f.factor_type) FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id), 'password ' || floor(EXTRACT(EPOCH FROM now() - e.password_last_change) / 86400) || ' days old', CASE WHEN e.enabled IS FALSE THEN 'disabled' END, e.account_kind))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'High-risk accounts' THEN (e.risk_severity = 'high') WHEN 'Medium-risk accounts' THEN (e.risk_severity = 'medium') WHEN 'Enabled, password > 1 year' THEN (e.enabled AND e.password_last_change < now() - interval '365 days') WHEN 'Enabled accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope') WHEN 'Stale enabled accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Stale people''s main accounts' THEN (e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') AND COALESCE(e.account_kind, 'human') = 'human' AND e.access_account IS NULL) WHEN 'With this risk factor' THEN (EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = ${dkey:sqlstring})) ELSE false END) AND NOT e.retired AND e.site_label IN ($site) UNION ALL SELECT ('User (Entra ID Protection)')::text AS \"What\", (coalesce(upn, display_name))::text AS \"Item\", (site_label)::text AS \"Site\", (risk_level)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', risk_state, risk_detail))::text AS \"Detail\", (risk_last_updated)::timestamptz AS \"When\" FROM entra_risky_users WHERE (${focus:sqlstring} = 'Users at risk' OR (${focus:sqlstring} = 'Confirmed compromised' AND risk_state = 'confirmedCompromised')) AND site_label IN ($site) UNION ALL SELECT ('Entra risk detection')::text AS \"What\", (upn)::text AS \"Item\", (site_label)::text AS \"Site\", (risk_level)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', risk_event_type, risk_state, ip_address, concat_ws(', ', city, country)))::text AS \"Detail\", (detected_at)::timestamptz AS \"When\" FROM entra_risk_detections WHERE ${focus:sqlstring} = 'Risk detections (range)' AND site_label IN ($site) AND detected_at >= date_trunc('day', '${__from:date}'::timestamptz) AND detected_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' UNION ALL SELECT ('User without MFA')::text AS \"What\", (upn)::text AS \"Item\", (site_label)::text AS \"Site\", (CASE WHEN is_admin THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN is_admin THEN 'holds an admin role' END, CASE WHEN is_mfa_capable THEN 'MFA capable' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM entra_mfa_registration WHERE ((${focus:sqlstring} = 'Without MFA registered' AND is_mfa_registered IS NOT TRUE) OR (${focus:sqlstring} = 'Admins without MFA' AND is_admin AND NOT is_mfa_registered)) AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+            }
+          ],
+          "description": "What the number you clicked counts. Ranges follow the time picker. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        }
+      ]
+    }
+  ]
+}

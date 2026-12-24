@@ -272,8 +272,11 @@ sudo dnf install -y grafana && sudo systemctl enable --now grafana-server
 |---|---|
 | `grafana/secops-overview.json` | **SecOps Overview**: site scorecard across every feed, trends, data freshness, site-mapping gaps |
 | `grafana/vuln-dashboard.json` | **Vulnerability Management**: SLA, KEV, EPSS, worst devices, top fixes, MTTR (endpoint + external) |
-| `grafana/secops-endpoint-identity.json` | **Endpoint & Identity**: sensor coverage, alerts, removable media (USB writes/scans), Identity Protection remediation list, Entra risk/MFA, sign-in activity |
-| `grafana/secops-email-external.json` | **Email & External Exposure**: HEC threats, DMARC alignment and failing senders, Hadrian assets and risks |
+| `grafana/secops-endpoint.json` | **Endpoint**: sensor coverage, alerts, removable media (USB writes, scans, blocks) |
+| `grafana/secops-identity.json` | **Identity**: Identity Protection remediation list, Entra risk/MFA, sign-in activity |
+| `grafana/secops-email.json` | **Email**: HEC threats, DMARC alignment and failing senders |
+| `grafana/secops-external.json` | **External exposure**: Hadrian assets and risks |
+| `grafana/secops-endpoint-identity.json`, `grafana/secops-email-external.json` | Pages left at the split dashboards' old uids, linking to the new ones (push never deletes). Delete them in Grafana once nobody lands there |
 | `grafana/secops-published-nat.json` | **Published Services & NAT** (for the network team): what needs doing about each published service (one action each: dead target, load balancer with nothing serving, conflicting or whole-host NAT, scope to review, unused VIP), what's published per server and per service, load balancers; every count opens the services behind it |
 | `grafana/secops-attack-surface.json` | **Attack surface**: published services by scope, unused VIPs, external assets and risks, now and their change over 7 / 30 days (rebuilt from first / last seen, view `attack_surface_items`); what was reduced and what grew in the range, including rules narrowed / widened and hosts made less / more exposed (`attack_surface_changes`, logged by the published_services and asset_exposure collectors as they overwrite); exposed hosts needing work; every count opens the items behind it. The same counts feed the Programme impact scorecard and trend (impact.py; past days: `impact.py --backfill-attack-surface`) |
 | `grafana/secops-servers.json` | **Servers**: days since last confirmed patch, reboot pending, uptime, patch level by build, per-server risk, top missing fixes, applications/database products, disk and load, domain controllers |

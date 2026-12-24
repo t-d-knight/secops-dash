@@ -1955,466 +1955,467 @@
       "id": 30,
       "type": "row",
       "title": "Behind a number",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 71,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 31,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 72,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Click a number above to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
-      }
-    },
-    {
-      "id": 32,
-      "type": "table",
-      "title": "Items behind a number: ${focus} ${dkey}",
-      "gridPos": {
-        "x": 0,
-        "y": 74,
-        "w": 24,
-        "h": 12
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Status"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Removed": {
-                        "color": "green",
-                        "index": 0
-                      },
-                      "Fixed": {
-                        "color": "green",
-                        "index": 1
-                      },
-                      "Gone or archived": {
-                        "color": "green",
-                        "index": 2
-                      },
-                      "Narrowed": {
-                        "color": "green",
-                        "index": 3
-                      },
-                      "Less exposed": {
-                        "color": "green",
-                        "index": 4
-                      },
-                      "Added": {
-                        "color": "orange",
-                        "index": 5
-                      },
-                      "Opened": {
-                        "color": "orange",
-                        "index": 6
-                      },
-                      "Appeared": {
-                        "color": "orange",
-                        "index": 7
-                      },
-                      "Widened": {
-                        "color": "orange",
-                        "index": 8
-                      },
-                      "More exposed": {
-                        "color": "orange",
-                        "index": 9
-                      },
-                      "Live": {
-                        "color": "text",
-                        "index": 10
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Rating"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Unrestricted": {
-                        "color": "red",
-                        "index": 0
-                      },
-                      "Geo-restricted": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Broad": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Strict": {
-                        "color": "text",
-                        "index": 3
-                      },
-                      "WAN only": {
-                        "color": "blue",
-                        "index": 4
-                      },
-                      "Unused": {
-                        "color": "dark-yellow",
-                        "index": 5
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT CASE WHEN i.live THEN 'Live' ELSE CASE i.kind WHEN 'External risk' THEN 'Fixed' WHEN 'External asset' THEN 'Gone or archived' ELSE 'Removed' END END AS \"Status\", i.kind AS \"Kind\", i.item AS \"Item\", i.detail AS \"Detail\", i.rating AS \"Rating\", i.server AS \"Server\", i.team AS \"Team\", i.site_label AS \"Site\", i.opened::date AS \"First seen\", i.closed::date AS \"Gone / fixed\" FROM attack_surface_items i WHERE i.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Now' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND i.live) WHEN 'Changed in 7 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 7) OR (NOT i.live AND i.closed::date >= current_date - 7 AND i.opened::date <= current_date - 7))) WHEN 'Changed in 30 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 30) OR (NOT i.live AND i.closed::date >= current_date - 30 AND i.opened::date <= current_date - 30))) WHEN 'Added in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.opened >= date_trunc('day', '${__from:date}'::timestamptz) AND i.opened < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND i.opened::date > i.history_from)) WHEN 'Removed in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.closed >= date_trunc('day', '${__from:date}'::timestamptz) AND i.closed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day')) ELSE false END ORDER BY i.live, coalesce(i.closed, i.opened) DESC LIMIT 3000"
-        }
-      ],
-      "description": "The items counted in the cell you clicked in How it's moving. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
-    },
-    {
-      "id": 33,
-      "type": "table",
-      "title": "Exposed hosts behind a number: ${focus}",
-      "gridPos": {
-        "x": 0,
-        "y": 86,
-        "w": 24,
-        "h": 12
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Exposure"
-            },
-            "properties": [
+          "id": 31,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 72,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Click a number above to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          }
+        },
+        {
+          "id": 32,
+          "type": "table",
+          "title": "Items behind a number: ${focus} ${dkey}",
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Status"
+                },
+                "properties": [
                   {
-                    "type": "regex",
-                    "options": {
-                      "pattern": "^Public.*",
-                      "result": {
-                        "color": "red",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
                     }
                   },
                   {
-                    "type": "regex",
-                    "options": {
-                      "pattern": "^Possibly public.*",
-                      "result": {
-                        "color": "orange",
-                        "index": 1
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Removed": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "Fixed": {
+                            "color": "green",
+                            "index": 1
+                          },
+                          "Gone or archived": {
+                            "color": "green",
+                            "index": 2
+                          },
+                          "Narrowed": {
+                            "color": "green",
+                            "index": 3
+                          },
+                          "Less exposed": {
+                            "color": "green",
+                            "index": 4
+                          },
+                          "Added": {
+                            "color": "orange",
+                            "index": 5
+                          },
+                          "Opened": {
+                            "color": "orange",
+                            "index": 6
+                          },
+                          "Appeared": {
+                            "color": "orange",
+                            "index": 7
+                          },
+                          "Widened": {
+                            "color": "orange",
+                            "index": 8
+                          },
+                          "More exposed": {
+                            "color": "orange",
+                            "index": 9
+                          },
+                          "Live": {
+                            "color": "text",
+                            "index": 10
+                          }
+                        }
                       }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rating"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
                     }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Unrestricted": {
+                            "color": "red",
+                            "index": 0
+                          },
+                          "Geo-restricted": {
+                            "color": "orange",
+                            "index": 1
+                          },
+                          "Broad": {
+                            "color": "dark-yellow",
+                            "index": 2
+                          },
+                          "Strict": {
+                            "color": "text",
+                            "index": 3
+                          },
+                          "WAN only": {
+                            "color": "blue",
+                            "index": 4
+                          },
+                          "Unused": {
+                            "color": "dark-yellow",
+                            "index": 5
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "KEV"
-            },
-            "properties": [
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT CASE WHEN i.live THEN 'Live' ELSE CASE i.kind WHEN 'External risk' THEN 'Fixed' WHEN 'External asset' THEN 'Gone or archived' ELSE 'Removed' END END AS \"Status\", i.kind AS \"Kind\", i.item AS \"Item\", i.detail AS \"Detail\", i.rating AS \"Rating\", i.server AS \"Server\", i.team AS \"Team\", i.site_label AS \"Site\", i.opened::date AS \"First seen\", i.closed::date AS \"Gone / fixed\" FROM attack_surface_items i WHERE i.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Now' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND i.live) WHEN 'Changed in 7 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 7) OR (NOT i.live AND i.closed::date >= current_date - 7 AND i.opened::date <= current_date - 7))) WHEN 'Changed in 30 days' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND ((i.live AND i.opened::date > current_date - 30) OR (NOT i.live AND i.closed::date >= current_date - 30 AND i.opened::date <= current_date - 30))) WHEN 'Added in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.opened >= date_trunc('day', '${__from:date}'::timestamptz) AND i.opened < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND i.opened::date > i.history_from)) WHEN 'Removed in range' THEN ((CASE ${dkey:sqlstring} WHEN 'Internet-facing published services' THEN 'pub_internet' WHEN '...open to anyone' THEN 'pub_unrestricted' WHEN '...geo-restricted' THEN 'pub_geo' WHEN '...broad sources' THEN 'pub_broad' WHEN '...strict (named sources)' THEN 'pub_strict' WHEN 'Published to the WAN only' THEN 'pub_wan' WHEN 'Unused VIPs' THEN 'pub_unused' WHEN 'External assets (external scan)' THEN 'ext_assets' WHEN 'External risks open' THEN 'ext_open' WHEN '...confirmed' THEN 'ext_confirmed' WHEN '...critical or high' THEN 'ext_crit_high' END) = ANY(i.measures) AND (i.closed >= date_trunc('day', '${__from:date}'::timestamptz) AND i.closed < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day')) ELSE false END ORDER BY i.live, coalesce(i.closed, i.opened) DESC LIMIT 3000"
+            }
+          ],
+          "description": "The items counted in the cell you clicked in How it's moving. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        },
+        {
+          "id": 33,
+          "type": "table",
+          "title": "Exposed hosts behind a number: ${focus}",
+          "gridPos": {
+            "x": 0,
+            "y": 86,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "red",
-                      "value": 1
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Exposure"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
                     }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "regex",
+                        "options": {
+                          "pattern": "^Public.*",
+                          "result": {
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "regex",
+                        "options": {
+                          "pattern": "^Possibly public.*",
+                          "result": {
+                            "color": "orange",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "KEV"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Days since patched"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 36
+                        },
+                        {
+                          "color": "red",
+                          "value": 91
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Days since patched"
-            },
-            "properties": [
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Exposed hosts' THEN (true) WHEN 'Public' THEN (xe.tier = 'Public') WHEN 'With a KEV finding' THEN (coalesce(r.open_kev_count, 0) > 0) WHEN 'With a critical finding' THEN (coalesce(r.open_critical, 0) > 0) WHEN 'Unsupported OS' THEN (coalesce(i.os_is_eol, false)) WHEN 'Not patched in 35+ days' THEN (a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'Sensor silent 7+ days' THEN (a.last_seen < now() - interval '7 days') ELSE false END ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 3000"
+            }
+          ],
+          "description": "The hosts counted in the tile you clicked. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+        },
+        {
+          "id": 34,
+          "type": "table",
+          "title": "Changes behind a number: ${focus}",
+          "gridPos": {
+            "x": 0,
+            "y": 98,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 36
-                    },
-                    {
-                      "color": "red",
-                      "value": 91
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Change"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
                     }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Removed": {
+                            "color": "green",
+                            "index": 0
+                          },
+                          "Fixed": {
+                            "color": "green",
+                            "index": 1
+                          },
+                          "Gone or archived": {
+                            "color": "green",
+                            "index": 2
+                          },
+                          "Narrowed": {
+                            "color": "green",
+                            "index": 3
+                          },
+                          "Less exposed": {
+                            "color": "green",
+                            "index": 4
+                          },
+                          "Added": {
+                            "color": "orange",
+                            "index": 5
+                          },
+                          "Opened": {
+                            "color": "orange",
+                            "index": 6
+                          },
+                          "Appeared": {
+                            "color": "orange",
+                            "index": 7
+                          },
+                          "Widened": {
+                            "color": "orange",
+                            "index": 8
+                          },
+                          "More exposed": {
+                            "color": "orange",
+                            "index": 9
+                          },
+                          "Live": {
+                            "color": "text",
+                            "index": 10
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT c.changed_at::date AS \"Date\", c.change AS \"Change\", c.object_type AS \"Kind\", c.item AS \"Item\", c.attribute AS \"What changed\", c.before AS \"Before\", c.after AS \"After\", c.detail AS \"Detail\", c.server AS \"Server\", tm.teams AS \"Team\", c.site_label AS \"Site\" FROM attack_surface_changes c LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(c.server, '.', 1))) tm ON TRUE WHERE c.site_label IN ($site) AND c.changed_at >= date_trunc('day', '${__from:date}'::timestamptz) AND c.changed_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND c.change = ${focus:sqlstring} ORDER BY c.changed_at DESC, c.item LIMIT 3000"
+            }
+          ],
+          "description": "The changes counted in the tile you clicked, in the selected range. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Host\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", concat_ws(', ', CASE WHEN coalesce(r.open_kev_count, 0) > 0 THEN 'KEV' END, CASE WHEN coalesce(r.open_critical, 0) > 0 THEN 'critical' END, CASE WHEN coalesce(i.os_is_eol, false) THEN 'unsupported OS' END, CASE WHEN a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days' THEN 'not patched 35+ days' END, CASE WHEN a.last_seen < now() - interval '7 days' THEN 'sensor silent' END) AS \"Issues\", r.open_kev_count AS \"KEV\", r.open_critical AS \"Crit\", r.open_high AS \"High\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", a.os_version AS \"OS\", a.last_seen::date AS \"Last seen\", xe.reason AS \"Why exposed\", array_to_string(xe.external_names, ', ') AS \"External names\", tm.teams AS \"Team\", CASE a.product_type WHEN 'domain_controller' THEN 'DC' ELSE initcap(coalesce(a.product_type, '')) END AS \"Type\", a.site_label AS \"Site\" FROM asset_exposure xe JOIN assets a ON a.source = 'falcon' AND NOT a.retired AND a.source_asset_id = xe.aid LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = xe.aid LEFT JOIN host_patch_status p ON p.aid = xe.aid LEFT JOIN host_insights i ON i.aid = xe.aid LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(a.hostname, '.', 1))) tm ON TRUE WHERE (xe.tier <> 'Internal' OR xe.published) AND a.site_label IN ($site) AND CASE ${focus:sqlstring} WHEN 'Exposed hosts' THEN (true) WHEN 'Public' THEN (xe.tier = 'Public') WHEN 'With a KEV finding' THEN (coalesce(r.open_kev_count, 0) > 0) WHEN 'With a critical finding' THEN (coalesce(r.open_critical, 0) > 0) WHEN 'Unsupported OS' THEN (coalesce(i.os_is_eol, false)) WHEN 'Not patched in 35+ days' THEN (a.product_type IN ('server', 'domain_controller') AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'Sensor silent 7+ days' THEN (a.last_seen < now() - interval '7 days') ELSE false END ORDER BY coalesce(r.open_kev_count, 0) DESC, coalesce(r.open_critical, 0) DESC, xe.tier = 'Public' DESC, coalesce(r.open_high, 0) DESC, a.hostname LIMIT 3000"
-        }
-      ],
-      "description": "The hosts counted in the tile you clicked. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
-    },
-    {
-      "id": 34,
-      "type": "table",
-      "title": "Changes behind a number: ${focus}",
-      "gridPos": {
-        "x": 0,
-        "y": 98,
-        "w": 24,
-        "h": 12
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Change"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "Removed": {
-                        "color": "green",
-                        "index": 0
-                      },
-                      "Fixed": {
-                        "color": "green",
-                        "index": 1
-                      },
-                      "Gone or archived": {
-                        "color": "green",
-                        "index": 2
-                      },
-                      "Narrowed": {
-                        "color": "green",
-                        "index": 3
-                      },
-                      "Less exposed": {
-                        "color": "green",
-                        "index": 4
-                      },
-                      "Added": {
-                        "color": "orange",
-                        "index": 5
-                      },
-                      "Opened": {
-                        "color": "orange",
-                        "index": 6
-                      },
-                      "Appeared": {
-                        "color": "orange",
-                        "index": 7
-                      },
-                      "Widened": {
-                        "color": "orange",
-                        "index": 8
-                      },
-                      "More exposed": {
-                        "color": "orange",
-                        "index": 9
-                      },
-                      "Live": {
-                        "color": "text",
-                        "index": 10
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT c.changed_at::date AS \"Date\", c.change AS \"Change\", c.object_type AS \"Kind\", c.item AS \"Item\", c.attribute AS \"What changed\", c.before AS \"Before\", c.after AS \"After\", c.detail AS \"Detail\", c.server AS \"Server\", tm.teams AS \"Team\", c.site_label AS \"Site\" FROM attack_surface_changes c LEFT JOIN LATERAL (SELECT string_agg(DISTINCT trim(tv), ', ') AS teams FROM lm_devices l CROSS JOIN LATERAL unnest(string_to_array(l.team, ',')) tv WHERE NOT l.retired AND trim(tv) <> '' AND l.host_key = lower(split_part(c.server, '.', 1))) tm ON TRUE WHERE c.site_label IN ($site) AND c.changed_at >= date_trunc('day', '${__from:date}'::timestamptz) AND c.changed_at < date_trunc('day', '${__to:date}'::timestamptz) + interval '1 day' AND c.change = ${focus:sqlstring} ORDER BY c.changed_at DESC, c.item LIMIT 3000"
-        }
-      ],
-      "description": "The changes counted in the tile you clicked, in the selected range. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      ]
     }
   ]
 }

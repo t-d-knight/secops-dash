@@ -2124,7 +2124,7 @@ def main() -> int:
           f"rollup: Hadrian risks are Public; daily_exposure_metrics Public = Hadrian ({hadrian_open}) + public "
           f"hosts' findings ({exposed_open}): {pub_open}; dash_asset_risk has exp_tier")
     vd = json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))
-    vp = {p["title"]: p for p in vd["panels"] if p.get("targets")}
+    vp = {p["title"]: p for r in vd["panels"] for p in [r, *r.get("panels", [])] if p.get("targets")}
     tiles = {}
     for ex in EXPOSURES:
         cur.execute(dash_sql(vp["Open findings"]["targets"][0]["rawSql"], ex))
@@ -2331,10 +2331,12 @@ def main() -> int:
             "SLA breach rate": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
             "Share on CISA KEV": f"SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary WHERE {S}"},
          {}),
-        ("secops-endpoint-identity.json", "Behind a number", "Count", 36,
+        ("secops-endpoint.json", "Behind a number", "Count", 25,
          {"People writing to USB", "Drives used", "PCs with a blocked device", "People blocked"},
          {"Data to removable media", "Median time to close (range)"}, {
-            "Sensor coverage": f"SELECT count(*) FROM assets WHERE NOT retired AND NOT managed AND {S}",
+            "Sensor coverage": f"SELECT count(*) FROM assets WHERE NOT retired AND NOT managed AND {S}"},
+         {"Top tactics (range)": ("Alerts", "Crit/High")}),
+        ("secops-identity.json", "Behind a number", "Count", 11, set(), set(), {
             "Stale: all enabled accounts": "SELECT count(*) FROM identity_entities e WHERE NOT e.retired AND "
                 "e.enabled IS NOT FALSE AND COALESCE(e.account_kind, 'human') <> 'out_of_scope' AND e.site_label IN "
                 "($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id "
@@ -2344,13 +2346,15 @@ def main() -> int:
                 "AND e.site_label IN ($site) AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = "
                 "e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')",
             "MFA registered": f"SELECT count(*) FROM entra_mfa_registration WHERE is_mfa_registered IS NOT TRUE AND {S}"},
-         {"Top tactics (range)": ("Alerts", "Crit/High"), "Accounts by risk factor": ("Accounts",)}),
-        ("secops-email-external.json", "Behind a number", "Count", 19, set(), set(), {
+         {"Accounts by risk factor": ("Accounts",)}),
+        ("secops-email.json", "Behind a number", "Count", 13, set(), set(), {
             "DMARC pass": f"SELECT coalesce(sum(messages - dmarc_pass), 0) FROM dmarc_daily WHERE {S} AND {rd}",
             "SPF aligned": f"SELECT coalesce(sum(messages - spf_aligned), 0) FROM dmarc_daily WHERE {S} AND {rd}",
             "DKIM aligned": f"SELECT coalesce(sum(messages - dkim_aligned), 0) FROM dmarc_daily WHERE {S} AND {rd}"},
          {"Top sending domains (threats)": ("Events",), "Top sending domains (bulk / graymail)": ("Events",),
-          "Domains": ("Messages",), "Top failing sources": ("Failed msgs",), "External asset inventory": ("Open risks",)}),
+          "Domains": ("Messages",), "Top failing sources": ("Failed msgs",)}),
+        ("secops-external.json", "Behind a number", "Count", 6, set(), set(), {},
+         {"External asset inventory": ("Open risks",)}),
         ("secops-worklist.json", "Behind a number", "Count", 19, set(), set(), {
             "Vulnerability assessment coverage": f"SELECT count(*) FROM ({bd.ACTIVE_HOSTS}) a WHERE a.{S} "
                                                  f"AND NOT {bd.ASSESSED_A}"},
@@ -2408,6 +2412,15 @@ def main() -> int:
         if tables:
             check(cells and not cmism, f"{fname}: linked table cells list what they count ({cells} cells, "
                                        f"mismatches {cmism[:6]})")
+
+    # Split dashboards: the old uid stays, as a page linking to the new ones, out of the SecOps menu
+    for old, new_uids in (("secops-endpoint-identity", ("secops-endpoint", "secops-identity")),
+                          ("secops-email-external", ("secops-email", "secops-external"))):
+        d = json.load(open(os.path.join(ROOT, "grafana", old + ".json")))
+        text = " ".join(p.get("options", {}).get("content", "") for p in d["panels"])
+        live = {json.load(open(os.path.join(ROOT, "grafana", u + ".json")))["uid"] for u in new_uids}
+        check(d["uid"] == old and "secops" not in d["tags"] and all(f"/d/{u}/" in text for u in new_uids)
+              and live == set(new_uids), f"{old} is a moved page linking to {', '.join(new_uids)}")
 
     # Top patches: Assets / Findings link by the fix's key (titles repeat across fixes); every site, as the table
     vp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))["panels"]))

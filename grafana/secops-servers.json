@@ -154,612 +154,613 @@
     {
       "id": 3,
       "type": "row",
-      "title": "Patching",
-      "collapsed": false,
+      "title": "Patching (days since Falcon confirmed a patch)",
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 4,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 4,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Monthly patching means anything past **35 days** has missed a cycle. **Reboot pending** = installed but not yet applied. Falcon's patch tracking starts 2 Sep 2025, so the longest figure (~400+ days) means nothing confirmed since then -- it may be longer."
-      }
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Servers (active 7d)",
-      "gridPos": {
-        "x": 0,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
+      "panels": [
+        {
+          "id": 4,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 5,
+            "w": 24,
+            "h": 2
           },
-          "color": {
-            "mode": "thresholds"
+          "options": {
+            "mode": "markdown",
+            "content": "For patch groups, deadlines and who is overdue, use **Server patch compliance**: this row is Falcon's own days-since-patch view. Monthly patching means anything past **35 days** has missed a cycle. **Reboot pending** = installed but not yet applied. Falcon's patch tracking starts 2 Sep 2025, so the longest figure (~400+ days) means nothing confirmed since then -- it may be longer."
           }
         },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END"
-        }
-      ],
-      "description": "Servers and domain controllers with a Falcon sensor seen in the last 7 days."
-    },
-    {
-      "id": 6,
-      "type": "stat",
-      "title": "Not patched 35+ days",
-      "gridPos": {
-        "x": 4,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 25
-              }
-            ]
+          "id": 5,
+          "type": "stat",
+          "title": "Servers (active 7d)",
+          "gridPos": {
+            "x": 0,
+            "y": 7,
+            "w": 4,
+            "h": 4
           },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.last_patch_confirmed < now() - interval '35 days'"
-        }
-      ],
-      "description": "Servers whose last patch Falcon confirmed was more than 35 days ago: they've missed at least one monthly cycle."
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Not patched 90+ days",
-      "gridPos": {
-        "x": 8,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
-            ]
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
           },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.last_patch_confirmed < now() - interval '90 days'"
-        }
-      ],
-      "description": "Servers with no confirmed patch in 90+ days: three or more monthly cycles missed."
-    },
-    {
-      "id": 8,
-      "type": "stat",
-      "title": "Reboot pending",
-      "gridPos": {
-        "x": 12,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.reboot_required"
-        }
-      ],
-      "description": "Patched but waiting on a restart before the patch takes effect."
-    },
-    {
-      "id": 9,
-      "type": "stat",
-      "title": "Up 35+ days",
-      "gridPos": {
-        "x": 16,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 25
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.last_reboot < now() - interval '35 days'"
-        }
-      ],
-      "description": "Servers not restarted in 35+ days. Windows cumulative updates need a restart, so long uptime usually means patches installed but not applied."
-    },
-    {
-      "id": 10,
-      "type": "stat",
-      "title": "Unsupported OS",
-      "gridPos": {
-        "x": 20,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND i.os_is_eol"
-        }
-      ],
-      "description": "Servers on an operating system the vendor no longer patches."
-    },
-    {
-      "id": 11,
-      "type": "bargauge",
-      "title": "Days since last confirmed patch",
-      "gridPos": {
-        "x": 0,
-        "y": 11,
-        "w": 8,
-        "h": 8
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "orange",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "showUnfilled": true,
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT band AS \"Last patched\", count(*) AS \"Servers\" FROM ( SELECT CASE WHEN p.last_patch_confirmed IS NULL THEN '6 never / unknown' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 7 THEN '1 within 7 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 35 THEN '2 8-35 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 90 THEN '3 36-90 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 180 THEN '4 91-180 days' ELSE '5 over 180 days' END AS band FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END) x GROUP BY band ORDER BY band"
-        }
-      ],
-      "description": "Servers by how long since Falcon last confirmed a patch installed."
-    },
-    {
-      "id": 12,
-      "type": "table",
-      "title": "Patching by OS version",
-      "gridPos": {
-        "x": 8,
-        "y": 11,
-        "w": 16,
-        "h": 8
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Median days since patched"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-GrYlRd"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END"
+            }
+          ],
+          "description": "Servers and domain controllers with a Falcon sensor seen in the last 7 days."
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Not patched 35+ days",
+          "gridPos": {
+            "x": 4,
+            "y": 7,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 25
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.last_patch_confirmed < now() - interval '35 days'"
+            }
+          ],
+          "description": "Servers whose last patch Falcon confirmed was more than 35 days ago: they've missed at least one monthly cycle."
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "Not patched 90+ days",
+          "gridPos": {
+            "x": 8,
+            "y": 7,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 10
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.last_patch_confirmed < now() - interval '90 days'"
+            }
+          ],
+          "description": "Servers with no confirmed patch in 90+ days: three or more monthly cycles missed."
+        },
+        {
+          "id": 8,
+          "type": "stat",
+          "title": "Reboot pending",
+          "gridPos": {
+            "x": 12,
+            "y": 7,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 10
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND p.reboot_required"
+            }
+          ],
+          "description": "Patched but waiting on a restart before the patch takes effect."
+        },
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "Up 35+ days",
+          "gridPos": {
+            "x": 16,
+            "y": 7,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 25
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.last_reboot < now() - interval '35 days'"
+            }
+          ],
+          "description": "Servers not restarted in 35+ days. Windows cumulative updates need a restart, so long uptime usually means patches installed but not applied."
+        },
+        {
+          "id": 10,
+          "type": "stat",
+          "title": "Unsupported OS",
+          "gridPos": {
+            "x": 20,
+            "y": 7,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 10
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND i.os_is_eol"
+            }
+          ],
+          "description": "Servers on an operating system the vendor no longer patches."
+        },
+        {
+          "id": 11,
+          "type": "bargauge",
+          "title": "Days since last confirmed patch",
+          "gridPos": {
+            "x": 0,
+            "y": 11,
+            "w": 8,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "orange",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "showUnfilled": true,
+            "reduceOptions": {
+              "values": true,
+              "calcs": [],
+              "fields": ""
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT band AS \"Last patched\", count(*) AS \"Servers\" FROM ( SELECT CASE WHEN p.last_patch_confirmed IS NULL THEN '6 never / unknown' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 7 THEN '1 within 7 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 35 THEN '2 8-35 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 90 THEN '3 36-90 days' WHEN floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int <= 180 THEN '4 91-180 days' ELSE '5 over 180 days' END AS band FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END) x GROUP BY band ORDER BY band"
+            }
+          ],
+          "description": "Servers by how long since Falcon last confirmed a patch installed."
+        },
+        {
+          "id": 12,
+          "type": "table",
+          "title": "Patching by OS version",
+          "gridPos": {
+            "x": 8,
+            "y": 11,
+            "w": 16,
+            "h": 8
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Median days since patched"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "continuous-GrYlRd"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "fieldMinMax",
+                    "value": true
                   }
                 ]
               },
               {
-                "id": "fieldMinMax",
-                "value": true
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Servers"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Servers"
+                },
+                "properties": [
                   {
-                    "title": "List these servers (on this os)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS&viewPanel=23"
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS&viewPanel=23"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Not patched 35+ d"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os, not patched 35+ days)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20not%20patched%2035%2B%20days&viewPanel=23"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "90+ d"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os, not patched 90+ days)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20not%20patched%2090%2B%20days&viewPanel=23"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Reboot pending"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os, reboot pending)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20reboot%20pending&viewPanel=23"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Up 35+ d"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os, up 35+ days)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20up%2035%2B%20days&viewPanel=23"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "No patch data"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "List these servers (on this os, no patch data)",
+                        "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20no%20patch%20data&viewPanel=23"
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Not patched 35+ d"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "List these servers (on this os, not patched 35+ days)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20not%20patched%2035%2B%20days&viewPanel=23"
-                  }
-                ]
-              }
-            ]
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "90+ d"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "List these servers (on this os, not patched 90+ days)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20not%20patched%2090%2B%20days&viewPanel=23"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Reboot pending"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "List these servers (on this os, reboot pending)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20reboot%20pending&viewPanel=23"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Up 35+ d"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "List these servers (on this os, up 35+ days)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20up%2035%2B%20days&viewPanel=23"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "No patch data"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "List these servers (on this os, no patch data)",
-                    "url": "/d/secops-servers/?${site:queryparam}&var-dkey=${__data.fields[\"OS\"]:percentencode}&var-focus=On%20this%20OS%2C%20no%20patch%20data&viewPanel=23"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.os_version AS \"OS\", count(*) AS \"Servers\", percentile_disc(0.5) WITHIN GROUP (ORDER BY floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int) AS \"Median days since patched\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '35 days') AS \"Not patched 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '90 days') AS \"90+ d\", count(*) FILTER (WHERE p.reboot_required) AS \"Reboot pending\", count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS \"Up 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed IS NULL) AS \"No patch data\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END GROUP BY 1 ORDER BY 2 DESC"
+            }
+          ],
+          "description": "Per OS version: how long since its servers were patched, how many have missed a cycle, are waiting on a reboot or have no patch data (Falcon's patch status covers Windows). The exact build per server is in the Servers table."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.os_version AS \"OS\", count(*) AS \"Servers\", percentile_disc(0.5) WITHIN GROUP (ORDER BY floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int) AS \"Median days since patched\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '35 days') AS \"Not patched 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed < now() - interval '90 days') AS \"90+ d\", count(*) FILTER (WHERE p.reboot_required) AS \"Reboot pending\", count(*) FILTER (WHERE a.last_reboot < now() - interval '35 days') AS \"Up 35+ d\", count(*) FILTER (WHERE p.last_patch_confirmed IS NULL) AS \"No patch data\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END GROUP BY 1 ORDER BY 2 DESC"
-        }
-      ],
-      "description": "Per OS version: how long since its servers were patched, how many have missed a cycle, are waiting on a reboot or have no patch data (Falcon's patch status covers Windows). The exact build per server is in the Servers table."
+      ]
     },
     {
       "id": 13,
@@ -1439,654 +1440,658 @@
       "id": 21,
       "type": "row",
       "title": "Servers behind a number",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 58,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 22,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 59,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Click a count in **Patching by OS version**, **Top missing fixes** or **Applications on servers** to list the servers it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
-      }
-    },
-    {
-      "id": 23,
-      "type": "table",
-      "title": "Servers behind a number: ${focus} ${dkey}",
-      "gridPos": {
-        "x": 0,
-        "y": 61,
-        "w": 24,
-        "h": 12
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Days since patched"
-            },
-            "properties": [
+      "panels": [
+        {
+          "id": 22,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 59,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Click a count in **Patching by OS version**, **Top missing fixes** or **Applications on servers** to list the servers it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          }
+        },
+        {
+          "id": 23,
+          "type": "table",
+          "title": "Servers behind a number: ${focus} ${dkey}",
+          "gridPos": {
+            "x": 0,
+            "y": 61,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 36
-                    },
-                    {
-                      "color": "red",
-                      "value": 91
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Days since patched"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 36
+                        },
+                        {
+                          "color": "red",
+                          "value": 91
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "KEV"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "KEV"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "red",
-                      "value": 1
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS \"Type\", a.last_seen::date AS \"Last seen\", a.ous[1] AS \"OU\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND CASE ${focus:sqlstring} WHEN 'On this OS' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring}) WHEN 'On this OS, not patched 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'On this OS, not patched 90+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '90 days') WHEN 'On this OS, reboot pending' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.reboot_required) WHEN 'On this OS, up 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND a.last_reboot < now() - interval '35 days') WHEN 'On this OS, no patch data' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed IS NULL) WHEN 'Missing this fix' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${dkey:sqlstring})) WHEN 'Running this product' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.product_family = ${dkey:sqlstring})) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST LIMIT 3000"
+            }
+          ],
+          "description": "The servers counted in the cell you clicked. Opened directly it's empty: click a count above. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", a.os_version AS \"OS\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", p.pending_patches AS \"Pending patches\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END AS \"Exposure\", CASE WHEN a.product_type = 'domain_controller' THEN 'DC' ELSE i.form_factor END AS \"Type\", a.last_seen::date AS \"Last seen\", a.ous[1] AS \"OU\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND CASE ${focus:sqlstring} WHEN 'On this OS' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring}) WHEN 'On this OS, not patched 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '35 days') WHEN 'On this OS, not patched 90+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed < now() - interval '90 days') WHEN 'On this OS, reboot pending' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.reboot_required) WHEN 'On this OS, up 35+ days' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND a.last_reboot < now() - interval '35 days') WHEN 'On this OS, no patch data' THEN (a.last_seen > now() - interval '7 days' AND coalesce(a.os_version, '') = ${dkey:sqlstring} AND p.last_patch_confirmed IS NULL) WHEN 'Missing this fix' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.fix_title = ${dkey:sqlstring})) WHEN 'Running this product' THEN (EXISTS (SELECT 1 FROM vuln_findings vf WHERE vf.source = 'falcon_spotlight' AND vf.source_asset_id = a.source_asset_id AND vf.state IN ('OPEN','REOPENED') AND vf.severity IN ('critical','high') AND vf.product_family = ${dkey:sqlstring})) ELSE false END ORDER BY r.open_kev_count DESC NULLS LAST, r.open_critical DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST LIMIT 3000"
-        }
-      ],
-      "description": "The servers counted in the cell you clicked. Opened directly it's empty: click a count above. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      ]
     },
     {
       "id": 24,
       "type": "row",
       "title": "Capacity and health",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 73,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 25,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 74,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "From Falcon's system insights (refreshed nightly): disk is the fullest reported volume, CPU and memory are Falcon's recent averages."
-      }
-    },
-    {
-      "id": 26,
-      "type": "table",
-      "title": "Disk 85%+ full",
-      "gridPos": {
-        "x": 0,
-        "y": 76,
-        "w": 11,
-        "h": 9
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Disk %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 85
-                    },
-                    {
-                      "color": "red",
-                      "value": 95
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", i.disk_used_pct AS \"Disk %\", i.disk_free_gb AS \"Free GB\", i.disk_total_gb AS \"Total GB\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND i.disk_used_pct >= 85 ORDER BY i.disk_used_pct DESC LIMIT 200"
-        }
-      ],
-      "description": "Servers with a disk 85% or more used, per Falcon's latest system insights."
-    },
-    {
-      "id": 27,
-      "type": "table",
-      "title": "Busy servers",
-      "gridPos": {
-        "x": 11,
-        "y": 76,
-        "w": 13,
-        "h": 9
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "CPU avg %"
-            },
-            "properties": [
+          "id": 25,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "From Falcon's system insights (refreshed nightly): disk is the fullest reported volume, CPU and memory are Falcon's recent averages."
+          }
+        },
+        {
+          "id": 26,
+          "type": "table",
+          "title": "Disk 85%+ full",
+          "gridPos": {
+            "x": 0,
+            "y": 76,
+            "w": 11,
+            "h": 9
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 70
-                    },
-                    {
-                      "color": "red",
-                      "value": 90
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk %"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 85
+                        },
+                        {
+                          "color": "red",
+                          "value": 95
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Mem avg %"
-            },
-            "properties": [
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", i.disk_used_pct AS \"Disk %\", i.disk_free_gb AS \"Free GB\", i.disk_total_gb AS \"Total GB\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND i.disk_used_pct >= 85 ORDER BY i.disk_used_pct DESC LIMIT 200"
+            }
+          ],
+          "description": "Servers with a disk 85% or more used, per Falcon's latest system insights."
+        },
+        {
+          "id": 27,
+          "type": "table",
+          "title": "Busy servers",
+          "gridPos": {
+            "x": 11,
+            "y": 76,
+            "w": 13,
+            "h": 9
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 90
-                    },
-                    {
-                      "color": "red",
-                      "value": 95
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "CPU avg %"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 70
+                        },
+                        {
+                          "color": "red",
+                          "value": 90
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Mem avg %"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 90
+                        },
+                        {
+                          "color": "red",
+                          "value": 95
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", i.cpu_avg_pct AS \"CPU avg %\", i.cpu_max_pct AS \"CPU max %\", i.mem_avg_pct AS \"Mem avg %\", round(i.mem_total_mb / 1024)::int AS \"RAM GB\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND (i.cpu_avg_pct >= 70 OR i.mem_avg_pct >= 90) ORDER BY greatest(i.cpu_avg_pct, i.mem_avg_pct) DESC LIMIT 200"
+            }
+          ],
+          "description": "Highest average CPU or memory use, per Falcon's system insights."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"Server\", a.site_label AS \"Site\", i.cpu_avg_pct AS \"CPU avg %\", i.cpu_max_pct AS \"CPU max %\", i.mem_avg_pct AS \"Mem avg %\", round(i.mem_total_mb / 1024)::int AS \"RAM GB\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND (i.cpu_avg_pct >= 70 OR i.mem_avg_pct >= 90) ORDER BY greatest(i.cpu_avg_pct, i.mem_avg_pct) DESC LIMIT 200"
-        }
-      ],
-      "description": "Highest average CPU or memory use, per Falcon's system insights."
+      ]
     },
     {
       "id": 28,
       "type": "row",
       "title": "Domain controllers",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 85,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 29,
-      "type": "table",
-      "title": "Domain controllers",
-      "gridPos": {
-        "x": 0,
-        "y": 86,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Days since patched"
-            },
-            "properties": [
+      "panels": [
+        {
+          "id": 29,
+          "type": "table",
+          "title": "Domain controllers",
+          "gridPos": {
+            "x": 0,
+            "y": 86,
+            "w": 24,
+            "h": 10
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 36
-                    },
-                    {
-                      "color": "red",
-                      "value": 91
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Days since patched"
+                },
+                "properties": [
                   {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "orange",
+                          "value": 36
+                        },
+                        {
+                          "color": "red",
+                          "value": 91
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "KEV"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "thresholds"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "transparent",
+                            "index": 0
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "KEV"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "transparent",
-                      "value": null
-                    },
-                    {
-                      "color": "red",
-                      "value": 1
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "color": "transparent",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT a.hostname AS \"DC\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", i.os_is_eol AS \"Unsupported OS\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.product_type = 'domain_controller' ORDER BY i.os_is_eol DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST"
+            }
+          ],
+          "description": "Every domain controller: the servers whose compromise is everyone's compromise."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT a.hostname AS \"DC\", a.site_label AS \"Site\", a.os_version AS \"OS\", a.kernel_version AS \"Build\", floor(EXTRACT(EPOCH FROM now() - p.last_patch_confirmed) / 86400)::int AS \"Days since patched\", p.reboot_required AS \"Reboot pending\", floor(EXTRACT(EPOCH FROM now() - a.last_reboot) / 86400)::int AS \"Days up\", r.open_critical AS \"Crit\", r.open_high AS \"High\", r.open_kev_count AS \"KEV\", i.os_is_eol AS \"Unsupported OS\" FROM assets a LEFT JOIN host_patch_status p ON p.aid = a.source_asset_id LEFT JOIN host_insights i ON i.aid = a.source_asset_id LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = a.source_asset_id LEFT JOIN asset_exposure xe ON xe.aid = a.source_asset_id WHERE a.source = 'falcon' AND NOT a.retired AND a.product_type IN ('server','domain_controller') AND a.last_seen > now() - interval '7 days' AND a.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN coalesce(xe.tier, 'Internal') = 'Public' WHEN 'exposed' THEN coalesce(xe.tier, 'Internal') IN ('Public', 'Possibly public') WHEN 'published' THEN coalesce(xe.published, false) ELSE TRUE END AND a.product_type = 'domain_controller' ORDER BY i.os_is_eol DESC NULLS LAST, p.last_patch_confirmed NULLS FIRST"
-        }
-      ],
-      "description": "Every domain controller: the servers whose compromise is everyone's compromise."
+      ]
     },
     {
       "id": 30,
       "type": "row",
       "title": "No sensor",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 96,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 31,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 97,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Machines Falcon Discover found that are confirmed real and in use but have no sensor: not patch-tracked, not scanned, not protected, so they're in none of the panels above. Network-only devices (unconfirmed) are on the Endpoint & Identity dashboard."
-      }
-    },
-    {
-      "id": 32,
-      "type": "table",
-      "title": "Servers with no sensor",
-      "gridPos": {
-        "x": 0,
-        "y": 99,
-        "w": 24,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Name\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", site_label AS \"Site\", os_version AS \"OS\", last_seen::date AS \"Last AD logon\", ad_created::date AS \"AD account created\", array_to_string(ips, ', ') AS \"IPs\", description AS \"AD description\", ous[1] AS \"OU\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 ELSE 3 END, site_label, hostname"
+          "id": 31,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 97,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Machines Falcon Discover found that are confirmed real and in use but have no sensor: not patch-tracked, not scanned, not protected, so they're in none of the panels above. Network-only devices (unconfirmed) are on the Endpoint dashboard."
+          }
+        },
+        {
+          "id": 32,
+          "type": "table",
+          "title": "Servers with no sensor",
+          "gridPos": {
+            "x": 0,
+            "y": 99,
+            "w": 24,
+            "h": 10
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT COALESCE(hostname, '(no hostname)') AS \"Name\", CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(discovery_class, 'unclassified') END AS \"Class\", site_label AS \"Site\", os_version AS \"OS\", last_seen::date AS \"Last AD logon\", ad_created::date AS \"AD account created\", array_to_string(ips, ', ') AS \"IPs\", description AS \"AD description\", ous[1] AS \"OU\" FROM assets WHERE source = 'falcon_unmanaged' AND NOT retired AND site_label IN ($site) AND discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'cloud_no_sensor') ORDER BY CASE discovery_class WHEN 'domain_controller_no_sensor' THEN 1 WHEN 'server_no_sensor' THEN 2 ELSE 3 END, site_label, hostname"
+            }
+          ],
+          "description": "DCs and Windows servers with an enabled AD account that logged on in the last 60 days, plus cloud instances, that have no Falcon sensor. Install one, or record why not. Classified by collectors/falcon_hosts.py."
         }
-      ],
-      "description": "DCs and Windows servers with an enabled AD account that logged on in the last 60 days, plus cloud instances, that have no Falcon sensor. Install one, or record why not. Classified by collectors/falcon_hosts.py."
+      ]
     }
   ]
 }

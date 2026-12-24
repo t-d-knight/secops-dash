@@ -2262,85 +2262,86 @@
     {
       "id": 44,
       "type": "row",
-      "title": "Identity site mapping",
-      "collapsed": false,
+      "title": "Identity site mapping (config work)",
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 118,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 45,
-      "type": "table",
-      "title": "Identities in Ungrouped, by domain and OU",
-      "gridPos": {
-        "x": 0,
-        "y": 119,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT COALESCE(domain, '(none)') AS \"Domain\", COALESCE(NULLIF(split_part(ou, ',', 1), ''), '(none)') AS \"OU (first part)\", count(*) AS \"Identities\", count(*) FILTER (WHERE enabled) AS \"Enabled\" FROM identity_entities WHERE NOT retired AND site_label = 'Ungrouped' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200"
-        }
-      ],
-      "description": "Ignores the Site filter. Each row is a mapping rule waiting to be written: add the domain or OU fragment to the right site in config.yaml."
-    },
-    {
-      "id": 46,
-      "type": "table",
-      "title": "Identities per site",
-      "gridPos": {
-        "x": 12,
-        "y": 119,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
-        }
-      },
-      "targets": [
+          "id": 45,
+          "type": "table",
+          "title": "Identities in Ungrouped, by domain and OU",
+          "gridPos": {
+            "x": 0,
+            "y": 119,
+            "w": 12,
+            "h": 10
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT COALESCE(domain, '(none)') AS \"Domain\", COALESCE(NULLIF(split_part(ou, ',', 1), ''), '(none)') AS \"OU (first part)\", count(*) AS \"Identities\", count(*) FILTER (WHERE enabled) AS \"Enabled\" FROM identity_entities WHERE NOT retired AND site_label = 'Ungrouped' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200"
+            }
+          ],
+          "description": "Ignores the Site filter. Each row is a mapping rule waiting to be written: add the domain or OU fragment to the right site in config.yaml."
+        },
         {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT s.site_label AS \"Site\", count(e.entity_id) AS \"Identities\", count(e.entity_id) FILTER (WHERE e.enabled) AS \"Enabled\" FROM dim_site s LEFT JOIN identity_entities e ON e.site_label = s.site_label AND NOT e.retired GROUP BY 1 ORDER BY 2 DESC"
+          "id": 46,
+          "type": "table",
+          "title": "Identities per site",
+          "gridPos": {
+            "x": 12,
+            "y": 119,
+            "w": 12,
+            "h": 10
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT s.site_label AS \"Site\", count(e.entity_id) AS \"Identities\", count(e.entity_id) FILTER (WHERE e.enabled) AS \"Enabled\" FROM dim_site s LEFT JOIN identity_entities e ON e.site_label = s.site_label AND NOT e.retired GROUP BY 1 ORDER BY 2 DESC"
+            }
+          ],
+          "description": "A site with far fewer identities than staff is a sign its accounts are landing in Ungrouped (or another site)."
         }
-      ],
-      "description": "A site with far fewer identities than staff is a sign its accounts are landing in Ungrouped (or another site)."
+      ]
     },
     {
       "id": 47,
@@ -2939,125 +2940,126 @@
       "id": 58,
       "type": "row",
       "title": "Behind a number",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 160,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 59,
-      "type": "text",
-      "title": "",
-      "gridPos": {
-        "x": 0,
-        "y": 161,
-        "w": 24,
-        "h": 2
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Click a tile's number, a count in **Coverage by site**, **Unmanaged assets by class**, **Network devices by MAC vendor**, the Hadrian triage queue or the access-account **By site** table, or a detection-type bar, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
-      }
-    },
-    {
-      "id": 60,
-      "type": "table",
-      "title": "Behind a number: ${focus} ${dkey}",
-      "gridPos": {
-        "x": 0,
-        "y": 163,
-        "w": 24,
-        "h": 12
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "${DS_POSTGRESQL}"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Severity"
-            },
-            "properties": [
+      "panels": [
+        {
+          "id": 59,
+          "type": "text",
+          "title": "",
+          "gridPos": {
+            "x": 0,
+            "y": 161,
+            "w": 24,
+            "h": 2
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "Click a tile's number, a count in **Coverage by site**, **Unmanaged assets by class**, **Network devices by MAC vendor**, the Hadrian triage queue or the access-account **By site** table, or a detection-type bar, to list what it counts here, full screen. Esc goes back. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          }
+        },
+        {
+          "id": 60,
+          "type": "table",
+          "title": "Behind a number: ${focus} ${dkey}",
+          "gridPos": {
+            "x": 0,
+            "y": 163,
+            "w": 24,
+            "h": 12
+          },
+          "datasource": {
+            "type": "postgres",
+            "uid": "${DS_POSTGRESQL}"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
+                "matcher": {
+                  "id": "byName",
+                  "options": "Severity"
+                },
+                "properties": [
                   {
-                    "type": "value",
-                    "options": {
-                      "Critical": {
-                        "color": "red",
-                        "index": 0
-                      },
-                      "High": {
-                        "color": "orange",
-                        "index": 1
-                      },
-                      "Medium": {
-                        "color": "dark-yellow",
-                        "index": 2
-                      },
-                      "Low": {
-                        "color": "yellow",
-                        "index": 3
-                      },
-                      "critical": {
-                        "color": "red",
-                        "index": 4
-                      },
-                      "high": {
-                        "color": "orange",
-                        "index": 5
-                      },
-                      "medium": {
-                        "color": "dark-yellow",
-                        "index": 6
-                      },
-                      "low": {
-                        "color": "yellow",
-                        "index": 7
-                      },
-                      "info": {
-                        "color": "blue",
-                        "index": 8
-                      }
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
                     }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "Critical": {
+                            "color": "red",
+                            "index": 0
+                          },
+                          "High": {
+                            "color": "orange",
+                            "index": 1
+                          },
+                          "Medium": {
+                            "color": "dark-yellow",
+                            "index": 2
+                          },
+                          "Low": {
+                            "color": "yellow",
+                            "index": 3
+                          },
+                          "critical": {
+                            "color": "red",
+                            "index": 4
+                          },
+                          "high": {
+                            "color": "orange",
+                            "index": 5
+                          },
+                          "medium": {
+                            "color": "dark-yellow",
+                            "index": 6
+                          },
+                          "low": {
+                            "color": "yellow",
+                            "index": 7
+                          },
+                          "info": {
+                            "color": "blue",
+                            "index": 8
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "footer": {
-          "show": false
+          },
+          "options": {
+            "showHeader": true,
+            "footer": {
+              "show": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT * FROM ( SELECT (CASE product WHEN 'idp' THEN 'Identity detection' WHEN 'overwatch' THEN 'OverWatch' ELSE product END)::text AS \"What\", (coalesce(user_name, hostname, alert_id))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', name, hostname, status))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM security_alerts WHERE (CASE ${focus:sqlstring} WHEN 'Identity: high' THEN (product = 'idp' AND severity IN ('critical','high')) WHEN 'Identity: medium' THEN (product = 'idp' AND severity = 'medium') WHEN 'Identity: low' THEN (product = 'idp' AND severity = 'low') WHEN 'OverWatch open' THEN (product = 'overwatch') WHEN 'Open identity detections of this type' THEN (product = 'idp' AND severity <> 'info' AND name = ${dkey:sqlstring}) ELSE false END) AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) UNION ALL SELECT ('Active host')::text AS \"What\", (a.hostname)::text AS \"Item\", (a.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id) THEN 'no vulnerability data' END))::text AS \"Detail\", (a.last_seen)::timestamptz AS \"When\" FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a WHERE (${focus:sqlstring} = 'Active managed hosts' OR (${focus:sqlstring} = 'Active hosts not assessed' AND NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id))) AND a.site_label IN ($site) UNION ALL SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)'))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'broken: machine still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END END, x.mac_vendor, x.description))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'Missing a sensor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor')) WHEN 'Hosts in Ungrouped' THEN (x.site_label = 'Ungrouped') WHEN 'Unmanaged of this class' THEN (x.source = 'falcon_unmanaged' AND CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END = ${dkey:sqlstring}) WHEN 'Network devices from this vendor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('vmware_nic', 'network_device') AND COALESCE(x.mac_vendor, '(unknown)') = ${dkey:sqlstring}) ELSE false END) AND NOT x.retired AND (${focus:sqlstring} = 'Hosts in Ungrouped' OR x.site_label IN ($site)) UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(v.hostname, v.source_asset_id))::text AS \"Item\", (v.site_label)::text AS \"Site\", (v.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', v.title, v.risk_type, v.state, v.plugin_family))::text AS \"Detail\", (v.first_found)::timestamptz AS \"When\" FROM vuln_findings v WHERE (CASE ${focus:sqlstring} WHEN 'Potential risks to triage' THEN (v.risk_type = 'Potential') WHEN 'Confirmed risks open' THEN (v.risk_type IN ('Verified','UnpatchedTechnology','InfectedDevice')) WHEN 'Infostealer infections' THEN (v.risk_type = 'InfectedDevice') WHEN 'Reopened risks' THEN (v.state = 'REOPENED') WHEN 'Potential risk' THEN (v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring}) ELSE false END) AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.site_label IN ($site) UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, 'site from ' || site_matched_by))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ((${focus:sqlstring} = 'Assets not matched by tag' AND site_matched_by <> 'hadrian_tag') OR (${focus:sqlstring} = 'Assets not seen in 30 days' AND (last_seen IS NULL OR last_seen < now() - interval '30 days'))) AND source = 'hadrian' AND NOT retired AND site_label IN ($site) UNION ALL SELECT ('Access account')::text AS \"What\", (coalesce(e.display_name, e.sam_account_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', e.sam_account_name, e.access_account, CASE WHEN e.enabled IS FALSE THEN 'disabled' END, CASE WHEN EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') THEN 'stale' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'Access accounts, enabled' THEN (e.enabled IS NOT FALSE) WHEN 'Access accounts, enabled and stale' THEN (e.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Access accounts, legacy and enabled' THEN (e.enabled IS NOT FALSE AND e.access_account = 'legacy') WHEN 'Access accounts for VPN' THEN (e.access_account = 'vpn') WHEN 'Access accounts for remote apps' THEN (e.access_account = 'rds') WHEN 'Access accounts for VPN and remote apps' THEN (e.access_account = 'vpn+rds') WHEN 'Access accounts, legacy' THEN (e.access_account = 'legacy') ELSE false END) AND e.access_account IS NOT NULL AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
+            }
+          ],
+          "description": "What the number you clicked counts. **Hosts in Ungrouped** ignores the Site filter, as its tile does. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
         }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT * FROM ( SELECT (CASE product WHEN 'idp' THEN 'Identity detection' WHEN 'overwatch' THEN 'OverWatch' ELSE product END)::text AS \"What\", (coalesce(user_name, hostname, alert_id))::text AS \"Item\", (site_label)::text AS \"Site\", (severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', name, hostname, status))::text AS \"Detail\", (created_at)::timestamptz AS \"When\" FROM security_alerts WHERE (CASE ${focus:sqlstring} WHEN 'Identity: high' THEN (product = 'idp' AND severity IN ('critical','high')) WHEN 'Identity: medium' THEN (product = 'idp' AND severity = 'medium') WHEN 'Identity: low' THEN (product = 'idp' AND severity = 'low') WHEN 'OverWatch open' THEN (product = 'overwatch') WHEN 'Open identity detections of this type' THEN (product = 'idp' AND severity <> 'info' AND name = ${dkey:sqlstring}) ELSE false END) AND status IS DISTINCT FROM 'closed' AND site_label IN ($site) UNION ALL SELECT ('Active host')::text AS \"What\", (a.hostname)::text AS \"Item\", (a.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', a.product_type, a.os_version, 'sensor ' || a.sensor_version, CASE WHEN NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id) THEN 'no vulnerability data' END))::text AS \"Detail\", (a.last_seen)::timestamptz AS \"When\" FROM (SELECT * FROM assets WHERE source = 'falcon' AND NOT retired AND last_seen > now() - interval '7 days') a WHERE (${focus:sqlstring} = 'Active managed hosts' OR (${focus:sqlstring} = 'Active hosts not assessed' AND NOT EXISTS (SELECT 1 FROM vuln_findings v WHERE v.source = 'falcon_spotlight' AND v.source_asset_id = a.source_asset_id))) AND a.site_label IN ($site) UNION ALL SELECT (CASE x.source WHEN 'falcon' THEN 'Host' ELSE 'No sensor' END)::text AS \"What\", (coalesce(x.hostname, array_to_string(x.ips, ', '), '(no hostname)'))::text AS \"Item\", (x.site_label)::text AS \"Site\", (CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'high' END)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', CASE WHEN x.source = 'falcon' AND (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')) THEN 'broken: machine still in use' END, x.product_type, x.os_version, CASE WHEN x.source = 'falcon_unmanaged' THEN CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END END, x.mac_vendor, x.description))::text AS \"Detail\", (x.last_seen)::timestamptz AS \"When\" FROM assets x WHERE (CASE ${focus:sqlstring} WHEN 'Sensors not reporting' THEN (x.source = 'falcon' AND (((x.product_type = 'workstation' AND x.last_seen < now() - interval '30 days') OR (x.product_type = 'server' AND x.last_seen < now() - interval '7 days') OR (x.product_type = 'domain_controller' AND x.last_seen < now() - interval '2 days') OR (COALESCE(x.product_type, '') NOT IN ('workstation', 'server', 'domain_controller') AND x.last_seen < now() - interval '7 days')) OR (x.last_seen < now() - interval '3 days' AND EXISTS (SELECT 1 FROM assets tw WHERE tw.source = 'falcon_unmanaged' AND NOT tw.retired AND tw.discovery_class = 'duplicate_of_managed' AND tw.managed_twin = upper(x.hostname) AND tw.last_seen > x.last_seen + interval '3 days')))) WHEN 'Missing a sensor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('domain_controller_no_sensor', 'server_no_sensor', 'workstation_no_sensor', 'cloud_no_sensor')) WHEN 'Hosts in Ungrouped' THEN (x.site_label = 'Ungrouped') WHEN 'Unmanaged of this class' THEN (x.source = 'falcon_unmanaged' AND CASE x.discovery_class WHEN 'domain_controller_no_sensor' THEN 'Domain controller, no sensor' WHEN 'server_no_sensor' THEN 'Windows server, no sensor' WHEN 'workstation_no_sensor' THEN 'Windows workstation, no sensor' WHEN 'cloud_no_sensor' THEN 'Cloud instance, no sensor' WHEN 'vmware_nic' THEN 'VMware NIC seen on network' WHEN 'network_device' THEN 'Device seen on network' WHEN 'appliance_ad_account' THEN 'Appliance with an AD account' WHEN 'duplicate_of_managed' THEN 'Same name as a managed host' WHEN 'secondary_ip_of_managed' THEN 'Extra IP of a managed host' WHEN 'service_account' THEN 'Service account (gMSA/MSA)' WHEN 'cluster_name' THEN 'Cluster / listener name' WHEN 'out_of_scope' THEN 'Outside this Falcon tenant' WHEN 'disabled_ad_account' THEN 'Disabled AD computer account' WHEN 'stale_ad_account' THEN 'AD account, no logon in 60+ days' ELSE COALESCE(x.discovery_class, 'unclassified') END = ${dkey:sqlstring}) WHEN 'Network devices from this vendor' THEN (x.source = 'falcon_unmanaged' AND x.discovery_class IN ('vmware_nic', 'network_device') AND COALESCE(x.mac_vendor, '(unknown)') = ${dkey:sqlstring}) ELSE false END) AND NOT x.retired AND (${focus:sqlstring} = 'Hosts in Ungrouped' OR x.site_label IN ($site)) UNION ALL SELECT ('External risk')::text AS \"What\", (coalesce(v.hostname, v.source_asset_id))::text AS \"Item\", (v.site_label)::text AS \"Site\", (v.severity)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', v.title, v.risk_type, v.state, v.plugin_family))::text AS \"Detail\", (v.first_found)::timestamptz AS \"When\" FROM vuln_findings v WHERE (CASE ${focus:sqlstring} WHEN 'Potential risks to triage' THEN (v.risk_type = 'Potential') WHEN 'Confirmed risks open' THEN (v.risk_type IN ('Verified','UnpatchedTechnology','InfectedDevice')) WHEN 'Infostealer infections' THEN (v.risk_type = 'InfectedDevice') WHEN 'Reopened risks' THEN (v.state = 'REOPENED') WHEN 'Potential risk' THEN (v.risk_type = 'Potential' AND v.title = ${dkey:sqlstring}) ELSE false END) AND v.source = 'hadrian' AND v.state IN ('OPEN','REOPENED') AND v.site_label IN ($site) UNION ALL SELECT ('External asset')::text AS \"What\", (name)::text AS \"Item\", (site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', asset_type, 'site from ' || site_matched_by))::text AS \"Detail\", (last_seen)::timestamptz AS \"When\" FROM external_assets WHERE ((${focus:sqlstring} = 'Assets not matched by tag' AND site_matched_by <> 'hadrian_tag') OR (${focus:sqlstring} = 'Assets not seen in 30 days' AND (last_seen IS NULL OR last_seen < now() - interval '30 days'))) AND source = 'hadrian' AND NOT retired AND site_label IN ($site) UNION ALL SELECT ('Access account')::text AS \"What\", (coalesce(e.display_name, e.sam_account_name))::text AS \"Item\", (e.site_label)::text AS \"Site\", (NULL)::text AS \"Severity\", (1)::bigint AS \"Count\", (concat_ws(' \u00b7 ', e.sam_account_name, e.access_account, CASE WHEN e.enabled IS FALSE THEN 'disabled' END, CASE WHEN EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT') THEN 'stale' END))::text AS \"Detail\", (NULL)::timestamptz AS \"When\" FROM identity_entities e WHERE (CASE ${focus:sqlstring} WHEN 'Access accounts, enabled' THEN (e.enabled IS NOT FALSE) WHEN 'Access accounts, enabled and stale' THEN (e.enabled IS NOT FALSE AND EXISTS (SELECT 1 FROM identity_risk_factors f WHERE f.source = e.source AND f.entity_id = e.entity_id AND f.factor_type = 'STALE_ACCOUNT')) WHEN 'Access accounts, legacy and enabled' THEN (e.enabled IS NOT FALSE AND e.access_account = 'legacy') WHEN 'Access accounts for VPN' THEN (e.access_account = 'vpn') WHEN 'Access accounts for remote apps' THEN (e.access_account = 'rds') WHEN 'Access accounts for VPN and remote apps' THEN (e.access_account = 'vpn+rds') WHEN 'Access accounts, legacy' THEN (e.access_account = 'legacy') ELSE false END) AND e.access_account IS NOT NULL AND NOT retired AND site_label IN ($site) ) d ORDER BY CASE lower(\"Severity\") WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, \"Count\" DESC, \"When\" DESC NULLS LAST LIMIT 5000"
-        }
-      ],
-      "description": "What the number you clicked counts. **Hosts in Ungrouped** ignores the Site filter, as its tile does. **Count** is how much of the clicked number each row carries, so the column adds up to it. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      ]
     }
   ]
 }

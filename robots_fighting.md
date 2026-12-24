@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: split Endpoint / Identity and Email / External; collapsed noisy rows
+- **Status:** pushed to `main`, not deployed. Dashboard-only; `./deploy.sh` pushes the four new dashboards.
+- **Why:** owner, 2026-12-24: endpoint and identity (and email and external) are fixed by different people; and the
+  pages should show what needs looking at, not everything at once.
+- **Changed:** new dashboards `secops-endpoint`, `secops-identity`, `secops-email`, `secops-external`, each with its
+  own "Behind a number" list. The old uids stay as small "moved" pages linking to the new ones, out of the SecOps
+  menu (push_dashboards never deletes; delete them in Grafana when nobody lands there). Overview scorecard links
+  point at the new pages. Collapsed, nothing removed: every "Behind a number" row (as CVE watch already did);
+  Endpoint's coverage lists and removable-media detail (tiles stay open; files written / blocked devices / drive
+  scans each in a collapsed row); Overview site mapping (freshness stays open); Worklist identity site mapping;
+  Vuln exposed hosts (same hosts as Attack surface); Servers patching (Falcon's days-since-patch; Server patch
+  compliance is the one to act on), capacity, domain controllers, no sensor; Patch compliance all servers. Preview
+  is out of the SecOps menu (`nav=False`), still reachable by its link.
+- **Verified:** e2e 363 passed, 474 dashboard queries clean; tile and table-cell checks pass on all four new pages;
+  the moved pages link to the right uids. One older test read top-level panels only; it now looks inside rows.
+- **Not verified / open:** live. That links with `viewPanel` open a panel inside a collapsed row is assumed from the
+  CVE watch, which has done so since c4045e4. Old bookmarks land on the moved pages.
+
 ### 2026-12-24, Claude for TK: drill-downs on Worklist, Endpoint & Identity and Email & External
 - **Status:** pushed to `main`, not deployed. Dashboard-only: `./deploy.sh` pushes them; no schema or rollup change.
 - **Why:** owner, 2026-12-24: the data behind any number should be one click away for the teams doing the work.

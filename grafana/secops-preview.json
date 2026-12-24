@@ -28,7 +28,7 @@
   "title": "SecOps preview: new visuals",
   "description": "Trial of status history, stacked bars and annotations before they move into the main dashboards.",
   "tags": [
-    "secops"
+    "preview"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
