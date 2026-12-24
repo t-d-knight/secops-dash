@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-24, Claude for TK: site scorecard sized to each site; "Are we winning?" fixes
+- **Status:** pushed to `main`, not deployed. Dashboard-only.
+- **Why:** owner, 2026-12-24, after the first live look: a big site gets marked down just for being big. Live
+  screenshot also showed the alerts row comparing all open alerts (every severity) against a critical/high tile,
+  internet-facing risks growing while new < fixed, and "Past fix deadline" larger than "Device vulns (crit/high)"
+  (deadline counted every severity). 5% band stays (owner: keep for now).
+- **Changed:** Site scorecard: Devices (sensor seen in 7 days), crit/high vulns per device, % of devices with a
+  known-exploited vuln, % of devices past a fix deadline, sensors not reporting % and no security sensor %;
+  alerts, accounts, risky users and internet-facing risks stay counts (each is a job); sorted by known-exploited
+  share; colours compare sites per column. Drill lists the devices behind each per-device figure (same device set
+  as the impact scorecard). "Are we winning?": alerts row is critical/high (`open_crit_high`, matching the tile);
+  new "Came back or dropped off" column = change not explained by new, fixed and newly checked devices (reopened
+  findings up, retired/expired down), so each row adds up; "Fixed / closed" -> "Fixed"; table tall enough to show
+  the accounts row.
+- **Verified:** e2e; per-device cells match their drill lists (devices and counts). Demo: the bigger site no
+  longer ranks worst by default.
+- **Not verified / open:** live. Drill lists stop at 5000 rows, so the device lists on a big site could be cut
+  short. Alert closures aren't stored per day for crit/high, so that row shows new only.
+
 ### 2026-12-24, Claude for TK: plain-language names on the remaining dashboards
 - **Status:** deployed 2026-12-24 (live at `1b1a723`). Dashboard-only.
 - **Why:** owner, 2026-12-24: finish the plain-language pass before deploying.

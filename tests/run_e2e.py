@@ -2494,13 +2494,23 @@ def main() -> int:
     mism, tried = [], 0
     for row in cur.fetchall():
         site = row[names.index("Site")]
+        devices = row[names.index("Devices")] or 0
         for c, focus in focus_of.items():
+            want = row[names.index(c)]
+            if c in ("Crit/high vulns per device", "Devices with known exploited %", "Devices past fix deadline %"):
+                # per device / share of devices: the drill lists the devices, with the counts on them
+                n_rows, total = drill_sum(od, focus, "Count", site)
+                # unrounded, within the cell's rounding (SQL rounds halves up, Python's round() to even)
+                got = (float(total) / devices if c.endswith("device") else 100 * n_rows / devices) if devices else None
+                tried += 1
+                if (want is None) != (got is None) or (got is not None and abs(float(want) - got) > 0.0501):
+                    mism.append((site, c, want, got))
+                continue
             if c.endswith("%"):
                 continue
-            want = row[names.index(c)] or 0
             got = drill_sum(od, focus, "Count", site)[1]
             tried += 1
-            if int(want) != int(got):
+            if int(want or 0) != int(got):
                 mism.append((site, c, want, got))
     check(len(focus_of) == 12 and tried and not mism,
           f"site scorecard: each count lists its rows for that site ({tried} cells, mismatches {mism[:5]})")
