@@ -137,6 +137,21 @@ SITE_VALS = "'Riverside Health','Lakeside Health','Ungrouped'"
 EXPOSURES = ("all", "public", "exposed", "published")
 
 
+def local_tz():
+    """The machine's IANA timezone (TZ, else the /etc/localtime link), else UTC."""
+    tz = os.environ.get("TZ", "").lstrip(":")
+    if not tz and os.path.islink("/etc/localtime"):
+        target = os.path.realpath("/etc/localtime")
+        tz = target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else ""
+    return tz or "UTC"
+
+
+# "Today" as the database sees it, set once the test database exists. The test database runs in the machine's
+# timezone (as on the server, where Postgres and the collectors share a clock), so this matches Python's local date;
+# taking it from the database keeps the checks right if the two ever differ.
+DB_TODAY = dt.date.today()
+
+
 def dash_sql(sql, exposure="all"):
     """Dashboard SQL with Grafana's variables and macros substituted, runnable in plain Postgres."""
     sql = (sql.replace("${exposure:sqlstring}", f"'{exposure}'").replace("$site", SITE_VALS).replace("${site:sqlstring}", SITE_VALS)
@@ -144,8 +159,8 @@ def dash_sql(sql, exposure="all"):
            .replace("$source", "'falcon_spotlight','hadrian'")
            .replace("$__timeFilter(", "TRUE OR (").replace("$__timeFrom()", "now()-interval '30 days'")
            .replace("$__timeTo()", "now()")
-           .replace("${__from:date}", (dt.date.today() - dt.timedelta(days=30)).isoformat())
-           .replace("${__to:date}", dt.date.today().isoformat())
+           .replace("${__from:date}", (DB_TODAY - dt.timedelta(days=30)).isoformat())
+           .replace("${__to:date}", DB_TODAY.isoformat())
            # patch compliance drill-down variables (textbox, quoted by Grafana's :sqlstring)
            .replace("${pgroup:sqlstring}", "'Tier 1'").replace("${focus:sqlstring}", "'Overdue'")
            .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'")
@@ -173,10 +188,16 @@ def q(cur, sql, *a):
 
 
 def main() -> int:
+    global DB_TODAY
     admin = psycopg2.connect(dbname="postgres", **PG)
     admin.autocommit = True
     admin.cursor().execute(f"DROP DATABASE IF EXISTS {DB}")
     admin.cursor().execute(f"CREATE DATABASE {DB}")
+    # a Postgres container defaults to UTC; before 11:00 AEDT its date is a day behind the collectors' (local) one
+    admin.cursor().execute(f"ALTER DATABASE {DB} SET timezone TO %s", (local_tz(),))
+    c0 = psycopg2.connect(dbname=DB, **PG)
+    DB_TODAY = q(c0.cursor(), "SELECT current_date")[0][0]
+    c0.close()
 
     tmp = tempfile.mkdtemp()
     marker = os.path.join(tmp, "hec-blocked")
@@ -478,7 +499,8 @@ def main() -> int:
     check(sorted(lm) == [101, 102, 103, 104, 105], f"all LogicMonitor devices across pages: {sorted(lm)}")
     check(lm[101][:5] == ("lkh-srv01", "Lakeside Health", "falcon_asset", 1, None),
           f"sysname -> host_key, site taken from the matching Falcon host, Tier 1: {lm[101][:5]}")
-    check(lm[101][5].isoformat() == "2026-11-11T10:00:00+00:00" and lm[101][6].isoformat() == "2026-11-12T22:00:00+00:00",
+    utc = dt.timezone.utc   # compare instants: how they print depends on the session timezone
+    check(lm[101][5] == dt.datetime(2026, 11, 11, 10, tzinfo=utc) and lm[101][6] == dt.datetime(2026, 11, 12, 22, tzinfo=utc),
           f"SCCM local times read in patch_timezone: {lm[101][5]}, {lm[101][6]}")
     check(lm[102][1:5] == ("Riverside Health", "ad_domains", 2, "B") and lm[102][6] is None,
           f"no Falcon twin -> resolver; Tier 2 Group B; bad date -> NULL: {lm[102][1:7]}")
@@ -623,7 +645,7 @@ def main() -> int:
     mock_vendors.HEC_EDGE_BLOCK = False
     rc = run("collect.py", "--only", "checkpoint_hec,checkpoint_hec_flow")
     check(rc == 1 and not hec_calls(), f"same day, block lifted: still nothing sent (catch-up stays quiet) ({hec_calls()})")
-    open(marker, "w").write(f"{dt.date.today() - dt.timedelta(days=1)}\nyesterday\n")
+    open(marker, "w").write(f"{dt.date.today() - dt.timedelta(days=1)}\nyesterday\n")   # Python-side date, as the collector writes it
     rc = run("collect.py", "--only", "checkpoint_hec,checkpoint_hec_flow")
     conn.commit()
     check(rc == 0 and hec_calls() and not os.path.exists(marker) and set(last_errors().values()) == {"ok"},
@@ -955,10 +977,10 @@ def main() -> int:
 
     print("== reports")
     out = os.path.join(tmp, "out")
-    since = (dt.date.today() - dt.timedelta(days=6)).isoformat()
-    check(run("exec_report.py", "--since", since, "--until", dt.date.today().isoformat(),
+    since = (DB_TODAY - dt.timedelta(days=6)).isoformat()
+    check(run("exec_report.py", "--since", since, "--until", DB_TODAY.isoformat(),
               "--out", os.path.join(out, "exec-region.html")) == 0, "exec_report.py region exited 0")
-    check(run("exec_report.py", "--since", since, "--until", dt.date.today().isoformat(),
+    check(run("exec_report.py", "--since", since, "--until", DB_TODAY.isoformat(),
               "--site", "Riverside Health", "--out", os.path.join(out, "exec-site.html")) == 0,
           "exec_report.py single site exited 0")
     html_ = open(os.path.join(out, "exec-region.html")).read() if os.path.exists(os.path.join(out, "exec-region.html")) else ""
@@ -981,7 +1003,7 @@ def main() -> int:
     check("Inbound + internal emails" in html_ and "Delivered to users" in html_, "exec report has the mail-flow funnel")
     check("Indicators of compromise or attack" in html_ and "Reused passwords" in html_ and "WATCHED" not in html_,
           "exec report shows the identity categories, not raw factors")
-    check(run("action_pack.py", "--out-dir", out, "--since", since, "--until", dt.date.today().isoformat()) == 0,
+    check(run("action_pack.py", "--out-dir", out, "--since", since, "--until", DB_TODAY.isoformat()) == 0,
           "action_pack.py exited 0")
     packs = sorted(os.listdir(out)) if os.path.isdir(out) else []
     check(sum(f.endswith(".xlsx") for f in packs) == 4, f"action pack per site + region: {packs}")
@@ -1016,7 +1038,7 @@ def main() -> int:
     conn.commit()   # end this script's read transaction: impact.py's ensure_schema needs table locks
     check(run("impact.py", "--only", "metrics") == 0, "impact.py metrics exited 0")
     sc_out = os.path.join(tmp, "scorecard")
-    check(run("scorecard.py", "--out-dir", sc_out, "--month", dt.date.today().strftime("%Y-%m"), "--no-pdf") == 0,
+    check(run("scorecard.py", "--out-dir", sc_out, "--month", DB_TODAY.strftime("%Y-%m"), "--no-pdf") == 0,
           "scorecard.py exited 0")
     cards = sorted(os.listdir(sc_out)) if os.path.isdir(sc_out) else []
     check(len(cards) == 4 and all("-scorecard-" in f and f.endswith(".html") for f in cards),
@@ -1044,7 +1066,7 @@ def main() -> int:
 
     print("== impact action log outcomes")
     import impact_spec
-    today = dt.date.today()
+    today = DB_TODAY   # OUTCOME_SQL compares review dates with the database's current_date
     cur.execute("DELETE FROM impact_actions")
     # (status, closed, ticket_ref, evidence, approved_by, review_date, owner_team) -> expected outcome
     cases = [
@@ -1072,7 +1094,7 @@ def main() -> int:
 
     print("== patch cohort bands and stuck-after-60-days")
     # a Patch Tuesday cohort old enough to have a 60-day figure (second Tuesday of the month 75 days back)
-    first = (dt.date.today() - dt.timedelta(days=75)).replace(day=8)
+    first = (DB_TODAY - dt.timedelta(days=75)).replace(day=8)
     release = first + dt.timedelta(days=(1 - first.weekday()) % 7)
     lo = dt.datetime.combine(release + dt.timedelta(days=1), dt.time(), dt.timezone.utc)
     now_ts = dt.datetime.now(dt.timezone.utc)

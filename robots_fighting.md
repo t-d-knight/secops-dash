@@ -65,6 +65,19 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-25, Claude for TK: e2e takes "today" from the database
+- **Status:** pushed to `main`. Tests only; nothing to deploy.
+- **Why:** owner, 2026-12-25: four checks failed before 11:00 AEDT. The Postgres container runs in UTC, a day
+  behind Python's local date then: the rollup stamps snapshots with the local date while checks queried
+  `CURRENT_DATE`, and action outcomes compared a Python date with the database's.
+- **Changed:** the e2e database is created in the machine's timezone (TZ, else /etc/localtime), as on the server;
+  dates the tests compare with database data come from the database's `current_date` (`DB_TODAY`); the SCCM check
+  compares instants, not their printed form. The HEC block marker stays on Python's date (the collector writes it).
+- **Verified:** e2e passed at 08:20 AEDT, inside the window where the four checks used to fail.
+- **Not verified / open:** assumes the live Postgres runs in the server's local timezone (`SHOW timezone;`). If
+  it runs in UTC, the same date gap would affect live dashboards that read `snapshot_date = CURRENT_DATE` between
+  midnight and 11:00.
+
 ### 2026-12-25, Claude for TK: count how often each finding reopens
 - **Status:** pushed to `main`, not deployed. Schema change: `./deploy.sh` runs ensure_schema (two new columns,
   a one-off backfill on Hadrian rows only).
