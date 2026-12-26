@@ -1951,12 +1951,14 @@ NAT_ROWS = f"""(
            coalesce(nullif(array_to_string(c.ports, ', '), ''), c.int_port, '') AS ports,
            CASE WHEN cardinality(c.services) > 0 THEN c.services ELSE ARRAY['(not read)'] END AS services,
            c.rule_id || coalesce(' ' || c.rule_name, '') AS rule, c.object_name AS object, c.container,
-           array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen
+           array_to_string(c.device_scope, ', ') AS devices, c.site_label, c.first_seen,
+           c.fe_ends AS ends, c.fe_hops AS hops
     FROM published_checks c WHERE NOT c.retired
     UNION ALL
     SELECT 'unused', '{NAT_UNUSED_ACTION}', initcap(u.reason), NULL, NULL, NULL, NULL, 'Unused', 9, '',
            coalesce(u.ext_ip, '') || coalesce(':' || u.ext_port, ''), coalesce(u.int_addr, ''), '', ARRAY[]::text[],
-           '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen
+           '(no rule)', u.object_name, u.container, array_to_string(u.device_scope, ', '), u.site_label, u.first_seen,
+           NULL, NULL
     FROM published_unused u WHERE NOT u.retired
 ) t {NAT_TEAM}"""
 NAT_WHERE = "t.site_label IN ($site)"
@@ -1981,7 +1983,12 @@ NAT_HELP = {
     "What needs doing": "Each action, how many published services need it, how many internal addresses, how many of "
                         "those are open to any internet source, and the oldest. Click a number for the list.",
     "To do": "Every published service with an action, most urgent action first, then broadest scope. Click a "
-             "server to see everything published to it, or a rule to see everything the rule publishes.",
+             "server to see everything published to it, or a rule to see everything the rule publishes. **Behind the load "
+             "balancer** = for a rule into the NetScaler, the servers at the end, followed through every load balancer "
+             "on the way (external → internal ADC, up to 4 hops): \"(down)\" = its health check fails, \"(load "
+             "balancer down)\" = a virtual server on the way isn't UP. **Nothing on the load balancer serves it** means "
+             "no virtual server on the port, one that's down, or no server UP at the end of the chain. Gateway (VPN) "
+             "and GSLB virtual servers aren't read, so a rule into one reads as nothing serving it.",
     "Internet-facing services": "Published services the internet can reach: from an internet interface, or from a "
                                 "WAN interface on an address the external scan sees.",
     "Open to anyone": "Internet-facing services whose rule admits any source (all / any, or a negated blocklist).",
@@ -1995,12 +2002,13 @@ NAT_HELP = {
     "No security sensor": "Published internal addresses with no Falcon host seen in 7 days on them (load balancers "
                         "excluded): appliances, Linux, or retired servers whose VIP outlived them.",
     "Published servers": "One row per internal address something is published to: what holds it, the broadest "
-                         "scope that reaches it, every external address and port, and what needs doing. Click "
-                         "Services for each rule in full.",
+                         "scope that reaches it, every external address and port, what needs doing, and for a "
+                         "load balancer the servers at the end of the chain. Click Services for each rule in full.",
     "Published by service": "Published services per firewall service object (HTTPS, RDP, ALL...): RDP, SMB or ALL "
                             "open to anyone are the first to question. Click a count for the rules.",
     "Load balancer virtual servers": "Each virtual server on the load balancers the collector reads (NetScaler): "
-                                     "its state, backends up out of bound, the servers behind it and the firewall "
+                                     "its state, its own backends up out of bound (a backend can be the next load "
+                                     "balancer's virtual server, listed as its own row), the servers behind it and the firewall "
                                      "rules publishing it. Click the address for those rules.",
     "Servers behind the load balancers": "Every virtual server x backend pair, with the backend's state and whether Falcon saw "
                               "the backend server listening on that port in 35 days.",
@@ -2026,7 +2034,8 @@ def published_nat():
         GROUP BY t.action ORDER BY {NAT_ACTION_RANK}""", w=24, h=8,
                       overrides=[map_cell("Action", NAT_ACTION_COLORS)])
     todo = b.table("To do", f"""
-        SELECT t.action AS "Action", coalesce(t.target, '(unknown)') AS "Server", t.scope AS "Who can reach it",
+        SELECT t.action AS "Action", coalesce(t.target, '(unknown)') AS "Server", t.ends AS "Behind the load balancer",
+               t.scope AS "Who can reach it",
                t.ext AS "External", t.int_ip AS "Internal", t.ports AS "Ports", t.rule AS "Rule",
                t.object AS "Object", t.issues AS "All issues", tm.teams AS "Team", t.site_label AS "Site",
                t.first_seen::date AS "First seen"
@@ -2057,7 +2066,8 @@ def published_nat():
                (array_agg(t.scope ORDER BY t.scope_rank))[1] AS "Widest reach", count(*) AS "Services",
                string_agg(DISTINCT nullif(t.ext, ''), ', ') AS "External",
                string_agg(DISTINCT nullif(t.ports, ''), ', ') AS "Ports",
-               {needs} AS "Needs", max(tm.teams) AS "Team", max(t.site_label) AS "Site"
+               {needs} AS "Needs", string_agg(DISTINCT t.ends, '; ') AS "Behind the load balancer",
+               max(tm.teams) AS "Team", max(t.site_label) AS "Site"
         FROM {NAT_ROWS} WHERE {NAT_WHERE} AND t.kind = 'rule'
         GROUP BY t.int_ip, t.target, t.target_state
         ORDER BY min(t.scope_rank), {needs} = '', 1 LIMIT 2000""", w=15, h=12,
@@ -2124,6 +2134,7 @@ def published_nat():
           "screen, with every detail. Esc goes back. " + EXPORT_HINT)
     drill = b.table("Published services behind a number", f"""
         SELECT coalesce(t.action, 'None') AS "Action", t.issues AS "Issues", t.target AS "Server",
+               t.ends AS "Behind the load balancer", t.hops AS "Load balancer hops",
                t.target_state AS "Target", t.target_seen::date AS "Last seen", t.port_state AS "Port check",
                t.scope AS "Who can reach it", t.sources AS "Sources", t.ext AS "External", t.int_ip AS "Internal",
                t.ports AS "Ports", array_to_string(t.services, ', ') AS "Services", t.rule AS "Rule",

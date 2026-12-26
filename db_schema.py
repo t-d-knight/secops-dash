@@ -1415,7 +1415,10 @@ DDL_STATEMENTS = [
     # listening on or accepting any of the rule's ports in 35 days, raised only once listen history is 30 days
     # old -- ASSUMED, a listener shows when its service starts); for a rule into a front end the collector reads
     # (front_end_services): Port not on front end (no virtual server on the address serves the rule's port),
-    # Front end down (none that does is UP), No live backend (it's UP but no backend is). verdict = the first
+    # Front end down (none that does is UP), No live backend (no server UP at the end of the chain: a backend that
+    # is another virtual server's address, external ADC -> internal ADC, is followed on, its port matching, up to
+    # 4 hops, as cve_watch; every hop must be UP; fe_backends / fe_backends_up / fe_ends = the end servers,
+    # fe_hops = how many load balancers deep; 2026-12-26, was the first hop's backends only). verdict = the first
     # issue, else OK.
     # port_state: Listening (every port seen) | Partly seen | Not seen | No sensor (no live Falcon target) |
     #             All ports (not checked) | Unknown ports | Front end
@@ -1424,7 +1427,8 @@ DDL_STATEMENTS = [
     SELECT x.*, coalesce(x.issues[1], 'OK') AS verdict
     FROM (
         SELECT p.*, t.target_state, pt.port_state, pt.ports_seen, pt.ports_checked,
-               fb.vservers AS fe_vservers, fb.backends AS fe_backends, fb.backends_up AS fe_backends_up,
+               fb.vservers AS fe_vservers, fc.backends AS fe_backends, fc.backends_up AS fe_backends_up,
+               fc.ends AS fe_ends, fc.hops AS fe_hops,
                coalesce(fe.name, fa.hostname, lm.display_name, fu.hostname, fr.hostname, lr.display_name) AS target_name,
                CASE WHEN t.target_state = 'Retired' THEN greatest(fr.last_seen, lr.last_data_at)
                     ELSE greatest(fa.last_seen, lm.last_data_at, fu.last_seen) END AS target_seen,
@@ -1434,7 +1438,7 @@ DDL_STATEMENTS = [
                    CASE WHEN c.conflict THEN 'Conflicting NAT' END,
                    CASE WHEN fb.vip_known AND fb.vservers = 0 THEN 'Port not on front end'
                         WHEN fb.vservers > 0 AND NOT fb.any_up THEN 'Front end down'
-                        WHEN fb.vservers > 0 AND fb.backends_up = 0 THEN 'No live backend' END,
+                        WHEN fb.vservers > 0 AND coalesce(fc.backends_up, 0) = 0 THEN 'No live backend' END,
                    CASE WHEN pt.port_state = 'Not seen' AND lh.days >= 30 THEN 'Port not seen' END,
                    CASE WHEN p.ext_port IS NULL AND p.int_port IS NULL
                              AND EXISTS (SELECT 1 FROM unnest(p.services) sv WHERE upper(sv) = 'ALL')
@@ -1465,6 +1469,41 @@ DDL_STATEMENTS = [
                                     AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
                                                  split_part(split_part(sp, '/', 2), '-', 1))::int))
         ) fb ON TRUE
+        -- the same virtual servers, followed through any load balancer behind them to the servers at the end
+        LEFT JOIN LATERAL (
+            WITH RECURSIVE h AS (
+                SELECT s.backend_ip, s.backend_port, s.backend_state,
+                       upper(coalesce(s.vserver_state, '')) = 'UP' AS ok, 1 AS depth
+                FROM front_end_services s
+                WHERE NOT s.retired AND s.vip = p.int_ip AND s.backend_ip IS NOT NULL
+                  AND (s.vport IS NULL OR cardinality(p.ports) = 0 OR 'all' = ANY(p.ports)
+                       OR EXISTS (SELECT 1 FROM unnest(p.ports) sp
+                              WHERE sp ~ '^(tcp|udp|sctp)/\d+(-\d+)?$' AND s.vport ~ '^\d+$'
+                                AND s.vport::int BETWEEN split_part(split_part(sp, '/', 2), '-', 1)::int
+                                    AND coalesce(nullif(split_part(split_part(sp, '/', 2), '-', 2), ''),
+                                                 split_part(split_part(sp, '/', 2), '-', 1))::int))
+                UNION
+                SELECT s.backend_ip, s.backend_port, s.backend_state,
+                       h.ok AND upper(coalesce(h.backend_state, '')) = 'UP'
+                            AND upper(coalesce(s.vserver_state, '')) = 'UP', h.depth + 1
+                FROM h JOIN front_end_services s ON NOT s.retired AND s.vip = h.backend_ip AND s.backend_ip IS NOT NULL
+                 AND (s.vport IS NULL OR h.backend_port IS NULL OR s.vport = h.backend_port)
+                WHERE h.depth < 4)
+            SELECT count(DISTINCT (h.backend_ip, h.backend_port)) AS backends,
+                   count(DISTINCT (h.backend_ip, h.backend_port))
+                       FILTER (WHERE h.ok AND upper(coalesce(h.backend_state, '')) = 'UP') AS backends_up,
+                   max(h.depth) AS hops,
+                   string_agg(DISTINCT coalesce(
+                       (SELECT x.hostname FROM assets x WHERE x.source = 'falcon' AND NOT x.retired
+                          AND h.backend_ip = ANY (x.ips) ORDER BY x.last_seen DESC NULLS LAST LIMIT 1),
+                       (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND h.backend_ip = ANY (l.ips)
+                        LIMIT 1), h.backend_ip) || coalesce(':' || h.backend_port, '')
+                       || CASE WHEN upper(coalesce(h.backend_state, '')) <> 'UP' THEN ' (down)'
+                               WHEN NOT h.ok THEN ' (load balancer down)' ELSE '' END, ', ') AS ends
+            FROM h
+            WHERE NOT EXISTS (SELECT 1 FROM front_end_services s2 WHERE NOT s2.retired AND s2.vip = h.backend_ip
+                                AND (s2.vport IS NULL OR h.backend_port IS NULL OR s2.vport = h.backend_port))
+        ) fc ON TRUE
         LEFT JOIN LATERAL (SELECT a.hostname, a.last_seen, a.source_asset_id AS aid FROM assets a
                            WHERE a.source = 'falcon' AND NOT a.retired AND p.int_ip = ANY(a.ips)
                            ORDER BY a.last_seen DESC NULLS LAST LIMIT 1) fa ON TRUE
@@ -1558,7 +1597,7 @@ DDL_STATEMENTS = [
            CASE WHEN h.assets IS NOT NULL THEN 'Yes' WHEN h.archived IS NOT NULL THEN 'Archived only' ELSE 'No' END
                AS hadrian_sees,
            nullif(concat_ws('; ', r.paths, CASE WHEN v.vservers > 0 THEN 'NetScaler ' || v.names || ' (' ||
-                  v.backends_up || ' of ' || v.backends || ' backends up)' END), '') AS path,
+                  v.backends_up || ' of ' || v.backends || ' first-hop backends up)' END), '') AS path,
            ch.servers AS ends_at, ch.servers_up, ch.servers_n, ch.hops,
            r.issues, r.removed_paths, r.removed_at, r.sites,
            CASE WHEN r.live_ok_plain > 0 OR ch.servers_up > 0 THEN 'Traced'
@@ -1585,7 +1624,7 @@ DDL_STATEMENTS = [
                string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ':' || c.ext_port, ' → ',
                    coalesce(c.target_name, c.int_ip), ':' || c.int_port,
                    CASE WHEN c.fe_vservers > 0 THEN ' (' || c.fe_backends_up || ' of ' || c.fe_backends
-                        || ' backends up)' END), '; ') FILTER (WHERE NOT c.retired) AS paths,
+                        || ' servers up)' END), '; ') FILTER (WHERE NOT c.retired) AS paths,
                string_agg(DISTINCT c.verdict, ', ') FILTER (WHERE NOT c.retired AND c.verdict <> 'OK') AS issues,
                count(*) FILTER (WHERE c.retired) AS removed_rules,
                string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ' → ',

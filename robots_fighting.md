@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: NAT rule health follows chained load balancers to the servers
+- **Status:** pushed to `main`, not deployed. Schema change (published_checks and the views on it remade by
+  `./deploy.sh`); dashboards Published Services & NAT and External exposure.
+- **Why:** owner, 2026-12-26: "go ahead with the NAT page one-hop fix too". A rule into the external ADC was judged
+  by the external ADC's own backends, which are mostly the internal ADC's VIPs.
+- **Changed:** published_checks follows each rule's virtual servers through any load balancer behind them (port
+  matching, up to 4 hops, every hop UP) to the servers at the end: fe_backends / fe_backends_up now count those,
+  new fe_ends (names, "(down)", "(load balancer down)") and fe_hops. **No live backend** = no server UP at the end
+  of the chain. NAT page: **Behind the load balancer** on To do and Published servers, plus hops on the detail list;
+  help says Gateway (VPN) and GSLB virtual servers aren't read.
+- **Verified:** e2e ALL PASSED. Changed expectation: a rule into a DOWN vserver now counts 0 of 2 servers up (was
+  2 of 2: its backends were up, but nothing passes a down vserver). New check: web-lb's rule ends at the inner ADC's
+  server (not its VIP, not the one on another port), 2 hops; "(load balancer down)" while web-lb marks the inner VIP
+  down; both count once UP; No live backend when nothing at the end is up.
+- **Not verified / open:** live. Gateway (vpnvserver) and GSLB vservers still aren't collected, so rules into them
+  read "Port not on front end" / "Front end down" (the live screenshot's nsexternal rows include a 3478 port, typical
+  of a Gateway's EDT).
+
 ### 2026-12-26, Claude for TK: public address paths follow chained load balancers to the servers
 - **Status:** pushed to `main`, not deployed. Schema change (view `public_address_paths` remade by `./deploy.sh`).
 - **Why:** owner, 2026-12-26: "is it having trouble with ... the external netscaler pointing to the internet one?"

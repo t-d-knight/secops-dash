@@ -2052,9 +2052,9 @@ def main() -> int:
           f"(on the binding, or on the policy's cs action), an addressless lb only via cs, nothing bound kept as "
           f"one row: {fe} {fst}")
     check(chk == {"10.1.5.50": "OK 1/2", "10.1.5.51": "Port not on front end 0/0",
-                  "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 2/2"},
+                  "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 0/2"},
           f"rules into the load balancer: served and a backend up; port the vserver doesn't serve; no backend up; "
-          f"vserver down: {chk}")
+          f"vserver down (its servers don't count as up): {chk}")
     sec_path = os.path.join(tmp, "secrets.yaml")
     sec = open(sec_path).read()
     open(sec_path, "w").write(sec.replace("{name: adc, username: u, password: p}", "{name: adc, username: u, password: x}"))
@@ -2110,6 +2110,29 @@ def main() -> int:
                           ('falcon', 'aid94', 'RVH-APP13', 'server', now(), '{10.1.9.12}', '{}', 'Riverside Health',
                            FALSE)""")
     conn.commit()
+    # NAT rule health follows the same chain: web-lb's rule ends at RVH-APP12 (not the inner vserver's address, not
+    # the server on a port the first hop doesn't send), 2 hops; while web-lb marks the inner vserver down it's
+    # "(load balancer down)" and only RVH-WEB04 counts; marked UP, both count; with RVH-WEB04 and the inner vserver
+    # down, nothing at the end is up: No live backend. States put back after.
+    def nat_chain():
+        return q(cur, "SELECT verdict, fe_backends_up, fe_backends, fe_hops, fe_ends FROM published_checks "
+                      "WHERE NOT retired AND int_ip = '10.1.5.50' ORDER BY 1 LIMIT 1")[0]
+    nc0 = nat_chain()
+    cur.execute("UPDATE front_end_services SET backend_state = 'UP' WHERE vip = '10.1.5.50' AND backend_ip = '10.1.7.11'")
+    nc1 = nat_chain()
+    cur.execute("UPDATE front_end_services SET backend_state = 'DOWN' WHERE vip = '10.1.5.50' AND backend_ip = '10.1.5.40'")
+    cur.execute("UPDATE front_end_services SET vserver_state = 'DOWN' WHERE row_key = 'e2e-chain'")
+    nc2 = nat_chain()
+    cur.execute("UPDATE front_end_services SET backend_state = 'DOWN' WHERE vip = '10.1.5.50' AND backend_ip = '10.1.7.11'")
+    cur.execute("UPDATE front_end_services SET backend_state = 'UP' WHERE vip = '10.1.5.50' AND backend_ip = '10.1.5.40'")
+    cur.execute("UPDATE front_end_services SET vserver_state = 'UP' WHERE row_key = 'e2e-chain'")
+    conn.commit()
+    check(nc0[0] == "OK" and nc0[1:4] == (1, 2, 2) and "RVH-APP12:443 (load balancer down)" in nc0[4]
+          and "RVH-WEB04:443" in nc0[4] and "10.1.7.11" not in nc0[4] and "APP13" not in nc0[4]
+          and nc1[1:3] == (2, 2) and "RVH-APP12:443," in nc1[4] + ","
+          and nc2[0] == "No live backend" and nc2[1] == 0,
+          f"NAT rule health through chained load balancers: ends at the inner ADC's server, judged by it: "
+          f"{nc0} / {nc1} / {nc2}")
     rc = run("collect.py", "--only", "asset_exposure")
     app = q(cur, """SELECT tier, published, published_via, published_scope, reason FROM asset_exposure
                     WHERE hostname = 'RVH-APP11'""")[0]
