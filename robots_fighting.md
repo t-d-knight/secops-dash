@@ -65,6 +65,37 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: FortiManager external addresses stored as list text ("['x']"): fixed
+- **Status:** pushed to `main`, not deployed. Collector fix; takes effect at the next published_services run.
+- **Why:** live, 2026-12-26: the NAT page showed External as `['<address>']`, and a query on ext_ip LIKE '<block>.%'
+  found nothing. Current FortiManager firmware returns a VIP's extip as a list; the adapter did str() on it, so
+  every list-shaped external address was stored as the list's text. Anything matching on the address silently
+  failed: seen_externally (so WAN rules Hadrian does see read "WAN only", not internet-facing), the Hadrian coverage
+  panel, public_ranges / public_address_paths, cve_watch's external-scan match.
+- **Changed:** `_ext_ips()` / `_ext_port()` in collectors/published/fortimanager.py take a string, a list or {range}
+  entries; a VIP with several external addresses gives one row each (the first keeps its old key, later ones get
+  the address appended, so no history resets). service_key never included the address, so existing rows are
+  updated in place.
+- **Verified:** e2e ALL PASSED. Mock VIPs vip-web01 / vip-web04 now send extip as a list (live shape); new check:
+  stored as the plain address, the external scan matches it, no list-shaped values left.
+- **Not verified / open:** live. Expect counts to move after the next run: internet-facing up and WAN only down
+  (WAN rules on addresses Hadrian sees), Hadrian coverage and Our public addresses filling in. Mock rows were the
+  only test of this shape; tools/published_probe.py doesn't print extip.
+
+### 2026-12-26, Claude for TK: NetScaler Gateway virtual servers collected
+- **Status:** pushed to `main`, not deployed. Collector change (front_ends) plus schema (published_checks,
+  public_address_paths remade). Needs the read-only NITRO user to be allowed `vpnvserver` (GET).
+- **Why:** owner, 2026-12-26: "go ahead with the Gateway vserver support". Rules into a Gateway read "Port not on
+  front end" / "Front end down" because vpnvserver wasn't read.
+- **Changed:** front_ends reads /nitro/v1/config/vpnvserver: one row per Gateway with an address, vserver_type 'vpn',
+  no backend, via "Gateway (ends here)". published_checks: a Gateway that's UP serves the rule (no "No live
+  backend"), fe_ends names it, fe_gateway_up; public_address_paths: Traced through an UP Gateway.
+- **Verified:** e2e ALL PASSED. Mock gateway (and an address-less one, skipped); new check: a rule into it is served
+  while UP, its public address Traced "(Gateway, ends here)"; Gateway DOWN gives Front end down / Nothing live.
+- **Not verified / open:** live. ASSUMED vpnvserver carries ipv46 / port / servicetype / curstate like lbvserver.
+  Port matching still applies: a rule publishing ports the Gateway's vserver doesn't listen on (e.g. EDT on a
+  separate port range) still reads "Port not on front end". GSLB vservers still not read.
+
 ### 2026-12-26, Claude for TK: NAT rule health follows chained load balancers to the servers
 - **Status:** pushed to `main`, not deployed. Schema change (published_checks and the views on it remade by
   `./deploy.sh`); dashboards Published Services & NAT and External exposure.

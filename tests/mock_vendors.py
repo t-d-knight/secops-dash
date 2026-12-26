@@ -96,7 +96,7 @@ CVE_WATCH_FAIL = False
 # interface, deny, VIP group with a range, load balance (one real server disabled), per-device
 # dynamic mapping in a package inside a folder.
 FMG_VIPS = [
-    {"name": "vip-web04", "type": "static-nat", "extip": "198.51.100.40", "mappedip": [{"range": "10.1.5.40"}],
+    {"name": "vip-web04", "type": "static-nat", "extip": ["198.51.100.40"], "mappedip": [{"range": "10.1.5.40"}],
      "portforward": "enable", "extport": "443", "mappedport": "443", "protocol": "tcp"},
     {"name": "vip-web05", "type": "static-nat", "extip": "198.51.100.41", "mappedip": ["10.1.5.41"],
      "portforward": "disable"},
@@ -111,7 +111,7 @@ FMG_VIPS = [
                                              "extip": "198.51.100.80", "mappedip": [{"range": "10.1.5.80"}]}]},
     {"name": "vip-negate", "extip": "198.51.100.90", "mappedip": [{"range": "10.1.5.90"}]},
     # RVH-WEB01's own (1:1) address, which the external scan also sees: the firewall confirms the inference
-    {"name": "vip-web01", "extip": "203.0.113.5", "mappedip": [{"range": "10.1.5.20"}], "portforward": "enable",
+    {"name": "vip-web01", "extip": ["203.0.113.5"], "mappedip": [{"range": "10.1.5.20"}], "portforward": "enable",
      "extport": "443", "mappedport": "443"},
     {"name": "vip-sdn", "extip": "198.51.100.91", "mappedip": [{"range": "10.1.5.91"}]},
     # NAT rule health: a second VIP on vip-web05's external address to another server (conflict), and a VIP
@@ -193,7 +193,12 @@ DISCOVER_APPS = [
 #            and via policy pol2 -> cs action act2 -> inner2-lb (no address) service 10.1.7.21:8443 UP;
 #            policy pol3 -> act3 picks its target by expression (not followed); orphan-lb (no address) unreached
 #   spare-lb 10.1.8.1:443   UP, nothing bound, no firewall rule
+#   gw       10.1.8.2:443   Gateway vserver UP (no backends: it ends the connection); gw-off has no address
 NITRO = {
+    "vpnvserver": [
+        {"name": "gw", "ipv46": "10.1.8.2", "port": 443, "servicetype": "SSL", "curstate": "UP"},
+        {"name": "gw-off", "ipv46": "0.0.0.0", "port": 0, "servicetype": "SSL", "curstate": "DOWN"},
+    ],
     "lbvserver": [
         {"name": "web-lb", "ipv46": "10.1.5.50", "port": 443, "servicetype": "SSL", "curstate": "UP"},
         {"name": "app-lb", "ipv46": "10.1.5.51", "port": 8080, "servicetype": "HTTP", "curstate": "UP"},

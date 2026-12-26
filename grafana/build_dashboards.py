@@ -1986,9 +1986,10 @@ NAT_HELP = {
              "server to see everything published to it, or a rule to see everything the rule publishes. **Behind the load "
              "balancer** = for a rule into the NetScaler, the servers at the end, followed through every load balancer "
              "on the way (external → internal ADC, up to 4 hops): \"(down)\" = its health check fails, \"(load "
-             "balancer down)\" = a virtual server on the way isn't UP. **Nothing on the load balancer serves it** means "
-             "no virtual server on the port, one that's down, or no server UP at the end of the chain. Gateway (VPN) "
-             "and GSLB virtual servers aren't read, so a rule into one reads as nothing serving it.",
+             "balancer down)\" = a virtual server on the way isn't UP; \"Gateway <name>\" = a NetScaler Gateway, which "
+             "ends the connection itself and serves the rule while it's UP. **Nothing on the load balancer serves it** "
+             "means no virtual server on the port, one that's down, or no server UP at the end of the chain. GSLB "
+             "virtual servers aren't read, so a rule into one reads as nothing serving it.",
     "Internet-facing services": "Published services the internet can reach: from an internet interface, or from a "
                                 "WAN interface on an address the external scan sees.",
     "Open to anyone": "Internet-facing services whose rule admits any source (all / any, or a negated blocklist).",

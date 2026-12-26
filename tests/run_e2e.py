@@ -1968,6 +1968,16 @@ def main() -> int:
           f"probe: counts only, no addresses ({r.stdout[-600:]})")
 
     print("== NAT rule health (published_checks, published_unused)")
+    # FortiManager sends extip as a list on current firmware (vip-web01 / vip-web04 in the mock): stored as the
+    # address, so the external scan and the public ranges can match it
+    extips = dict(q(cur, "SELECT object_name, ext_ip FROM published_services WHERE NOT retired "
+                         "AND object_name IN ('vip-web01', 'vip-web04')"))
+    seen01 = q(cur, "SELECT bool_or(seen_externally) FROM published_exposure WHERE NOT retired AND object_name = 'vip-web01'")
+    badext = q(cur, "SELECT count(*) FROM published_services WHERE ext_ip LIKE '[%%' OR ext_ip LIKE '{%%'")[0][0]
+    conn.commit()
+    check(extips == {"vip-web01": "203.0.113.5", "vip-web04": "198.51.100.40"} and seen01 == [(True,)] and not badext,
+          f"external address sent as a list is stored as the address, and the external scan matches it "
+          f"({extips}, seen {seen01}, list-shaped {badext})")
     unused = dict(q(cur, "SELECT object_name, reason || ' @ ' || site_label FROM published_unused WHERE NOT retired"))
     conn.commit()
     check(unused == {"vip-unused": "no rule @ Riverside Health", "vip-off": "disabled rule only @ Riverside Health",
@@ -2046,15 +2056,38 @@ def main() -> int:
                  ("lb app-lb", "10.1.5.51:8080", "UP", "-", "-"),
                  ("lb spare-lb", "10.1.8.1:443", "UP", "-", "-"),
                  ("lb web-lb", "10.1.5.50:443", "UP", "10.1.5.40:443", "UP"),
-                 ("lb web-lb", "10.1.5.50:443", "UP", "10.1.7.11:443", "DOWN")]
-          and fst[0] == "ok" and fst[1]["vservers"] == 5 and fst[1]["backends_not_up"] == 2,
+                 ("lb web-lb", "10.1.5.50:443", "UP", "10.1.7.11:443", "DOWN"),
+                 ("vpn gw", "10.1.8.2:443", "UP", "-", "-")]
+          and fst[0] == "ok" and fst[1]["vservers"] == 6 and fst[1]["backends_not_up"] == 2,
           f"NetScaler: lb vservers through service groups and bound services, cs through its policy's target lb "
           f"(on the binding, or on the policy's cs action), an addressless lb only via cs, nothing bound kept as "
-          f"one row: {fe} {fst}")
+          f"one row, a Gateway vserver with an address as one row (none without): {fe} {fst}")
     check(chk == {"10.1.5.50": "OK 1/2", "10.1.5.51": "Port not on front end 0/0",
                   "10.1.5.70": "No live backend 0/1", "10.1.5.80": "Front end down 0/2"},
           f"rules into the load balancer: served and a backend up; port the vserver doesn't serve; no backend up; "
           f"vserver down (its servers don't count as up): {chk}")
+    # A rule into a Gateway vserver: served while it's UP (it ends the connection, nothing behind it), named in
+    # the path, and its public address traced; Gateway down -> Front end down. Rule and state put back after.
+    gw_rule = q(cur, "SELECT source_name, service_key, int_ip, ext_ip FROM published_services "
+                     "WHERE NOT retired AND int_ip = '10.1.5.90'")
+    cur.execute("UPDATE published_services SET int_ip = '10.1.8.2' WHERE NOT retired AND int_ip = '10.1.5.90'")
+    cur.execute("DELETE FROM public_ranges")
+    cur.execute("INSERT INTO public_ranges VALUES ('e2e-gw', %s)", (gw_rule[0][3] + "/32",))
+
+    def gw_state():
+        v = q(cur, "SELECT verdict, target_state, fe_ends FROM published_checks WHERE NOT retired AND int_ip = '10.1.8.2'")
+        pth = q(cur, "SELECT path_state, path FROM public_address_paths WHERE host(ip) = %s", gw_rule[0][3])
+        return v, pth
+    gw_up = gw_state()
+    cur.execute("UPDATE front_end_services SET vserver_state = 'DOWN' WHERE vserver = 'gw'")
+    gw_down = gw_state()
+    conn.rollback()
+    check(gw_up[0] and gw_up[0][0][0] not in ("Port not on front end", "Front end down", "No live backend")
+          and gw_up[0][0][1] == "Front end" and "Gateway gw:443" in (gw_up[0][0][2] or "")
+          and gw_up[1] and gw_up[1][0][0] == "Traced" and "Gateway, ends here" in (gw_up[1][0][1] or "")
+          and gw_down[0][0][0] == "Front end down" and "Gateway gw:443 (down)" in (gw_down[0][0][2] or "")
+          and gw_down[1][0][0] == "Nothing live behind it",
+          f"rule into a Gateway vserver: served while UP, traced; down when it's down: {gw_up} / {gw_down}")
     sec_path = os.path.join(tmp, "secrets.yaml")
     sec = open(sec_path).read()
     open(sec_path, "w").write(sec.replace("{name: adc, username: u, password: p}", "{name: adc, username: u, password: x}"))
@@ -2065,7 +2098,7 @@ def main() -> int:
     n = q(cur, "SELECT count(*) FROM front_end_services WHERE NOT retired")[0][0]
     fst = q(cur, "SELECT status FROM collector_runs WHERE collector = 'front_ends' ORDER BY started_at DESC LIMIT 1")
     conn.commit()
-    check(rc == 1 and fst == [("error",)] and n == 7, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
+    check(rc == 1 and fst == [("error",)] and n == 8, f"NetScaler login refused: run fails, rows kept ({rc}, {fst}, {n})")
 
     print("== asset exposure (per host, nightly: the dashboards' Exposure filter)")
     # a server behind the NetScaler's web-lb (10.1.5.50:443 -> 10.1.7.11:443), which the firewall publishes

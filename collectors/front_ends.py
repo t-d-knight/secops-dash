@@ -17,13 +17,18 @@ Adapters (ADAPTERS below), read-only:
                 /nitro/v1/config/cspolicy, /nitro/v1/config/csaction             policy -> action -> target lb
                                                                vserver (current firmware puts the target on a
                                                                cs action, not on the binding)
+                /nitro/v1/config/vpnvserver                    Gateway (VPN / ICA proxy) virtual servers: ipv46,
+                                                               port, servicetype, curstate (2026-12-26)
               A content-switching vserver's backends are those of every lb vserver it can send to; an action
-              that picks its target by expression (targetvserverexpr) can't be followed, and is counted. Gateway
-              (vpnvserver) and GSLB vservers aren't read. Auth: X-NITRO-USER / X-NITRO-PASS headers on each
+              that picks its target by expression (targetvserverexpr) can't be followed, and is counted. A
+              Gateway vserver (vserver_type 'vpn') ends the connection itself: one row, no backend, via "Gateway
+              (ends here)"; published_checks counts it as serving the rule while it's UP. GSLB vservers aren't
+              read. Auth: X-NITRO-USER / X-NITRO-PASS headers on each
               request (no session to log out of); use a read-only system user (command policy read-only).
 
-Unverified against a live NetScaler (built 2026-12-14 from the documented NITRO layout): the field names
-above, state values (UP / DOWN / OUT OF SERVICE), and port 0 / "*" meaning any port. The run's stats are
+Unverified against a live NetScaler (built 2026-12-14 from the documented NITRO layout; vpnvserver added
+2026-12-26 on the assumption it carries the same ipv46 / port / servicetype / curstate as lbvserver): the field
+names above, state values (UP / DOWN / OUT OF SERVICE), and port 0 / "*" meaning any port. The run's stats are
 counts only.
 
 A source that fails, or returns nothing when it had rows, keeps its previous rows (run 'partial'), as
@@ -76,6 +81,7 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
     session.headers.update({"X-NITRO-USER": str(src["username"]), "X-NITRO-PASS": str(src["password"])})
     lbs = {v.get("name"): v for v in _get(session, base, "lbvserver", "lbvserver")}
     css = {v.get("name"): v for v in _get(session, base, "csvserver", "csvserver")}
+    vpns = {v.get("name"): v for v in _get(session, base, "vpnvserver", "vpnvserver")}
     lb_groups: Dict[str, List[str]] = collections.defaultdict(list)
     for b in _get(session, base, "lbvserver_servicegroup_binding?bulkbindings=yes", "lbvserver_servicegroup_binding"):
         lb_groups[b.get("name")].append(b.get("servicegroupname"))
@@ -107,7 +113,7 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
             by_expr += 1
     reached = set().union(*cs_targets.values()) if cs_targets else set()
     orphans = sum(1 for n, v in lbs.items() if str(v.get("ipv46") or "") in ("", "0.0.0.0") and n not in reached)
-    log(f"{len(lbs)} lb vservers, {len(css)} cs vservers, {len(members)} service groups, "
+    log(f"{len(lbs)} lb vservers, {len(css)} cs vservers, {len(vpns)} Gateway vservers, {len(members)} service groups, "
         f"{sum(len(v) for v in lb_services.values())} directly bound services; {len(actions)} cs actions "
         f"({by_expr} bound with an expression target, not followed); {orphans} address-less lb vservers no cs "
         f"vserver reaches (not listed: Gateway / AAA / GSLB use, or unused)")
@@ -118,12 +124,12 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
             out += [(ip, port, st, f"group {g}") for ip, port, st in members.get(g, [])]
         return out
 
-    def rows(kind: str, v: Dict[str, Any], found: List[Tuple[str, str, str, str]]):
+    def rows(kind: str, v: Dict[str, Any], found: List[Tuple[str, str, str, str]], none: str = "no backend bound"):
         base_row = {"vserver": v.get("name"), "vserver_type": kind, "vip": str(v.get("ipv46") or ""),
                     "vport": _port(v.get("port")) or None, "protocol": str(v.get("servicetype") or "") or None,
                     "vserver_state": str(v.get("curstate") or v.get("effectivestate") or "") or None}
         if not found:
-            yield dict(base_row, backend_ip=None, backend_port=None, backend_state=None, via="no backend bound")
+            yield dict(base_row, backend_ip=None, backend_port=None, backend_state=None, via=none)
         for ip, port, st, via in found:
             yield dict(base_row, backend_ip=ip or None, backend_port=port or None, backend_state=st or None, via=via)
 
@@ -135,6 +141,10 @@ def netscaler(src: Dict[str, Any], session, log) -> Iterator[Dict[str, Any]]:
         found = [(ip, port, st, f"lb {t} {via}") for t in sorted(cs_targets.get(name, set()) - {None})
                  for ip, port, st, via in backends(t)]
         yield from rows("cs", v, found)
+    for name, v in vpns.items():
+        if str(v.get("ipv46") or "") in ("", "0.0.0.0"):   # addressless (behind a cs vserver): nothing to match
+            continue
+        yield from rows("vpn", v, [], none="Gateway (ends here)")
 
 
 ADAPTERS = {"netscaler": netscaler}

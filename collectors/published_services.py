@@ -167,9 +167,15 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         found = [p for p in got if isinstance(p, Published)]
         unused = [u for u in got if isinstance(u, UnusedNat)]
         rows = []
+        keys = set()
         for p in found:
             key = "|".join([p.container, p.rule_id, p.object_name or "", ",".join(sorted(p.device_scope)),
                             p.int_ip, p.int_port or ""])
+            if key in keys:     # one VIP with several external addresses: keep each (the first keeps its old key)
+                key += "|" + (p.ext_ip or "")
+            if key in keys:
+                continue
+            keys.add(key)
             hk, aid, label, tag = ip_map.get(p.int_ip, (None, None, None, None))
             by = "host" if label else None
             if not label:

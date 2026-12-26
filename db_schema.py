@@ -1318,7 +1318,7 @@ DDL_STATEMENTS = [
         source_name    TEXT NOT NULL,
         row_key        TEXT NOT NULL,
         vserver        TEXT,
-        vserver_type   TEXT,                     -- lb | cs
+        vserver_type   TEXT,                     -- lb | cs | vpn (Gateway: ends the connection, no backend)
         vip            TEXT,
         vport          TEXT,                     -- NULL = any port
         protocol       TEXT,                     -- servicetype: HTTP, SSL, TCP, ...
@@ -1418,7 +1418,8 @@ DDL_STATEMENTS = [
     # Front end down (none that does is UP), No live backend (no server UP at the end of the chain: a backend that
     # is another virtual server's address, external ADC -> internal ADC, is followed on, its port matching, up to
     # 4 hops, as cve_watch; every hop must be UP; fe_backends / fe_backends_up / fe_ends = the end servers,
-    # fe_hops = how many load balancers deep; 2026-12-26, was the first hop's backends only). verdict = the first
+    # fe_hops = how many load balancers deep; 2026-12-26, was the first hop's backends only; a Gateway vserver
+    # that's UP serves the rule itself, fe_gateway_up, and shows in fe_ends as "Gateway <name>"). verdict = the first
     # issue, else OK.
     # port_state: Listening (every port seen) | Partly seen | Not seen | No sensor (no live Falcon target) |
     #             All ports (not checked) | Unknown ports | Front end
@@ -1428,7 +1429,8 @@ DDL_STATEMENTS = [
     FROM (
         SELECT p.*, t.target_state, pt.port_state, pt.ports_seen, pt.ports_checked,
                fb.vservers AS fe_vservers, fc.backends AS fe_backends, fc.backends_up AS fe_backends_up,
-               fc.ends AS fe_ends, fc.hops AS fe_hops,
+               nullif(concat_ws(', ', fb.gateways, fc.ends), '') AS fe_ends, fc.hops AS fe_hops,
+               fb.gateway_up AS fe_gateway_up,
                coalesce(fe.name, fa.hostname, lm.display_name, fu.hostname, fr.hostname, lr.display_name) AS target_name,
                CASE WHEN t.target_state = 'Retired' THEN greatest(fr.last_seen, lr.last_data_at)
                     ELSE greatest(fa.last_seen, lm.last_data_at, fu.last_seen) END AS target_seen,
@@ -1438,7 +1440,8 @@ DDL_STATEMENTS = [
                    CASE WHEN c.conflict THEN 'Conflicting NAT' END,
                    CASE WHEN fb.vip_known AND fb.vservers = 0 THEN 'Port not on front end'
                         WHEN fb.vservers > 0 AND NOT fb.any_up THEN 'Front end down'
-                        WHEN fb.vservers > 0 AND coalesce(fc.backends_up, 0) = 0 THEN 'No live backend' END,
+                        WHEN fb.vservers > 0 AND coalesce(fc.backends_up, 0) = 0 AND NOT fb.gateway_up
+                            THEN 'No live backend' END,
                    CASE WHEN pt.port_state = 'Not seen' AND lh.days >= 30 THEN 'Port not seen' END,
                    CASE WHEN p.ext_port IS NULL AND p.int_port IS NULL
                              AND EXISTS (SELECT 1 FROM unnest(p.services) sv WHERE upper(sv) = 'ALL')
@@ -1457,6 +1460,11 @@ DDL_STATEMENTS = [
                        AS vip_known,
                    count(DISTINCT (s.vserver_type, s.vserver)) AS vservers,
                    coalesce(bool_or(upper(coalesce(s.vserver_state, '')) = 'UP'), FALSE) AS any_up,
+                   coalesce(bool_or(s.vserver_type = 'vpn' AND upper(coalesce(s.vserver_state, '')) = 'UP'), FALSE)
+                       AS gateway_up,
+                   string_agg(DISTINCT 'Gateway ' || s.vserver || coalesce(':' || s.vport, '')
+                              || CASE WHEN upper(coalesce(s.vserver_state, '')) <> 'UP' THEN ' (down)' ELSE '' END,
+                              ', ') FILTER (WHERE s.vserver_type = 'vpn') AS gateways,
                    count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS backends,
                    count(DISTINCT (s.backend_ip, s.backend_port))
                        FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') AS backends_up
@@ -1568,7 +1576,8 @@ DDL_STATEMENTS = [
     # did), or a load balancer serves directly, with the path to what answers on premises: the firewall rules on it
     # (published_checks, with the front end's backends where the collector reads it) and any NetScaler virtual
     # server on the address itself. path_state:
-    #   Traced                  a current rule with a live target, or a server UP at the end of the load balancer
+    #   Traced                  a current rule with a live target, a Gateway vserver UP (it ends the connection),
+    #                           or a server UP at the end of the load balancer
     #                           chain (ends_at: external ADC -> internal ADC -> servers, followed up to 4 hops)
     #   Nothing live behind it  current rules / virtual servers, but every target or end server retired, stale,
     #                           unknown or down
@@ -1581,8 +1590,8 @@ DDL_STATEMENTS = [
     WITH c AS MATERIALIZED (SELECT * FROM published_checks WHERE coalesce(ext_ip, '') <> ''),
     hx AS MATERIALIZED (SELECT e.name, e.retired, e.ports, e.last_seen, x.ip FROM external_assets e
                         CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian'),
-    fe AS MATERIALIZED (SELECT source_name, vserver, vip, vport, backend_ip, backend_port, backend_state,
-                               upper(coalesce(vserver_state, '')) = 'UP' AS vs_up
+    fe AS MATERIALIZED (SELECT source_name, vserver, vserver_type, vip, vport, backend_ip, backend_port,
+                               backend_state, upper(coalesce(vserver_state, '')) = 'UP' AS vs_up
                         FROM front_end_services WHERE NOT retired),
     addr AS (
         SELECT DISTINCT y.ip FROM (
@@ -1600,7 +1609,7 @@ DDL_STATEMENTS = [
                   v.backends_up || ' of ' || v.backends || ' first-hop backends up)' END), '') AS path,
            ch.servers AS ends_at, ch.servers_up, ch.servers_n, ch.hops,
            r.issues, r.removed_paths, r.removed_at, r.sites,
-           CASE WHEN r.live_ok_plain > 0 OR ch.servers_up > 0 THEN 'Traced'
+           CASE WHEN r.live_ok_plain > 0 OR ch.servers_up > 0 OR v.gateway_up THEN 'Traced'
                 WHEN r.live_rules > 0 OR v.vservers > 0 OR ch.servers_n > 0 THEN 'Nothing live behind it'
                 WHEN r.removed_rules > 0 THEN 'Rule removed'
                 ELSE 'No rule found' END AS path_state
@@ -1620,11 +1629,13 @@ DDL_STATEMENTS = [
                -- the chain, ch below; a front end only named in config counts as live here)
                count(*) FILTER (WHERE NOT c.retired AND NOT c.issues && ARRAY['Target retired', 'Target stale',
                    'Target unknown', 'Front end down', 'No live backend', 'Port not on front end']
-                   AND NOT EXISTS (SELECT 1 FROM fe WHERE fe.vip = c.int_ip)) AS live_ok_plain,
+                   AND (NOT EXISTS (SELECT 1 FROM fe WHERE fe.vip = c.int_ip) OR c.fe_gateway_up)) AS live_ok_plain,
                string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ':' || c.ext_port, ' → ',
                    coalesce(c.target_name, c.int_ip), ':' || c.int_port,
-                   CASE WHEN c.fe_vservers > 0 THEN ' (' || c.fe_backends_up || ' of ' || c.fe_backends
-                        || ' servers up)' END), '; ') FILTER (WHERE NOT c.retired) AS paths,
+                   CASE WHEN c.fe_gateway_up THEN ' (Gateway, ends here)' END,
+                   CASE WHEN c.fe_vservers > 0 AND (c.fe_backends > 0 OR NOT c.fe_gateway_up)
+                        THEN ' (' || c.fe_backends_up || ' of ' || c.fe_backends || ' servers up)' END), '; ')
+                   FILTER (WHERE NOT c.retired) AS paths,
                string_agg(DISTINCT c.verdict, ', ') FILTER (WHERE NOT c.retired AND c.verdict <> 'OK') AS issues,
                count(*) FILTER (WHERE c.retired) AS removed_rules,
                string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ' → ',
@@ -1638,7 +1649,10 @@ DDL_STATEMENTS = [
                    ELSE FALSE END) r ON TRUE
     LEFT JOIN LATERAL (
         SELECT count(DISTINCT (s.vserver_type, s.vserver)) AS vservers,
-               string_agg(DISTINCT s.vserver || coalesce(':' || s.vport, ''), ', ') AS names,
+               coalesce(bool_or(s.vserver_type = 'vpn' AND upper(coalesce(s.vserver_state, '')) = 'UP'), FALSE)
+                   AS gateway_up,
+               string_agg(DISTINCT CASE WHEN s.vserver_type = 'vpn' THEN 'Gateway ' ELSE '' END || s.vserver
+                          || coalesce(':' || s.vport, ''), ', ') AS names,
                count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS backends,
                count(DISTINCT (s.backend_ip, s.backend_port))
                    FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') AS backends_up

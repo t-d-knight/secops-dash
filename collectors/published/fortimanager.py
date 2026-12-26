@@ -215,6 +215,26 @@ def _mapped(vip: Dict[str, Any]) -> List[tuple]:
     return out
 
 
+def _ext_ips(m: Dict[str, Any]) -> List[str]:
+    """A mapping's external address(es). FortiManager returns extip as a list on current firmware
+    (["192.0.2.10"], seen live 2026-12-26: stored as the list's text, it matched nothing) and as a plain string
+    on older ones; entries may also be {range}. One address or a-b range each; '' when there is none."""
+    out = []
+    for e in as_list(m.get("extip")):
+        v = e.get("range") if isinstance(e, dict) else e
+        v = str(v or "").strip()
+        if v and v not in out:
+            out.append(v)
+    return out or [""]
+
+
+def _ext_port(m: Dict[str, Any]) -> Optional[str]:
+    v = m.get("extport")
+    if isinstance(v, list):
+        v = v[0] if v else None
+    return str(v or "") or None
+
+
 def _vip_mappings(vip: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The VIP itself plus each per-device dynamic mapping (with its scope)."""
     base = dict(vip, _scope_names=[])
@@ -327,9 +347,9 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
             for vname, vip in vips.items():
                 for m in _vip_mappings(vip):
                     for rng, port in _mapped(m):
-                        for ip in expand(rng):
-                            yield Published(NAME, adom, f"vip:{vname}", None, vname, str(m.get("extip") or ""),
-                                            str(m.get("extport") or "") or None, ip, port,
+                        for ip, ext in ((i, x) for i in expand(rng) for x in _ext_ips(m)):
+                            yield Published(NAME, adom, f"vip:{vname}", None, vname, ext,
+                                            _ext_port(m), ip, port,
                                             str(m.get("protocol") or "") or None, True, None,
                                             m["_scope_names"], "central NAT: policy not checked",
                                             scope="unrestricted", reach="wan")
@@ -361,10 +381,10 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
                         for rng, port in _mapped(m):
                             ips = expand(rng)
                             ports = [f"{proto}/{port}"] if port and re.fullmatch(r"\d+(-\d+)?", port) else svc_ports
-                            for ip in ips:
+                            for ip, ext in ((i, x) for i in ips for x in _ext_ips(m)):
                                 yield Published(
                                     NAME, container, str(pol.get("policyid")), pol.get("name") or None, vname,
-                                    str(m.get("extip") or ""), str(m.get("extport") or "") or None, ip, port,
+                                    ext, _ext_port(m), ip, port,
                                     str(m.get("protocol") or "") or None, scope_ != "strict", detail,
                                     m["_scope_names"] or scope,
                                     "range too wide to expand; not matched to hosts" if ips == [rng] and "-" in rng
@@ -374,9 +394,9 @@ def fetch(src: Dict[str, Any], session, log) -> Iterator[Published]:
             if "live" in states:
                 continue
             maps = _vip_mappings(vip)
-            yield UnusedNat(NAME, adom, vname, ", ".join(sorted({str(m.get("extip") or "") for m in maps} - {""}))
+            yield UnusedNat(NAME, adom, vname, ", ".join(sorted({x for m in maps for x in _ext_ips(m)} - {""}))
                             or None,
-                            str(vip.get("extport") or "") or None if _on(vip.get("portforward")) else None,
+                            _ext_port(vip) if _on(vip.get("portforward")) else None,
                             ", ".join(f"{rng}:{port}" if port else rng for m in maps for rng, port in _mapped(m))
                             or None,
                             "disabled rule only" if "disabled" in states else "deny rule only" if states
