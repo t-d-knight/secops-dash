@@ -66,7 +66,7 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-26, Claude for TK: our public ranges: trace every address to what it leads to
-- **Status:** pushed to `main`, not deployed. Schema change (table `public_ranges`, view `public_address_paths`);
+- **Status:** deployed 2026-12-26 (live at `808c4f6`; public_ranges loaded, 2 ranges). Schema change (table `public_ranges`, view `public_address_paths`);
   needs `collectors.published_services.public_ranges` in the live config.yaml, then a published_services run.
 - **Why:** owner, 2026-12-26: any address in our public ranges is, or was, forwarded to something on premises, and
   the path is found through the NetScaler and/or FortiGate rules.
@@ -85,7 +85,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   Hadrian domain assets without resolved services carry no IPs, so they can't be placed in a range.
 
 ### 2026-12-26, Claude for TK: Hadrian coverage: published addresses Hadrian doesn't scan
-- **Status:** pushed to `main`, not deployed. Dashboard-only (External exposure); no schema change.
+- **Status:** deployed 2026-12-26 (live at `808c4f6`; public_ranges loaded, 2 ranges). Dashboard-only (External exposure); no schema change.
 - **Why:** owner, 2026-12-26: "flag anything that hasn't actually been mapped in the external risks" (a published
   service missing from Hadrian entirely).
 - **Changed:** External exposure gets a row "Is Hadrian seeing everything we publish?": three tiles and a table, one
