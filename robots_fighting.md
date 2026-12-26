@@ -85,7 +85,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   Hadrian domain assets without resolved services carry no IPs, so they can't be placed in a range.
 
 ### 2026-12-26, Claude for TK: Hadrian coverage: published addresses Hadrian doesn't scan
-- **Status:** deployed 2026-12-26 (live at `808c4f6`; public_ranges loaded, 2 ranges). Dashboard-only (External exposure); no schema change.
+- **Status:** deployed 2026-12-26 (live at `808c4f6`). Dashboard-only (External exposure); no schema change.
 - **Why:** owner, 2026-12-26: "flag anything that hasn't actually been mapped in the external risks" (a published
   service missing from Hadrian entirely).
 - **Changed:** External exposure gets a row "Is Hadrian seeing everything we publish?": three tiles and a table, one
