@@ -2555,8 +2555,40 @@ def main() -> int:
         r1 = p1.get(ta, {})
         if r1.get("Path") != "Rule removed" or rule[0][2] not in (r1.get("Removed rule went to") or ""):
             pbad.append(("removed", ta, r1.get("Path"), r1.get("Removed rule went to")))
-    check(not pbad, f"our public addresses: traced through the rules, untraced ones flagged ({len(p0)} addresses, "
-                    f"{len(norule)} with no rule, wrong {pbad[:4]})")
+    # Chained load balancers (external ADC -> internal ADC): put a second ADC's vserver on a backend of the first,
+    # with a server behind it. The path ends at that server (not the inner vserver's address), 2 hops, Traced while
+    # every hop is UP; take the first vserver down and it's Nothing live behind it, "(load balancer down)". Undone.
+    fe0 = q(cur, """SELECT host(pr.ip), s.vip, s.backend_ip, s.backend_port FROM public_address_paths pr
+                    JOIN published_services p ON NOT p.retired AND p.ext_ip = host(pr.ip)
+                    JOIN front_end_services s ON NOT s.retired AND s.vip = p.int_ip AND s.backend_ip IS NOT NULL
+                    ORDER BY 1, 3 LIMIT 1""")
+    if not fe0:
+        pbad.append(("chain test data", fe0))
+    else:
+        caddr, cvip, bip, bport = fe0[0]
+        states = q(cur, "SELECT row_key, vserver_state, backend_state FROM front_end_services WHERE vip = %s", cvip)
+        cur.execute("INSERT INTO front_end_services (source, source_name, row_key, vserver, vserver_type, vip, vport, "
+                    "vserver_state, backend_ip, backend_port, backend_state, collected_at) VALUES ('netscaler', "
+                    "'e2e-adc2', 'e2e-inner', 'inner', 'lb', %s, %s, 'UP', '10.250.0.9', '443', 'UP', now())",
+                    (bip, bport))
+        cur.execute("UPDATE front_end_services SET vserver_state = 'UP', backend_state = 'UP' WHERE vip = %s", (cvip,))
+        pu, _ = paths()
+        cur.execute("UPDATE front_end_services SET vserver_state = 'DOWN' WHERE vip = %s", (cvip,))
+        pd, _ = paths()
+        cur.execute("DELETE FROM front_end_services WHERE source_name = 'e2e-adc2'")
+        for rk, vs, bs in states:
+            cur.execute("UPDATE front_end_services SET vserver_state = %s, backend_state = %s "
+                        "WHERE vip = %s AND row_key = %s", (vs, bs, cvip, rk))
+        conn.commit()
+        u, d = pu.get(caddr, {}), pd.get(caddr, {})
+        ends = u.get("Ends at (servers)") or ""
+        if not ("10.250.0.9:443" in ends and f"{bip}:{bport}" not in ends and u.get("Load balancer hops") == 2
+                and u.get("Path") == "Traced"):
+            pbad.append(("chain up", caddr, u.get("Path"), ends, u.get("Load balancer hops")))
+        if d.get("Path") != "Nothing live behind it" or "(load balancer down)" not in (d.get("Ends at (servers)") or ""):
+            pbad.append(("chain down", caddr, d.get("Path"), d.get("Ends at (servers)")))
+    check(not pbad, f"our public addresses: traced through the rules and chained load balancers, untraced ones "
+                    f"flagged ({len(p0)} addresses, {len(norule)} with no rule, wrong {pbad[:4]})")
 
     # Split dashboards: the old uid stays, as a page linking to the new ones, out of the SecOps menu
     for old, new_uids in (("secops-endpoint-identity", ("secops-endpoint", "secops-identity")),

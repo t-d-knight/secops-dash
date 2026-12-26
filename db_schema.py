@@ -1529,8 +1529,10 @@ DDL_STATEMENTS = [
     # did), or a load balancer serves directly, with the path to what answers on premises: the firewall rules on it
     # (published_checks, with the front end's backends where the collector reads it) and any NetScaler virtual
     # server on the address itself. path_state:
-    #   Traced                  a current rule with a live target, or a virtual server here with a backend up
-    #   Nothing live behind it  current rules / virtual servers, but every target retired, stale, unknown or down
+    #   Traced                  a current rule with a live target, or a server UP at the end of the load balancer
+    #                           chain (ends_at: external ADC -> internal ADC -> servers, followed up to 4 hops)
+    #   Nothing live behind it  current rules / virtual servers, but every target or end server retired, stale,
+    #                           unknown or down
     #   Rule removed            only rules since removed published it (removed_paths says where it went)
     #   No rule found           nothing we collect publishes it: find the path (another firewall, routed directly)
     # Ranges in a rule's external address (a-b) match the addresses inside them. Live Hadrian assets only count as
@@ -1540,6 +1542,9 @@ DDL_STATEMENTS = [
     WITH c AS MATERIALIZED (SELECT * FROM published_checks WHERE coalesce(ext_ip, '') <> ''),
     hx AS MATERIALIZED (SELECT e.name, e.retired, e.ports, e.last_seen, x.ip FROM external_assets e
                         CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian'),
+    fe AS MATERIALIZED (SELECT source_name, vserver, vip, vport, backend_ip, backend_port, backend_state,
+                               upper(coalesce(vserver_state, '')) = 'UP' AS vs_up
+                        FROM front_end_services WHERE NOT retired),
     addr AS (
         SELECT DISTINCT y.ip FROM (
             SELECT CASE WHEN v ~ '^\d{1,3}(\.\d{1,3}){3}$' THEN v::inet END AS ip FROM (
@@ -1554,9 +1559,10 @@ DDL_STATEMENTS = [
                AS hadrian_sees,
            nullif(concat_ws('; ', r.paths, CASE WHEN v.vservers > 0 THEN 'NetScaler ' || v.names || ' (' ||
                   v.backends_up || ' of ' || v.backends || ' backends up)' END), '') AS path,
+           ch.servers AS ends_at, ch.servers_up, ch.servers_n, ch.hops,
            r.issues, r.removed_paths, r.removed_at, r.sites,
-           CASE WHEN r.live_ok > 0 OR v.backends_up > 0 THEN 'Traced'
-                WHEN r.live_rules > 0 OR v.vservers > 0 THEN 'Nothing live behind it'
+           CASE WHEN r.live_ok_plain > 0 OR ch.servers_up > 0 THEN 'Traced'
+                WHEN r.live_rules > 0 OR v.vservers > 0 OR ch.servers_n > 0 THEN 'Nothing live behind it'
                 WHEN r.removed_rules > 0 THEN 'Rule removed'
                 ELSE 'No rule found' END AS path_state
     FROM addr a
@@ -1571,8 +1577,11 @@ DDL_STATEMENTS = [
         FROM hx WHERE hx.ip = host(a.ip)) h ON TRUE
     LEFT JOIN LATERAL (
         SELECT count(*) FILTER (WHERE NOT c.retired) AS live_rules,
+               -- a live target that isn't a load balancer we read (those are judged by the servers at the end of
+               -- the chain, ch below; a front end only named in config counts as live here)
                count(*) FILTER (WHERE NOT c.retired AND NOT c.issues && ARRAY['Target retired', 'Target stale',
-                   'Target unknown', 'Front end down', 'No live backend', 'Port not on front end']) AS live_ok,
+                   'Target unknown', 'Front end down', 'No live backend', 'Port not on front end']
+                   AND NOT EXISTS (SELECT 1 FROM fe WHERE fe.vip = c.int_ip)) AS live_ok_plain,
                string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ':' || c.ext_port, ' → ',
                    coalesce(c.target_name, c.int_ip), ':' || c.int_port,
                    CASE WHEN c.fe_vservers > 0 THEN ' (' || c.fe_backends_up || ' of ' || c.fe_backends
@@ -1594,7 +1603,44 @@ DDL_STATEMENTS = [
                count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS backends,
                count(DISTINCT (s.backend_ip, s.backend_port))
                    FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') AS backends_up
-        FROM front_end_services s WHERE NOT s.retired AND s.vip = host(a.ip)) v ON TRUE;
+        FROM front_end_services s WHERE NOT s.retired AND s.vip = host(a.ip)) v ON TRUE
+    -- Through the load balancers to the servers at the end: start at the virtual servers on the address itself and
+    -- on each current rule's internal address; a backend that is another virtual server's address (external ADC ->
+    -- internal ADC) is followed on, its port matching, up to 4 hops. ends_at = the last hop's backends (name from
+    -- Falcon or LogicMonitor where one holds the address; "(down)" = the load balancer's monitor says not UP;
+    -- "(load balancer down)" = a virtual server or hop on the way isn't UP). servers_up needs every hop UP.
+    LEFT JOIN LATERAL (
+        WITH RECURSIVE h AS (
+            SELECT s.backend_ip, s.backend_port, s.backend_state, s.vs_up AS ok, 1 AS depth
+            FROM fe s
+            WHERE s.backend_ip IS NOT NULL
+              AND (s.vip = host(a.ip) OR s.vip IN (SELECT c.int_ip FROM c WHERE NOT c.retired AND (c.ext_ip = host(a.ip)
+                    OR CASE WHEN c.ext_ip ~ '^\d{1,3}(\.\d{1,3}){3}-\d{1,3}(\.\d{1,3}){3}$'
+                            THEN a.ip BETWEEN split_part(c.ext_ip, '-', 1)::inet AND split_part(c.ext_ip, '-', 2)::inet
+                            ELSE FALSE END)))
+            UNION
+            SELECT s.backend_ip, s.backend_port, s.backend_state,
+                   h.ok AND upper(coalesce(h.backend_state, '')) = 'UP' AND s.vs_up, h.depth + 1
+            FROM h JOIN fe s ON s.vip = h.backend_ip AND s.backend_ip IS NOT NULL
+             AND (s.vport IS NULL OR h.backend_port IS NULL OR s.vport = h.backend_port)
+            WHERE h.depth < 4)
+        SELECT string_agg(DISTINCT coalesce(nm.name, h.backend_ip) || coalesce(':' || h.backend_port, '')
+                          || CASE WHEN upper(coalesce(h.backend_state, '')) <> 'UP' THEN ' (down)'
+                                  WHEN NOT h.ok THEN ' (load balancer down)' ELSE '' END,
+                          ', ') AS servers,
+               count(DISTINCT (h.backend_ip, h.backend_port))
+                   FILTER (WHERE h.ok AND upper(coalesce(h.backend_state, '')) = 'UP') AS servers_up,
+               count(DISTINCT (h.backend_ip, h.backend_port)) AS servers_n, max(h.depth) AS hops
+        FROM h
+        LEFT JOIN LATERAL (SELECT coalesce(
+            (SELECT x.hostname FROM assets x WHERE x.source = 'falcon' AND NOT x.retired AND h.backend_ip = ANY (x.ips)
+             ORDER BY x.last_seen DESC NULLS LAST LIMIT 1),
+            (SELECT l.display_name FROM lm_devices l WHERE NOT l.retired AND h.backend_ip = ANY (l.ips) LIMIT 1))
+            AS name) nm ON TRUE
+        -- the end of the chain only: a backend no virtual server listens on (on its port)
+        WHERE NOT EXISTS (SELECT 1 FROM fe s2 WHERE s2.vip = h.backend_ip
+                            AND (s2.vport IS NULL OR h.backend_port IS NULL OR s2.vport = h.backend_port))
+    ) ch ON TRUE;
     """,
     # --- Attack surface change log (2026-12-24) -----------------------------
     # What the nightly tables overwrite in place, recorded as it changes, so tightening work leaves a trace:

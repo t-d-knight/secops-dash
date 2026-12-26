@@ -65,6 +65,23 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: public address paths follow chained load balancers to the servers
+- **Status:** pushed to `main`, not deployed. Schema change (view `public_address_paths` remade by `./deploy.sh`).
+- **Why:** owner, 2026-12-26: "is it having trouble with ... the external netscaler pointing to the internet one?"
+  Yes: the path view (like published_checks' front end check) stopped at the first load balancer, so "Leads to"
+  named the external ADC and "Traced" only meant its backends (the internal ADC's VIPs) answered. Exposure tiering
+  (cve_watch.load_published) already followed the chain (owner rule 2026-12-18).
+- **Changed:** the view follows a backend that is another virtual server's address on to that one (port matching,
+  up to 4 hops, as cve_watch) and lists the servers at the end (**Ends at (servers)**, named from Falcon or
+  LogicMonitor; "(down)" = the monitor fails, "(load balancer down)" = a virtual server on the way isn't UP) with
+  the hop count. Through a load balancer, **Traced** now needs an end server UP with every hop UP. Open external
+  risks' **Leads to** shows the end servers where there are some.
+- **Verified:** e2e ALL PASSED. New check: a second ADC's vserver on a backend of the first, with a server behind it:
+  the path ends at that server (not the inner vserver's address), 2 hops, Traced; with the first vserver DOWN it
+  reads Nothing live behind it, "(load balancer down)".
+- **Not verified / open:** live. published_checks (Published Services & NAT page) still judges a front end by its
+  own first-hop backends ("No live backend" there means the internal ADC's VIP, not the servers).
+
 ### 2026-12-26, Claude for TK: our public ranges: trace every address to what it leads to
 - **Status:** deployed 2026-12-26 (live at `808c4f6`; public_ranges loaded, 2 ranges). Schema change (table `public_ranges`, view `public_address_paths`);
   needs `collectors.published_services.public_ranges` in the live config.yaml, then a published_services run.

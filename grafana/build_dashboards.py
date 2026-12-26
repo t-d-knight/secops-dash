@@ -1489,7 +1489,10 @@ EMAIL_EXTERNAL_HELP = {
         "address itself. **Traced** = a current rule or virtual server reaches something live. **Nothing live behind "
         "it** = current rules, but every target is retired, stale, unknown or down. **Rule removed** = only rules "
         "since removed published it (**Removed rule went to** says where). **No rule found** = nothing we collect "
-        "publishes it: another firewall, a direct route, or a rule we don't read. Hadrian-seen addresses first.",
+        "publishes it: another firewall, a direct route, or a rule we don't read. **Ends at (servers)** follows the "
+        "load balancers to the servers at the end (external ADC → internal ADC → servers, up to 4 hops; \"(down)\" = "
+        "the load balancer's health check fails, \"(load balancer down)\" = a load balancer on the way is down), and **Traced** through a load balancer needs one of those UP. "
+        "Hadrian-seen addresses first.",
     "WAN rules, not in Hadrian": "Addresses published by a rule from a WAN interface that Hadrian has no asset for. "
                                  "A WAN rule may not reach the internet, but if it does, nothing outside is checking "
                                  "it. Worth a look: confirm each one, then add it to Hadrian or leave it.",
@@ -1703,7 +1706,8 @@ def external():
         FROM daily_source_metrics WHERE source = 'hadrian' AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY 1 ORDER BY 1""", colors=SEV_COLORS, stack=True)
     b.table("Open external risks", """
-        WITH pp AS MATERIALIZED (SELECT host(ip) AS ip, coalesce(path, 'no path: ' || lower(path_state)) AS leads
+        WITH pp AS MATERIALIZED (SELECT host(ip) AS ip,
+                                        coalesce(ends_at, path, 'no path: ' || lower(path_state)) AS leads
                                  FROM public_address_paths)
         SELECT f.severity AS "Severity", f.title AS "Risk", f.hostname AS "Asset", f.site_label AS "Site",
                (SELECT string_agg(DISTINCT pp.leads, '; ') FROM external_assets e JOIN pp ON pp.ip = ANY (e.ips)
@@ -1769,6 +1773,7 @@ def external():
         SELECT host(ip) AS "Address", range_name AS "Range", path_state AS "Path", hadrian_sees AS "Hadrian sees it",
                coalesce(hadrian_assets, hadrian_archived) AS "Hadrian names",
                array_to_string(hadrian_ports, ', ') AS "Ports Hadrian sees", path AS "Leads to",
+               ends_at AS "Ends at (servers)", hops AS "Load balancer hops",
                issues AS "Rule issues", removed_paths AS "Removed rule went to", removed_at AS "Rule last seen",
                sites AS "Site"
         FROM public_address_paths
