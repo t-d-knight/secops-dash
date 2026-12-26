@@ -66,8 +66,9 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-26, Claude for TK: external names that resolve to a load balancer tied to its servers; outbound-only addresses
-- **Status:** pushed to `main`, not deployed. Code (cve_watch, asset_exposure collector) plus schema
-  (public_address_paths remade). Takes effect at the next asset_exposure / cve_watch run.
+- **Status:** deployed 2026-12-27 (at `c31cc84`); front_ends and asset_exposure re-run. The new
+  `external_names_via_load_balancer` stat is non-zero and the Public tier grew; Gateway virtual servers were read
+  with no permission error. Not yet checked: the test service's reason text and its public address showing Traced.
 - **Why:** owner, 2026-12-26, testing with a published service: its public name resolves internally to the internal
   ADC's VIP, so the internal-DNS tie (which only matched a server's own address) linked it to nothing, and its
   Hadrian domain asset (no addresses) led nowhere. The address Falcon reports for the host is its outbound one,
