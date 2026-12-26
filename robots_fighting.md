@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: Hadrian coverage: published addresses Hadrian doesn't scan
+- **Status:** pushed to `main`, not deployed. Dashboard-only (External exposure); no schema change.
+- **Why:** owner, 2026-12-26: "flag anything that hasn't actually been mapped in the external risks" (a published
+  service missing from Hadrian entirely).
+- **Changed:** External exposure gets a row "Is Hadrian seeing everything we publish?": three tiles and a table, one
+  row per public external address and port the firewall publishes (published_checks) that Hadrian doesn't cover.
+  Statuses: **Not in Hadrian** (internet rule, no current Hadrian asset has the address), **Archived in Hadrian**
+  (only an archived or removed Hadrian asset had it; the collector skips archived assets, so they drop off this
+  page), **WAN rule, not in Hadrian** (since 2026-12-12 a WAN rule only counts as internet-facing if Hadrian sees
+  it, so these were invisible), **Port not seen** (Hadrian has the address, not the published port). Private
+  addresses left out; ranges count as covered when any address in them is seen.
+- **Verified:** e2e ALL PASSED. New check: the test data's unscanned internet rule reads Not in Hadrian; an archived
+  Hadrian asset on that address makes it Archived; removing the port from a covered service's Hadrian asset makes it
+  Port not seen; no private addresses; tiles count the table's rows per status.
+- **Not verified / open:** live. **Matched on address only**: a service sharing a public address Hadrian already
+  sees (several names behind one load balancer address) isn't flagged even if Hadrian doesn't know its name. Hadrian
+  domain assets with no resolved service carry no IPs, so their addresses can read as Not in Hadrian. Catching
+  missing names needs a list of expected public names (not built).
+
 ### 2026-12-25, Claude for TK: backlog by site (Overview drill-down)
 - **Status:** deployed 2026-12-26 (live at `692a268`). Dashboard-only (Overview); no schema or rollup change.
 - **Why:** owner, 2026-12-25, after the first live look at New vs backlog (most of what's open is backlog, few fixes

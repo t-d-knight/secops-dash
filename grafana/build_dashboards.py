@@ -1476,6 +1476,21 @@ EMAIL_EXTERNAL_HELP = {
                         "risks already Reopened before then count once, with no date.",
     "External risks trend": "Open external risks per day by severity, from the nightly snapshot.",
     "External asset inventory": "Every monitored internet-facing asset with its IPs, ports and technologies.",
+    "Published, not in Hadrian": "Internet-facing addresses the firewall publishes that no current Hadrian asset "
+                                 "has (or only an archived one): Hadrian isn't scanning them, so their risks are "
+                                 "missing from this page.",
+    "WAN rules, not in Hadrian": "Addresses published by a rule from a WAN interface that Hadrian has no asset for. "
+                                 "A WAN rule may not reach the internet, but if it does, nothing outside is checking "
+                                 "it. Worth a look: confirm each one, then add it to Hadrian or leave it.",
+    "Port not seen by Hadrian": "Published on an address Hadrian has, but Hadrian hasn't recorded the published "
+                                "port: either Hadrian isn't checking it, or the port doesn't answer from outside.",
+    "Published but not covered by Hadrian": "One row per published external address and port that Hadrian doesn't "
+        "cover. **Not in Hadrian** = no current Hadrian asset has the address: add it (or the name it's published "
+        "as) to Hadrian's scope. **Archived in Hadrian** = only an archived or removed Hadrian asset had it: "
+        "unarchive it if it's still published, or remove the firewall rule. **WAN rule, not in Hadrian** = the "
+        "same, for a rule from a WAN interface: maybe not internet-facing, but nothing outside checks it. **Port not "
+        "seen** = Hadrian has the address but not this port. Private addresses are left out. Matched on address only: a service sharing an address Hadrian already sees (several names behind one "
+        "load balancer address) isn't flagged here even if Hadrian doesn't know its name.",
 }
 
 def email():
@@ -1620,6 +1635,35 @@ def email():
                      extra_vars=[textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
 
 
+# Published on a public external address (published_checks), not covered by Hadrian: status Not in Hadrian (an
+# internet rule, and no current Hadrian asset has the address) | WAN rule, not in Hadrian (the same, from a WAN
+# interface: maybe not internet-facing, but nothing outside checks) | Archived in Hadrian (only archived / removed
+# ones had it) | Port not seen (Hadrian has the single address, a single published port isn't among its ports).
+# Ranges count as covered when any address in them is seen (seen_externally) and aren't port-checked.
+HADRIAN_GAPS = r"""
+    SELECT c.*, hp.ports AS hadrian_ports, hr.gone_seen,
+           CASE WHEN NOT c.seen_externally AND hr.gone THEN 'Archived in Hadrian'
+                WHEN NOT c.seen_externally AND c.fw_reach = 'internet' THEN 'Not in Hadrian'
+                WHEN NOT c.seen_externally THEN 'WAN rule, not in Hadrian'
+                WHEN c.ext_port ~ '^\d+$' AND hp.ports IS NOT NULL AND NOT c.ext_port = ANY (hp.ports)
+                    THEN 'Port not seen' END AS status
+    FROM published_checks c
+    LEFT JOIN LATERAL (SELECT array_agg(DISTINCT pt ORDER BY pt) AS ports
+                       FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip)
+                       CROSS JOIN LATERAL unnest(coalesce(e.ports, '{}')) pt
+                       WHERE e.source = 'hadrian' AND NOT e.retired AND x.ip = c.ext_ip) hp ON TRUE
+    LEFT JOIN LATERAL (SELECT count(*) > 0 AS gone, max(e.last_seen) AS gone_seen
+                       FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip)
+                       WHERE e.source = 'hadrian' AND e.retired AND x.ip = c.ext_ip) hr ON TRUE
+    WHERE NOT c.retired AND coalesce(c.ext_ip, '') <> ''
+      AND c.site_label IN ($site)
+      AND NOT CASE WHEN c.ext_ip ~ '^\d{1,3}(\.\d{1,3}){3}$'
+                   THEN c.ext_ip::inet << ANY ('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10}'::inet[])
+                   ELSE FALSE END
+"""
+HADRIAN_GAPS = f"SELECT * FROM ({HADRIAN_GAPS}) h WHERE status IS NOT NULL"
+
+
 def external():
     b = Builder()
     b.text("What Hadrian sees from the internet: external assets and the risks on them. How it moves over time "
@@ -1664,6 +1708,37 @@ def external():
                   AND f.source_asset_id = external_assets.asset_id) AS "Open risks"
         FROM external_assets WHERE NOT retired AND site_label IN ($site)
         ORDER BY "Open risks" DESC, name LIMIT 500""", h=9, overrides=[bg("Open risks")])
+    # Coverage: what the firewall publishes to the internet that Hadrian doesn't scan. Matched on the external
+    # address (as published_exposure.seen_externally), and on the port where both sides give one.
+    b.row("Is Hadrian seeing everything we publish?", note="Public addresses the firewall publishes, checked "
+          "against Hadrian's assets. Anything listed isn't being scanned from outside, so its risks can't show on this "
+          "page. Matched on address and port, not name.")
+    b.stat("Published, not in Hadrian", f"SELECT count(DISTINCT (ext_ip, ext_port)) FROM ({HADRIAN_GAPS}) g "
+           "WHERE status IN ('Not in Hadrian', 'Archived in Hadrian')", thresholds=ORANGE_AT_1, w=8)
+    b.stat("WAN rules, not in Hadrian", f"SELECT count(DISTINCT (ext_ip, ext_port)) FROM ({HADRIAN_GAPS}) g "
+           "WHERE status = 'WAN rule, not in Hadrian'", thresholds=ORANGE_AT_1, w=8)
+    b.stat("Port not seen by Hadrian", f"SELECT count(DISTINCT (ext_ip, ext_port)) FROM ({HADRIAN_GAPS}) g "
+           "WHERE status = 'Port not seen'", thresholds=ORANGE_AT_1, w=8)
+    b.table("Published but not covered by Hadrian", f"""
+        SELECT status AS "Hadrian", ext_ip AS "External address", coalesce(nullif(ext_port, ''), 'all') AS "Port",
+               string_agg(DISTINCT coalesce(object_name, rule_name), ', ') AS "Published as",
+               string_agg(DISTINCT coalesce(target_name, int_ip), ', ') AS "Points at",
+               string_agg(DISTINCT site_label, ', ') AS "Site",
+               string_agg(DISTINCT scope, ', ') AS "Who can reach it",
+               array_to_string(max(hadrian_ports), ', ') AS "Ports Hadrian sees",
+               max(gone_seen) AS "Hadrian last saw it", min(first_seen) AS "Published since"
+        FROM ({HADRIAN_GAPS}) g
+        GROUP BY status, ext_ip, ext_port
+        ORDER BY CASE status WHEN 'Not in Hadrian' THEN 1 WHEN 'Archived in Hadrian' THEN 2
+                             WHEN 'WAN rule, not in Hadrian' THEN 3 ELSE 4 END,
+                 bool_or(scope = 'unrestricted') DESC, ext_ip, ext_port""", h=9, overrides=[
+        {"matcher": {"id": "byName", "options": "Hadrian"},
+         "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                        {"id": "mappings", "value": [{"type": "value", "options": {
+                            "Not in Hadrian": {"color": "red", "index": 0},
+                            "Archived in Hadrian": {"color": "orange", "index": 1},
+                            "WAN rule, not in Hadrian": {"color": "blue", "index": 2},
+                            "Port not seen": {"color": "yellow", "index": 3}}}]}]}])
     b.row("Behind a number", collapsed=True, note="Click a tile's number, or **Open risks** in the asset "
           "inventory, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"

@@ -2441,6 +2441,64 @@ def main() -> int:
             check(cells and not cmism, f"{fname}: linked table cells list what they count ({cells} cells, "
                                        f"mismatches {cmism[:6]})")
 
+    # Hadrian coverage (External exposure): public published addresses Hadrian doesn't cover. An internet rule
+    # Hadrian has no asset for reads Not in Hadrian; give an archived Hadrian asset that address and it reads
+    # Archived; take the published port off the Hadrian asset of a covered service and it reads Port not seen;
+    # private addresses never show; the tiles count the table's rows per status. Changes undone after.
+    xp = list(walk_cw(json.load(open(os.path.join(ROOT, "grafana", "secops-external.json")))["panels"]))
+    gap_t = next(p for p in xp if p["title"] == "Published but not covered by Hadrian")
+    gap_s = {p["title"]: p for p in xp if p["type"] == "stat" and p["title"] in (
+        "Published, not in Hadrian", "WAN rules, not in Hadrian", "Port not seen by Hadrian")}
+
+    def gaps():
+        cur.execute(dash_sql(gap_t["targets"][0]["rawSql"]))
+        n = [c[0] for c in cur.description]
+        rows = [dict(zip(n, r)) for r in cur.fetchall()]
+        tiles = {}
+        for t, sp_ in gap_s.items():
+            cur.execute(dash_sql(sp_["targets"][0]["rawSql"]))
+            tiles[t] = cur.fetchone()[0]
+        return rows, tiles
+
+    rows0, tiles0 = gaps()
+    gbad = []
+    nih = [r for r in rows0 if r["Hadrian"] == "Not in Hadrian"]
+    covered = q(cur, "SELECT DISTINCT p.ext_ip, p.ext_port, e.asset_id FROM published_exposure p "
+                     "JOIN external_assets e ON e.source = 'hadrian' AND NOT e.retired AND p.ext_ip = ANY (e.ips) "
+                     "WHERE NOT p.retired AND p.ext_port ~ '^[0-9]+$' AND p.ext_port = ANY (e.ports) LIMIT 1")
+    if not nih or not covered:
+        gbad.append(("test data", len(nih), covered))
+    else:
+        ip = nih[0]["External address"]
+        cur.execute("INSERT INTO external_assets (source, asset_id, name, ips, ports, site_label, retired) "
+                    "VALUES ('hadrian', 'e2e-archived', 'archived.test', ARRAY[%s], '{}', 'Ungrouped', TRUE)", (ip,))
+        cip, cport, caid = covered[0]
+        old_ports = q(cur, "SELECT ports FROM external_assets WHERE source = 'hadrian' AND asset_id = %s", caid)[0][0]
+        cur.execute("UPDATE external_assets SET ports = ARRAY['1'] WHERE source = 'hadrian' AND asset_id = %s", (caid,))
+        rows1, tiles1 = gaps()
+        cur.execute("DELETE FROM external_assets WHERE source = 'hadrian' AND asset_id = 'e2e-archived'")
+        cur.execute("UPDATE external_assets SET ports = %s WHERE source = 'hadrian' AND asset_id = %s", (old_ports, caid))
+        conn.commit()
+        st1 = {(r["External address"], r["Port"]): r["Hadrian"] for r in rows1}
+        if st1.get((ip, nih[0]["Port"])) != "Archived in Hadrian":
+            gbad.append(("archived", ip, st1.get((ip, nih[0]["Port"]))))
+        if st1.get((cip, cport)) != "Port not seen":
+            gbad.append(("port", cip, cport, st1.get((cip, cport))))
+        if (cip, cport) in {(r["External address"], r["Port"]) for r in rows0}:
+            gbad.append(("covered service listed before", cip, cport))
+        for rows_, tiles_ in ((rows0, tiles0), (rows1, tiles1)):
+            by = collections.Counter(r["Hadrian"] for r in rows_)
+            want = {"Published, not in Hadrian": by["Not in Hadrian"] + by["Archived in Hadrian"],
+                    "WAN rules, not in Hadrian": by["WAN rule, not in Hadrian"],
+                    "Port not seen by Hadrian": by["Port not seen"]}
+            if want != tiles_:
+                gbad.append(("tiles", want, tiles_))
+        priv = [r for r in rows0 + rows1 if re.match(r"(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", r["External address"])]
+        if priv:
+            gbad.append(("private", priv))
+    check(not gbad and len(gap_s) == 3, f"Hadrian coverage: unscanned, archived and port-not-seen published "
+                                        f"addresses flagged, tiles match ({len(rows0)} rows, wrong {gbad[:4]})")
+
     # Split dashboards: the old uid stays, as a page linking to the new ones, out of the SecOps menu
     for old, new_uids in (("secops-endpoint-identity", ("secops-endpoint", "secops-identity")),
                           ("secops-email-external", ("secops-email", "secops-external"))):

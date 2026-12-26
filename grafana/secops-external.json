@@ -178,7 +178,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -236,7 +236,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -302,7 +302,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -364,7 +364,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Known%20exploited%2C%20on%20the%20internet&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Known%20exploited%2C%20on%20the%20internet&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -430,7 +430,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -488,7 +488,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -550,7 +550,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20reopened&var-dkey=&viewPanel=17"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20reopened&var-dkey=&viewPanel=23"
             }
           ]
         },
@@ -996,7 +996,7 @@
                 "value": [
                   {
                     "title": "List the risks for this site",
-                    "url": "/d/secops-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=17"
+                    "url": "/d/secops-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=23"
                   }
                 ]
               }
@@ -1024,22 +1024,294 @@
     {
       "id": 15,
       "type": "row",
-      "title": "Behind a number",
-      "collapsed": true,
+      "title": "Is Hadrian seeing everything we publish?",
+      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 26,
         "w": 24,
         "h": 1
       },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Public addresses the firewall publishes, checked against Hadrian's assets. Anything listed isn't being scanned from outside, so its risks can't show on this page. Matched on address and port, not name."
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Published, not in Hadrian",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT (ext_ip, ext_port)) FROM (SELECT * FROM ( SELECT c.*, hp.ports AS hadrian_ports, hr.gone_seen, CASE WHEN NOT c.seen_externally AND hr.gone THEN 'Archived in Hadrian' WHEN NOT c.seen_externally AND c.fw_reach = 'internet' THEN 'Not in Hadrian' WHEN NOT c.seen_externally THEN 'WAN rule, not in Hadrian' WHEN c.ext_port ~ '^\\d+$' AND hp.ports IS NOT NULL AND NOT c.ext_port = ANY (hp.ports) THEN 'Port not seen' END AS status FROM published_checks c LEFT JOIN LATERAL (SELECT array_agg(DISTINCT pt ORDER BY pt) AS ports FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) CROSS JOIN LATERAL unnest(coalesce(e.ports, '{}')) pt WHERE e.source = 'hadrian' AND NOT e.retired AND x.ip = c.ext_ip) hp ON TRUE LEFT JOIN LATERAL (SELECT count(*) > 0 AS gone, max(e.last_seen) AS gone_seen FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian' AND e.retired AND x.ip = c.ext_ip) hr ON TRUE WHERE NOT c.retired AND coalesce(c.ext_ip, '') <> '' AND c.site_label IN ($site) AND NOT CASE WHEN c.ext_ip ~ '^\\d{1,3}(\\.\\d{1,3}){3}$' THEN c.ext_ip::inet << ANY ('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10}'::inet[]) ELSE FALSE END ) h WHERE status IS NOT NULL) g WHERE status IN ('Not in Hadrian', 'Archived in Hadrian')"
+        }
+      ],
+      "description": "Internet-facing addresses the firewall publishes that no current Hadrian asset has (or only an archived one): Hadrian isn't scanning them, so their risks are missing from this page."
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "WAN rules, not in Hadrian",
+      "gridPos": {
+        "x": 8,
+        "y": 29,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT (ext_ip, ext_port)) FROM (SELECT * FROM ( SELECT c.*, hp.ports AS hadrian_ports, hr.gone_seen, CASE WHEN NOT c.seen_externally AND hr.gone THEN 'Archived in Hadrian' WHEN NOT c.seen_externally AND c.fw_reach = 'internet' THEN 'Not in Hadrian' WHEN NOT c.seen_externally THEN 'WAN rule, not in Hadrian' WHEN c.ext_port ~ '^\\d+$' AND hp.ports IS NOT NULL AND NOT c.ext_port = ANY (hp.ports) THEN 'Port not seen' END AS status FROM published_checks c LEFT JOIN LATERAL (SELECT array_agg(DISTINCT pt ORDER BY pt) AS ports FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) CROSS JOIN LATERAL unnest(coalesce(e.ports, '{}')) pt WHERE e.source = 'hadrian' AND NOT e.retired AND x.ip = c.ext_ip) hp ON TRUE LEFT JOIN LATERAL (SELECT count(*) > 0 AS gone, max(e.last_seen) AS gone_seen FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian' AND e.retired AND x.ip = c.ext_ip) hr ON TRUE WHERE NOT c.retired AND coalesce(c.ext_ip, '') <> '' AND c.site_label IN ($site) AND NOT CASE WHEN c.ext_ip ~ '^\\d{1,3}(\\.\\d{1,3}){3}$' THEN c.ext_ip::inet << ANY ('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10}'::inet[]) ELSE FALSE END ) h WHERE status IS NOT NULL) g WHERE status = 'WAN rule, not in Hadrian'"
+        }
+      ],
+      "description": "Addresses published by a rule from a WAN interface that Hadrian has no asset for. A WAN rule may not reach the internet, but if it does, nothing outside is checking it. Worth a look: confirm each one, then add it to Hadrian or leave it."
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Port not seen by Hadrian",
+      "gridPos": {
+        "x": 16,
+        "y": 29,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT (ext_ip, ext_port)) FROM (SELECT * FROM ( SELECT c.*, hp.ports AS hadrian_ports, hr.gone_seen, CASE WHEN NOT c.seen_externally AND hr.gone THEN 'Archived in Hadrian' WHEN NOT c.seen_externally AND c.fw_reach = 'internet' THEN 'Not in Hadrian' WHEN NOT c.seen_externally THEN 'WAN rule, not in Hadrian' WHEN c.ext_port ~ '^\\d+$' AND hp.ports IS NOT NULL AND NOT c.ext_port = ANY (hp.ports) THEN 'Port not seen' END AS status FROM published_checks c LEFT JOIN LATERAL (SELECT array_agg(DISTINCT pt ORDER BY pt) AS ports FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) CROSS JOIN LATERAL unnest(coalesce(e.ports, '{}')) pt WHERE e.source = 'hadrian' AND NOT e.retired AND x.ip = c.ext_ip) hp ON TRUE LEFT JOIN LATERAL (SELECT count(*) > 0 AS gone, max(e.last_seen) AS gone_seen FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian' AND e.retired AND x.ip = c.ext_ip) hr ON TRUE WHERE NOT c.retired AND coalesce(c.ext_ip, '') <> '' AND c.site_label IN ($site) AND NOT CASE WHEN c.ext_ip ~ '^\\d{1,3}(\\.\\d{1,3}){3}$' THEN c.ext_ip::inet << ANY ('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10}'::inet[]) ELSE FALSE END ) h WHERE status IS NOT NULL) g WHERE status = 'Port not seen'"
+        }
+      ],
+      "description": "Published on an address Hadrian has, but Hadrian hasn't recorded the published port: either Hadrian isn't checking it, or the port doesn't answer from outside."
+    },
+    {
+      "id": 20,
+      "type": "table",
+      "title": "Published but not covered by Hadrian",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hadrian"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Not in Hadrian": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Archived in Hadrian": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "WAN rule, not in Hadrian": {
+                        "color": "blue",
+                        "index": 2
+                      },
+                      "Port not seen": {
+                        "color": "yellow",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT status AS \"Hadrian\", ext_ip AS \"External address\", coalesce(nullif(ext_port, ''), 'all') AS \"Port\", string_agg(DISTINCT coalesce(object_name, rule_name), ', ') AS \"Published as\", string_agg(DISTINCT coalesce(target_name, int_ip), ', ') AS \"Points at\", string_agg(DISTINCT site_label, ', ') AS \"Site\", string_agg(DISTINCT scope, ', ') AS \"Who can reach it\", array_to_string(max(hadrian_ports), ', ') AS \"Ports Hadrian sees\", max(gone_seen) AS \"Hadrian last saw it\", min(first_seen) AS \"Published since\" FROM (SELECT * FROM ( SELECT c.*, hp.ports AS hadrian_ports, hr.gone_seen, CASE WHEN NOT c.seen_externally AND hr.gone THEN 'Archived in Hadrian' WHEN NOT c.seen_externally AND c.fw_reach = 'internet' THEN 'Not in Hadrian' WHEN NOT c.seen_externally THEN 'WAN rule, not in Hadrian' WHEN c.ext_port ~ '^\\d+$' AND hp.ports IS NOT NULL AND NOT c.ext_port = ANY (hp.ports) THEN 'Port not seen' END AS status FROM published_checks c LEFT JOIN LATERAL (SELECT array_agg(DISTINCT pt ORDER BY pt) AS ports FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) CROSS JOIN LATERAL unnest(coalesce(e.ports, '{}')) pt WHERE e.source = 'hadrian' AND NOT e.retired AND x.ip = c.ext_ip) hp ON TRUE LEFT JOIN LATERAL (SELECT count(*) > 0 AS gone, max(e.last_seen) AS gone_seen FROM external_assets e CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian' AND e.retired AND x.ip = c.ext_ip) hr ON TRUE WHERE NOT c.retired AND coalesce(c.ext_ip, '') <> '' AND c.site_label IN ($site) AND NOT CASE WHEN c.ext_ip ~ '^\\d{1,3}(\\.\\d{1,3}){3}$' THEN c.ext_ip::inet << ANY ('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10}'::inet[]) ELSE FALSE END ) h WHERE status IS NOT NULL) g GROUP BY status, ext_ip, ext_port ORDER BY CASE status WHEN 'Not in Hadrian' THEN 1 WHEN 'Archived in Hadrian' THEN 2 WHEN 'WAN rule, not in Hadrian' THEN 3 ELSE 4 END, bool_or(scope = 'unrestricted') DESC, ext_ip, ext_port"
+        }
+      ],
+      "description": "One row per published external address and port that Hadrian doesn't cover. **Not in Hadrian** = no current Hadrian asset has the address: add it (or the name it's published as) to Hadrian's scope. **Archived in Hadrian** = only an archived or removed Hadrian asset had it: unarchive it if it's still published, or remove the firewall rule. **WAN rule, not in Hadrian** = the same, for a rule from a WAN interface: maybe not internet-facing, but nothing outside checks it. **Port not seen** = Hadrian has the address but not this port. Private addresses are left out. Matched on address only: a service sharing an address Hadrian already sees (several names behind one load balancer address) isn't flagged here even if Hadrian doesn't know its name."
+    },
+    {
+      "id": 21,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
       "panels": [
         {
-          "id": 16,
+          "id": 22,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 27,
+            "y": 43,
             "w": 24,
             "h": 2
           },
@@ -1049,12 +1321,12 @@
           }
         },
         {
-          "id": 17,
+          "id": 23,
           "type": "table",
           "title": "Behind a number: ${focus} ${dkey}",
           "gridPos": {
             "x": 0,
-            "y": 29,
+            "y": 45,
             "w": 24,
             "h": 12
           },
