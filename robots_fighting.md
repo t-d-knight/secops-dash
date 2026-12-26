@@ -66,7 +66,7 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-25, Claude for TK: backlog by site (Overview drill-down)
-- **Status:** pushed to `main`, not deployed. Dashboard-only (Overview); no schema or rollup change.
+- **Status:** deployed 2026-12-26 (live at `692a268`). Dashboard-only (Overview); no schema or rollup change.
 - **Why:** owner, 2026-12-25, after the first live look at New vs backlog (most of what's open is backlog, few fixes
   come from it): "go ahead with the backlog by site drill-down", to see which sites are sitting on the old findings.
 - **Changed:** new **Backlog by site** panel in Overview's "Behind a number" row. **Backlog open** and **Fixed:
@@ -82,7 +82,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   snapshots in range.
 
 ### 2026-12-25, Claude for TK: known-exploited bands and the 5% band recorded as policy
-- **Status:** pushed to `main`, not deployed. Wording only (Overview scorecard hover text); deploy with the next change.
+- **Status:** deployed 2026-12-26 (live at `692a268`). Wording only (Overview scorecard hover text); deploy with the next change.
 - **Why:** owner, 2026-12-25: "keep the 20/50 bands for known exploited". Owner had already kept the 5% band "for now"
   (2026-12-24). Both were labelled assumed.
 - **Changed:** scorecard hover text and code comments say the bands are the owner's. The ops guide's "Reading the
