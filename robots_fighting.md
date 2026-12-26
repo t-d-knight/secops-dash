@@ -86,7 +86,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   tied to every server behind it.
 
 ### 2026-12-26, Claude for TK: FortiManager external addresses stored as list text ("['x']"): fixed
-- **Status:** pushed to `main`, not deployed. Collector fix; takes effect at the next published_services run.
+- **Status:** deployed 2026-12-26 (live at `0055eb1`). Collector fix; takes effect at the next published_services run.
 - **Why:** live, 2026-12-26: the NAT page showed External as `['<address>']`, and a query on ext_ip LIKE '<block>.%'
   found nothing. Current FortiManager firmware returns a VIP's extip as a list; the adapter did str() on it, so
   every list-shaped external address was stored as the list's text. Anything matching on the address silently
@@ -103,7 +103,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   only test of this shape; tools/published_probe.py doesn't print extip.
 
 ### 2026-12-26, Claude for TK: NetScaler Gateway virtual servers collected
-- **Status:** pushed to `main`, not deployed. Collector change (front_ends) plus schema (published_checks,
+- **Status:** deployed 2026-12-26 (live at `0055eb1`). Collector change (front_ends) plus schema (published_checks,
   public_address_paths remade). Needs the read-only NITRO user to be allowed `vpnvserver` (GET).
 - **Why:** owner, 2026-12-26: "go ahead with the Gateway vserver support". Rules into a Gateway read "Port not on
   front end" / "Front end down" because vpnvserver wasn't read.
@@ -117,7 +117,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   separate port range) still reads "Port not on front end". GSLB vservers still not read.
 
 ### 2026-12-26, Claude for TK: NAT rule health follows chained load balancers to the servers
-- **Status:** pushed to `main`, not deployed. Schema change (published_checks and the views on it remade by
+- **Status:** deployed 2026-12-26 (live at `0055eb1`). Schema change (published_checks and the views on it remade by
   `./deploy.sh`); dashboards Published Services & NAT and External exposure.
 - **Why:** owner, 2026-12-26: "go ahead with the NAT page one-hop fix too". A rule into the external ADC was judged
   by the external ADC's own backends, which are mostly the internal ADC's VIPs.
@@ -135,7 +135,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   of a Gateway's EDT).
 
 ### 2026-12-26, Claude for TK: public address paths follow chained load balancers to the servers
-- **Status:** pushed to `main`, not deployed. Schema change (view `public_address_paths` remade by `./deploy.sh`).
+- **Status:** deployed 2026-12-26 (live at `0055eb1`). Schema change (view `public_address_paths` remade by `./deploy.sh`).
 - **Why:** owner, 2026-12-26: "is it having trouble with ... the external netscaler pointing to the internet one?"
   Yes: the path view (like published_checks' front end check) stopped at the first load balancer, so "Leads to"
   named the external ADC and "Traced" only meant its backends (the internal ADC's VIPs) answered. Exposure tiering
