@@ -126,7 +126,7 @@ import re
 import socket
 import sys
 import traceback
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 from psycopg2.extras import Json, execute_values
@@ -358,6 +358,40 @@ def resolve_internal(names: List[str], workers: int, timeout_s: float, ignore: L
             if not any(ip.version == net.version and ip in net for net in nets):
                 out[str(ip)].add(n)
     return out
+
+
+def dns_through_front_ends(cur, dns_map: Dict[str, Set[str]]
+                           ) -> Tuple[Dict[str, Set[str]], Dict[Tuple[str, str], str]]:
+    """A name that resolves internally to a load balancer's virtual server address belongs to the servers behind
+    it too (owner, 2026-12-26: the service desk's public name resolves internally to the internal ADC's VIP, so it
+    was tied to nothing). Followed through chained load balancers (a backend that is another vserver's address) up
+    to FE_MAX_HOPS; every vserver on the address counts (DNS carries no port).
+    -> (address -> names, backends added; (backend address, name) -> the load balancer path, for the reason)."""
+    cur.execute("SELECT to_regclass('front_end_services') IS NOT NULL")
+    if not cur.fetchone()[0] or not dns_map:
+        return dns_map, {}
+    cur.execute("""SELECT vip, vport, source_name, vserver_type, vserver, backend_ip FROM front_end_services
+                   WHERE NOT retired AND backend_ip IS NOT NULL""")
+    behind: Dict[str, List[Tuple[str, str]]] = collections.defaultdict(list)
+    for vip, vport, src, vtype, vs, bip in cur.fetchall():
+        behind[vip].append((bip, f"{src} {vtype} vserver {vs or '?'} ({vip}{':' + vport if vport else ''})"))
+    out: Dict[str, Set[str]] = {ip: set(ns) for ip, ns in dns_map.items()}
+    via: Dict[Tuple[str, str], str] = {}
+    for ip, names in dns_map.items():
+        todo, seen = [(ip, "", 0)], {ip}
+        while todo:
+            addr, path, depth = todo.pop()
+            if depth >= FE_MAX_HOPS:
+                continue
+            for bip, label in behind.get(addr, []):
+                hop = f"{path} -> {label}" if path else label
+                for nm in names:
+                    out.setdefault(bip, set()).add(nm)
+                    via.setdefault((bip, nm), hop)
+                if bip not in seen:
+                    seen.add(bip)
+                    todo.append((bip, hop, depth + 1))
+    return out, via
 
 
 def pull_spotlight(fc: FalconClient, cves: List[str], page: int) -> List[Dict[str, Any]]:
@@ -592,10 +626,12 @@ _HIDX: Dict[int, tuple] = {}
 def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dict[str, Any]],
                       hadrian, egress: Dict[str, int], dns_map: Dict[str, Set[str]],
                       falcon_exposed: bool, ecfg: Dict[str, Any], nat_max: int,
-                      published: Optional[Dict[str, List[Dict[str, Any]]]] = None):
+                      published: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+                      dns_via: Optional[Dict[Tuple[str, str], str]] = None):
     """-> (tier, reason, external names). The strongest evidence wins; every reason found is kept.
     `hadrian` = load_hadrian()'s (ip -> ports, name -> (name, ports), ip -> names);
-    `dns_map` = resolve_internal()'s internal address -> external names;
+    `dns_map` = resolve_internal()'s internal address -> external names (with dns_through_front_ends()'s
+    backends added; `dns_via` = (address, name) -> the load balancer the name actually resolves to);
     `published` = load_published(): what the firewalls / load balancers say they publish."""
     hadrian_ips, hadrian_names, hadrian_ip_names = hadrian
     public, possible, ext_names, notes, wan = [], [], set(), [], []
@@ -635,7 +671,10 @@ def classify_exposure(hk: str, asset: Optional[Dict[str, Any]], lm: Optional[Dic
         for nm in sorted(dns_map.get(ip) or ()):
             name, ports = hadrian_names.get(nm.lower(), (nm, set()))
             ext_names.add(name)
-            what = f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}"
+            lb = (dns_via or {}).get((ip, nm))
+            what = (f"{name} (external scan, ports {_ports(ports)}) resolves internally to {lb}, in front of its "
+                    f"address {ip}" if lb else
+                    f"{name} (external scan, ports {_ports(ports)}) resolves internally to its address {ip}")
             sc = routed(name_ips.get(nm.lower(), set()))
             if sc:
                 (possible if sc == "strict" else public).append(
@@ -775,7 +814,8 @@ def classify_status(asset, recs: List[Dict[str, Any]], assessed: Set[str], cves:
 # ---------------------------------------------------------------------------
 #  Run
 # ---------------------------------------------------------------------------
-def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats, published=None):
+def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_aids, now, stats, published=None,
+              dns_via=None):
     cves = [str(c).strip().upper() for c in as_list(w.get("cves")) if str(c).strip()]
     # staged: a watch set up ahead of an announced release whose CVE IDs aren't out yet. It shows the scope and
     # exposure now (every server "Not assessed"); add the CVEs to the config once they're published.
@@ -925,7 +965,7 @@ def run_watch(cur, cfg, wc_all, wname, w, fc, assets, hadrian, dns_map, exposed_
             detail += f"; no fix released for {', '.join(no_fix)}"
         falcon_exp = (aid in exposed_aids) or str(hi.get("internet_exposure") or "").lower() == "yes"
         tier, reason, ext_names = classify_exposure(hk, a, l, hadrian, egress, dns_map, falcon_exp, ecfg,
-                                                    int(wc_all["nat_max_hosts"]), published)
+                                                    int(wc_all["nat_max_hosts"]), published, dns_via)
         qualifies = status == VULN and tier in alert_tiers
         prev = alerted_before.get(hk)
         alerted = (prev or now) if qualifies else None
@@ -1076,6 +1116,8 @@ def run(cfg) -> int:
                                        float(wc["dns_timeout_s"]), wc["dns_ignore_cidrs"])
         stats["external_names"] = len(hadrian[1])
         stats["external_names_resolving_internally"] = len({n for ns in dns_map.values() for n in ns})
+        dns_map, dns_via = dns_through_front_ends(cur, dns_map)
+        stats["external_names_via_load_balancer"] = len({n for _, n in dns_via})
         try:
             exposed = pull_exposed_aids(fc, wc["falcon_exposure_filter"])
             stats["falcon_exposed_hosts"] = len(exposed)
@@ -1091,7 +1133,7 @@ def run(cfg) -> int:
             cur.execute("SAVEPOINT watch")
             try:
                 alerts.append(run_watch(cur, cfg, wc, wname, w, fc, assets, hadrian, dns_map, exposed, started,
-                                        stats, published))
+                                        stats, published, dns_via))
                 cur.execute("RELEASE SAVEPOINT watch")
             except Exception as e:
                 cur.execute("ROLLBACK TO SAVEPOINT watch")

@@ -2135,7 +2135,10 @@ def main() -> int:
                    VALUES ('netscaler', 'adc2', 'e2e-chain', 'inner-web', 'lb', '10.1.7.11', '443', 'UP',
                            '10.1.9.11', '443', 'UP', 'group inner-sg', now()),
                           ('netscaler', 'adc2', 'e2e-chain-port', 'inner-other', 'lb', '10.1.7.11', '8443', 'UP',
-                           '10.1.9.12', '8443', 'UP', 'group other-sg', now())""")
+                           '10.1.9.12', '8443', 'UP', 'group other-sg', now()),
+                          -- the external scan's name "localhost" resolves internally to this vserver's address
+                          ('netscaler', 'adc2', 'e2e-dns-vip', 'named-lb', 'lb', '127.0.0.1', '443', 'UP',
+                           '10.1.9.12', '443', 'UP', 'group named-sg', now())""")
     cur.execute("""INSERT INTO assets (source, source_asset_id, hostname, product_type, last_seen, ips, tags,
                                        site_label, retired)
                    VALUES ('falcon', 'aid93', 'RVH-APP12', 'server', now(), '{10.1.9.11}', '{}', 'Riverside Health',
@@ -2171,6 +2174,9 @@ def main() -> int:
                     WHERE hostname = 'RVH-APP11'""")[0]
     chain = {r[0]: r[1:] for r in q(cur, """SELECT hostname, tier, published, published_via, reason FROM asset_exposure
                                             WHERE hostname IN ('RVH-APP12', 'RVH-APP13')""")}
+    dns13 = q(cur, "SELECT external_names, reason FROM asset_exposure WHERE hostname = 'RVH-APP13'")
+    dns_stat = q(cur, "SELECT stats->>'external_names_via_load_balancer' FROM collector_runs "
+                      "WHERE collector = 'asset_exposure' ORDER BY started_at DESC LIMIT 1")[0][0]
     cur.execute("UPDATE published_services SET reach = %s WHERE int_ip = '10.1.5.50'", (old_reach,))
     cur.execute("DELETE FROM front_end_services WHERE source_name = 'adc2'")
     cur.execute("DELETE FROM assets WHERE source_asset_id IN ('aid93', 'aid94')")
@@ -2182,6 +2188,11 @@ def main() -> int:
           and bool(c13) and c13[1] is False,
           f"chained load balancers: the server behind the second ADC's vserver is published (and not the one "
           f"behind its vserver on a port the first hop doesn't send): {c12} / {c13}")
+    check(dns13 and dns13[0][0] == ["localhost"]
+          and "resolves internally to adc2 lb vserver named-lb (127.0.0.1:443), in front of its address 10.1.9.12"
+              in dns13[0][1] and dns_stat == "1",
+          f"an external name resolving internally to a load balancer's address is tied to the server behind it: "
+          f"{dns13} (stat {dns_stat})")
     check(rc == 0 and app[:4] == ("Public", True, ["front end"], "geo")
           and "-> adc lb vserver web-lb (10.1.5.50:443) -> 10.1.7.11:443" in app[4],
           f"from an internet interface: the server behind the vserver is Public, published via the front end: {app}")
@@ -2579,7 +2590,7 @@ def main() -> int:
     import ipaddress as _ip
     nets = [_ip.ip_network(c) for _, c in ranges]
     pbad += [("outside ranges", a_) for a_ in p0 if not any(_ip.ip_address(a_) in n_ for n_ in nets)]
-    norule = [r for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] == "No rule found"]
+    norule = [r for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] in ("No rule found", "Outbound only")]
     traced = [r for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] == "Traced"]
     if not norule or not traced:
         pbad.append(("test data", len(norule), len(traced)))
@@ -2589,7 +2600,8 @@ def main() -> int:
                       "AND ext_ip = %s", ta)
         if not rule or rule[0][2] not in (traced[0]["Leads to"] or ""):
             pbad.append(("path names the rule", ta, traced[0]["Leads to"], rule))
-        want_t = sum(1 for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] != "Traced")
+        want_t = sum(1 for r in p0.values() if r["Hadrian sees it"] == "Yes"
+                     and r["Path"] not in ("Traced", "Outbound only"))
         if t0 != want_t:
             pbad.append(("tile", t0, want_t))
         cur.execute("SELECT f.title, (SELECT string_agg(e.name, ',') FROM external_assets e WHERE e.source = 'hadrian' "
@@ -2611,6 +2623,29 @@ def main() -> int:
         r1 = p1.get(ta, {})
         if r1.get("Path") != "Rule removed" or rule[0][2] not in (r1.get("Removed rule went to") or ""):
             pbad.append(("removed", ta, r1.get("Path"), r1.get("Removed rule went to")))
+        # An address Hadrian sees with no rule: Outbound only (named, out of the "path not traced" tile) exactly
+        # while a managed host sends from it (Falcon's external IP), No rule found once none does. Put back after.
+        na = norule[0]["Address"]
+        senders = q(cur, "SELECT source_asset_id, hostname FROM assets WHERE source = 'falcon' AND NOT retired "
+                         "AND last_seen > now() - interval '7 days' AND external_ip = %s ORDER BY hostname", na)
+        r0 = p0[na]
+        if senders:
+            ok0 = r0["Path"] == "Outbound only" and senders[0][1] in (r0["Outbound for (Falcon hosts)"] or "")
+            cur.execute("UPDATE assets SET external_ip = NULL WHERE source = 'falcon' AND external_ip = %s", (na,))
+            p2, t2 = paths()
+            conn.rollback()
+            ok2 = p2[na]["Path"] == "No rule found" and t2 == t0 + 1
+        else:
+            ok0 = r0["Path"] == "No rule found"
+            eh = q(cur, "SELECT source_asset_id, hostname FROM assets WHERE source = 'falcon' AND NOT retired "
+                        "AND last_seen > now() - interval '7 days' ORDER BY hostname LIMIT 1")[0]
+            cur.execute("UPDATE assets SET external_ip = %s WHERE source = 'falcon' AND source_asset_id = %s", (na, eh[0]))
+            p2, t2 = paths()
+            conn.rollback()
+            ok2 = p2[na]["Path"] == "Outbound only" and eh[1] in (p2[na]["Outbound for (Falcon hosts)"] or "") \
+                and t2 == t0 - 1
+        if not (ok0 and ok2):
+            pbad.append(("outbound", na, r0["Path"], p2[na]["Path"], senders, t0, t2))
     # Chained load balancers (external ADC -> internal ADC): put a second ADC's vserver on a backend of the first,
     # with a server behind it. The path ends at that server (not the inner vserver's address), 2 hops, Traced while
     # every hop is UP; take the first vserver down and it's Nothing live behind it, "(load balancer down)". Undone.

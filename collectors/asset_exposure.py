@@ -96,6 +96,8 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         dns_map = cw.resolve_internal([n for n, _ in hadrian[1].values()], int(wc["dns_workers"]),
                                       float(wc["dns_timeout_s"]), wc["dns_ignore_cidrs"])
     stats["external_names_resolving_internally"] = len({n for ns in dns_map.values() for n in ns})
+    dns_map, dns_via = cw.dns_through_front_ends(cur, dns_map)
+    stats["external_names_via_load_balancer"] = len({n for _, n in dns_via})
     try:
         exposed = cw.pull_exposed_aids(FalconClient(ctx.cfg, ctx.ccfg), wc["falcon_exposure_filter"])
         stats["falcon_exposed_hosts"] = len(exposed)
@@ -111,7 +113,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         hk = keys.falcon(aid, a["hostname"]) or aid      # None: a short name two domains share, unresolved
         l = lm.get(hk) if by_key.get(hk) is a else None     # an older duplicate sensor doesn't borrow LM's NICs
         tier, reason, names = cw.classify_exposure(hk, a, l, hadrian, egress, dns_map, aid in exposed, ecfg,
-                                                   nat_max, published)
+                                                   nat_max, published, dns_via)
         nic = {str(ip) for ip in (a.get("ips") or [])} | {str(ip) for ip in ((l or {}).get("ips") or [])}
         pub, via, scope = published_info(nic, published)
         rows.append((aid, hk, a["hostname"], a["site_label"], a["product_type"], tier, pub, via, scope,

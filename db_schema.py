@@ -1582,6 +1582,8 @@ DDL_STATEMENTS = [
     #   Nothing live behind it  current rules / virtual servers, but every target or end server retired, stale,
     #                           unknown or down
     #   Rule removed            only rules since removed published it (removed_paths says where it went)
+    #   Outbound only           nothing publishes it, but managed hosts send from it (Falcon's external IP, seen in
+    #                           7 days): an egress / SNAT address the scan finds, not a way in (owner, 2026-12-26)
     #   No rule found           nothing we collect publishes it: find the path (another firewall, routed directly)
     # Ranges in a rule's external address (a-b) match the addresses inside them. Live Hadrian assets only count as
     # "seen"; archived ones are listed separately.
@@ -1608,10 +1610,11 @@ DDL_STATEMENTS = [
            nullif(concat_ws('; ', r.paths, CASE WHEN v.vservers > 0 THEN 'NetScaler ' || v.names || ' (' ||
                   v.backends_up || ' of ' || v.backends || ' first-hop backends up)' END), '') AS path,
            ch.servers AS ends_at, ch.servers_up, ch.servers_n, ch.hops,
-           r.issues, r.removed_paths, r.removed_at, r.sites,
+           r.issues, r.removed_paths, r.removed_at, r.sites, eg.hosts AS egress_hosts, eg.names AS egress_names,
            CASE WHEN r.live_ok_plain > 0 OR ch.servers_up > 0 OR v.gateway_up THEN 'Traced'
                 WHEN r.live_rules > 0 OR v.vservers > 0 OR ch.servers_n > 0 THEN 'Nothing live behind it'
                 WHEN r.removed_rules > 0 THEN 'Rule removed'
+                WHEN eg.hosts > 0 THEN 'Outbound only'
                 ELSE 'No rule found' END AS path_state
     FROM addr a
     CROSS JOIN LATERAL (SELECT pr.name FROM public_ranges pr WHERE a.ip <<= pr.cidr
@@ -1693,7 +1696,15 @@ DDL_STATEMENTS = [
         -- the end of the chain only: a backend no virtual server listens on (on its port)
         WHERE NOT EXISTS (SELECT 1 FROM fe s2 WHERE s2.vip = h.backend_ip
                             AND (s2.vport IS NULL OR h.backend_port IS NULL OR s2.vport = h.backend_port))
-    ) ch ON TRUE;
+    ) ch ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT count(*) AS hosts,
+               string_agg(x.hostname, ', ' ORDER BY x.hostname) FILTER (WHERE x.rn <= 5)
+                   || CASE WHEN count(*) > 5 THEN ' +' || (count(*) - 5) ELSE '' END AS names
+        FROM (SELECT hostname, row_number() OVER (ORDER BY hostname) AS rn FROM assets
+              WHERE source = 'falcon' AND NOT retired AND external_ip = host(a.ip)
+                AND last_seen > now() - interval '7 days') x
+    ) eg ON TRUE;
     """,
     # --- Attack surface change log (2026-12-24) -----------------------------
     # What the nightly tables overwrite in place, recorded as it changes, so tightening work leaves a trace:

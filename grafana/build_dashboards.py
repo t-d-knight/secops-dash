@@ -1465,7 +1465,10 @@ EMAIL_EXTERNAL_HELP = {
                                             "the most failures in the range; every other domain is summed as Other.",
     "Domains": "Per From domain: volume, pass rates and what receivers did with failures.",
     "External assets": "Internet-facing assets Hadrian monitors (domains, IPs, services), excluding archived ones.",
-    "Open external risks": "Risks Hadrian currently has open against our assets.",
+    "Open external risks": "Risks Hadrian currently has open against our assets. **Leads to** = what the "
+                           "asset's address reaches on premises (Our public addresses below: the servers at the end "
+                           "of the firewall and load balancer path), or for a name with no address, the server our "
+                           "internal DNS ties it to, through a load balancer if it resolves to one (\"(by name)\").",
     "Critical + High": "Open external risks rated critical or high.",
     "Known exploited, on the internet": "Open external risks with a CVE on CISA's Known Exploited list.",
     "Past fix deadline": "Open external risks older than the time allowed to fix their severity (the SLA).",
@@ -1480,7 +1483,8 @@ EMAIL_EXTERNAL_HELP = {
                                  "has (or only an archived one): Hadrian isn't scanning them, so their risks are "
                                  "missing from this page.",
     "Seen from outside, path not traced": "Addresses in our own public ranges that Hadrian sees, where we can't "
-                                          "trace a current firewall rule or load balancer to something live. "
+                                          "trace a current firewall rule or load balancer to something live "
+                                          "(outbound-only addresses left out). "
                                           "Something answers there: find out what.",
     "Our addresses Hadrian sees": "Addresses in our own public ranges that Hadrian has a current asset for.",
     "Our public addresses": "Every address in our public ranges that Hadrian has (or had), a firewall rule "
@@ -1488,8 +1492,10 @@ EMAIL_EXTERNAL_HELP = {
         "balancer:port (with its backends up, where the NetScaler is read), and any NetScaler virtual server on the "
         "address itself. **Traced** = a current rule or virtual server reaches something live. **Nothing live behind "
         "it** = current rules, but every target is retired, stale, unknown or down. **Rule removed** = only rules "
-        "since removed published it (**Removed rule went to** says where). **No rule found** = nothing we collect "
-        "publishes it: another firewall, a direct route, or a rule we don't read. **Ends at (servers)** follows the "
+        "since removed published it (**Removed rule went to** says where). **Outbound only** = nothing publishes it, "
+        "but managed hosts send from it (Falcon's external IP): an outbound / NAT address the scan finds, not a way "
+        "in; **Outbound for** names them. **No rule found** = nothing we collect publishes it and no host sends from "
+        "it: another firewall, a direct route, or a rule we don't read. **Ends at (servers)** follows the "
         "load balancers to the servers at the end (external ADC → internal ADC → servers, up to 4 hops; \"(down)\" = "
         "the load balancer's health check fails, \"(load balancer down)\" = a load balancer on the way is down), and **Traced** through a load balancer needs one of those UP. "
         "Hadrian-seen addresses first.",
@@ -1710,8 +1716,13 @@ def external():
                                         coalesce(ends_at, path, 'no path: ' || lower(path_state)) AS leads
                                  FROM public_address_paths)
         SELECT f.severity AS "Severity", f.title AS "Risk", f.hostname AS "Asset", f.site_label AS "Site",
-               (SELECT string_agg(DISTINCT pp.leads, '; ') FROM external_assets e JOIN pp ON pp.ip = ANY (e.ips)
-                WHERE e.source = 'hadrian' AND e.asset_id = f.source_asset_id) AS "Leads to",
+               (SELECT string_agg(DISTINCT z.l, '; ') FROM (
+                    SELECT pp.leads AS l FROM external_assets e JOIN pp ON pp.ip = ANY (e.ips)
+                    WHERE e.source = 'hadrian' AND e.asset_id = f.source_asset_id
+                    UNION
+                    SELECT x.hostname || ' (by name)' FROM external_assets e
+                    JOIN asset_exposure x ON lower(e.name) = ANY (SELECT lower(n) FROM unnest(x.external_names) n)
+                    WHERE e.source = 'hadrian' AND e.asset_id = f.source_asset_id) z) AS "Leads to",
                f.plugin_family AS "Category", CASE WHEN f.has_kev THEN 'Yes' END AS "Known exploited",
                round(f.age_days::numeric, 0) AS "Age (days)",
                CASE WHEN f.sla_breach THEN 'Yes' END AS "Past fix deadline",
@@ -1766,7 +1777,7 @@ def external():
           "ones to chase: something answers there and we can't say what. Every site; ranges are set in config "
           "(collectors.published_services.public_ranges).")
     b.stat("Seen from outside, path not traced", "SELECT count(*) FROM public_address_paths "
-           "WHERE hadrian_sees = 'Yes' AND path_state <> 'Traced'", thresholds=ORANGE_AT_1, w=6)
+           "WHERE hadrian_sees = 'Yes' AND path_state NOT IN ('Traced', 'Outbound only')", thresholds=ORANGE_AT_1, w=6)
     b.stat("Our addresses Hadrian sees", "SELECT count(*) FROM public_address_paths WHERE hadrian_sees = 'Yes'",
            thresholds=NEUTRAL, w=6)
     b.table("Our public addresses", """
@@ -1775,18 +1786,20 @@ def external():
                array_to_string(hadrian_ports, ', ') AS "Ports Hadrian sees", path AS "Leads to",
                ends_at AS "Ends at (servers)", hops AS "Load balancer hops",
                issues AS "Rule issues", removed_paths AS "Removed rule went to", removed_at AS "Rule last seen",
-               sites AS "Site"
+               egress_names AS "Outbound for (Falcon hosts)", sites AS "Site"
         FROM public_address_paths
         ORDER BY hadrian_sees = 'Yes' DESC,
                  CASE path_state WHEN 'No rule found' THEN 1 WHEN 'Rule removed' THEN 2
-                                 WHEN 'Nothing live behind it' THEN 3 ELSE 4 END, ip""", h=10, overrides=[
+                                 WHEN 'Nothing live behind it' THEN 3 WHEN 'Outbound only' THEN 5 ELSE 4 END,
+                 ip""", h=10, overrides=[
         {"matcher": {"id": "byName", "options": "Path"},
          "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
                         {"id": "mappings", "value": [{"type": "value", "options": {
                             "No rule found": {"color": "red", "index": 0},
                             "Rule removed": {"color": "orange", "index": 1},
                             "Nothing live behind it": {"color": "yellow", "index": 2},
-                            "Traced": {"color": "green", "index": 3}}}]}]}])
+                            "Traced": {"color": "green", "index": 3},
+                            "Outbound only": {"color": "blue", "index": 4}}}]}]}])
     b.row("Behind a number", collapsed=True, note="Click a tile's number, or **Open risks** in the asset "
           "inventory, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"

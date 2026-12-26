@@ -65,6 +65,26 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: external names that resolve to a load balancer tied to its servers; outbound-only addresses
+- **Status:** pushed to `main`, not deployed. Code (cve_watch, asset_exposure collector) plus schema
+  (public_address_paths remade). Takes effect at the next asset_exposure / cve_watch run.
+- **Why:** owner, 2026-12-26, testing with a published service: its public name resolves internally to the internal
+  ADC's VIP, so the internal-DNS tie (which only matched a server's own address) linked it to nothing, and its
+  Hadrian domain asset (no addresses) led nowhere. The address Falcon reports for the host is its outbound one,
+  which Hadrian also scans: that read "No rule found" in Our public addresses.
+- **Changed:** `cve_watch.dns_through_front_ends()`: a name resolving to a vserver address is also added to the
+  servers behind it, through chained load balancers (FE_MAX_HOPS; every vserver on the address, DNS carries no
+  port); the reason says "resolves internally to <lb vserver> (<vip:port>), in front of its address <ip>". Used by
+  both asset_exposure and cve_watch; stat external_names_via_load_balancer. Open external risks' **Leads to** falls
+  back to the server a name is tied to ("(by name)"). public_address_paths: **Outbound only** when nothing
+  publishes the address but managed hosts send from it (Falcon external_ip, 7 days), with **Outbound for**; left out
+  of the "path not traced" tile.
+- **Verified:** e2e ALL PASSED. New checks: the scan's name resolving to a vserver address is tied to the server
+  behind it with that reason, stat 1; an address with no rule reads Outbound only exactly while a host sends from it
+  (No rule found otherwise), and the tile follows. The by-name Leads to only runs (all dashboard SQL), not asserted.
+- **Not verified / open:** live. A name on a shared VIP (several vservers, e.g. content switching by hostname) is
+  tied to every server behind it.
+
 ### 2026-12-26, Claude for TK: FortiManager external addresses stored as list text ("['x']"): fixed
 - **Status:** pushed to `main`, not deployed. Collector fix; takes effect at the next published_services run.
 - **Why:** live, 2026-12-26: the NAT page showed External as `['<address>']`, and a query on ext_ip LIKE '<block>.%'
