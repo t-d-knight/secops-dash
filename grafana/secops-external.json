@@ -178,7 +178,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20assets&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -236,7 +236,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Open%20external%20risks&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -302,7 +302,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20critical/high&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -364,7 +364,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Known%20exploited%2C%20on%20the%20internet&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=Known%20exploited%2C%20on%20the%20internet&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -430,7 +430,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20SLA%20breaches&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -488,7 +488,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20fixed&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -550,7 +550,7 @@
           "links": [
             {
               "title": "List what this counts",
-              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20reopened&var-dkey=&viewPanel=23"
+              "url": "/d/secops-external/?${site:queryparam}&${__url_time_range}&var-focus=External%20risks%20reopened&var-dkey=&viewPanel=28"
             }
           ]
         },
@@ -924,7 +924,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT severity AS \"Severity\", title AS \"Risk\", hostname AS \"Asset\", site_label AS \"Site\", plugin_family AS \"Category\", CASE WHEN has_kev THEN 'Yes' END AS \"Known exploited\", round(age_days::numeric, 0) AS \"Age (days)\", CASE WHEN sla_breach THEN 'Yes' END AS \"Past fix deadline\", nullif(times_reopened, 0) AS \"Times reopened\", solution AS \"Fix\" FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site) ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC LIMIT 300"
+          "rawSql": "WITH pp AS MATERIALIZED (SELECT host(ip) AS ip, coalesce(path, 'no path: ' || lower(path_state)) AS leads FROM public_address_paths) SELECT f.severity AS \"Severity\", f.title AS \"Risk\", f.hostname AS \"Asset\", f.site_label AS \"Site\", (SELECT string_agg(DISTINCT pp.leads, '; ') FROM external_assets e JOIN pp ON pp.ip = ANY (e.ips) WHERE e.source = 'hadrian' AND e.asset_id = f.source_asset_id) AS \"Leads to\", f.plugin_family AS \"Category\", CASE WHEN f.has_kev THEN 'Yes' END AS \"Known exploited\", round(f.age_days::numeric, 0) AS \"Age (days)\", CASE WHEN f.sla_breach THEN 'Yes' END AS \"Past fix deadline\", nullif(f.times_reopened, 0) AS \"Times reopened\", f.solution AS \"Fix\" FROM fact_vuln_findings_current f WHERE f.source = 'hadrian' AND f.site_label IN ($site) ORDER BY CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, f.age_days DESC LIMIT 300"
         }
       ],
       "description": "Risks Hadrian currently has open against our assets."
@@ -996,7 +996,7 @@
                 "value": [
                   {
                     "title": "List the risks for this site",
-                    "url": "/d/secops-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=23"
+                    "url": "/d/secops-external/?var-site=${__data.fields[\"Site\"]:percentencode}&var-focus=Risks%20on%20this%20asset&var-dkey=${__data.fields[\"Asset\"]:percentencode}&viewPanel=28"
                   }
                 ]
               }
@@ -1296,22 +1296,234 @@
     {
       "id": 21,
       "type": "row",
-      "title": "Behind a number",
-      "collapsed": true,
+      "title": "Our public addresses: where each one leads",
+      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 42,
         "w": 24,
         "h": 1
       },
+      "panels": []
+    },
+    {
+      "id": 22,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Every address in our own public ranges that Hadrian sees, a firewall rule publishes, or the NetScaler serves, traced through the firewall rule to the server or load balancer behind it. **No rule found** and **Rule removed** on an address Hadrian still sees are the ones to chase: something answers there and we can't say what. Every site; ranges are set in config (collectors.published_services.public_ranges)."
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Seen from outside, path not traced",
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM public_address_paths WHERE hadrian_sees = 'Yes' AND path_state <> 'Traced'"
+        }
+      ],
+      "description": "Addresses in our own public ranges that Hadrian sees, where we can't trace a current firewall rule or load balancer to something live. Something answers there: find out what."
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Our addresses Hadrian sees",
+      "gridPos": {
+        "x": 6,
+        "y": 45,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM public_address_paths WHERE hadrian_sees = 'Yes'"
+        }
+      ],
+      "description": "Addresses in our own public ranges that Hadrian has a current asset for."
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Our public addresses",
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Path"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "No rule found": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Rule removed": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Nothing live behind it": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "Traced": {
+                        "color": "green",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT host(ip) AS \"Address\", range_name AS \"Range\", path_state AS \"Path\", hadrian_sees AS \"Hadrian sees it\", coalesce(hadrian_assets, hadrian_archived) AS \"Hadrian names\", array_to_string(hadrian_ports, ', ') AS \"Ports Hadrian sees\", path AS \"Leads to\", issues AS \"Rule issues\", removed_paths AS \"Removed rule went to\", removed_at AS \"Rule last seen\", sites AS \"Site\" FROM public_address_paths ORDER BY hadrian_sees = 'Yes' DESC, CASE path_state WHEN 'No rule found' THEN 1 WHEN 'Rule removed' THEN 2 WHEN 'Nothing live behind it' THEN 3 ELSE 4 END, ip"
+        }
+      ],
+      "description": "Every address in our public ranges that Hadrian has (or had), a firewall rule publishes (or did), or the NetScaler serves directly. **Leads to** = firewall object:port \u2192 server or load balancer:port (with its backends up, where the NetScaler is read), and any NetScaler virtual server on the address itself. **Traced** = a current rule or virtual server reaches something live. **Nothing live behind it** = current rules, but every target is retired, stale, unknown or down. **Rule removed** = only rules since removed published it (**Removed rule went to** says where). **No rule found** = nothing we collect publishes it: another firewall, a direct route, or a rule we don't read. Hadrian-seen addresses first."
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Behind a number",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 1
+      },
       "panels": [
         {
-          "id": 22,
+          "id": 27,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 43,
+            "y": 60,
             "w": 24,
             "h": 2
           },
@@ -1321,12 +1533,12 @@
           }
         },
         {
-          "id": 23,
+          "id": 28,
           "type": "table",
           "title": "Behind a number: ${focus} ${dkey}",
           "gridPos": {
             "x": 0,
-            "y": 45,
+            "y": 62,
             "w": 24,
             "h": 12
           },

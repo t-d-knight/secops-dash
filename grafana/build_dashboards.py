@@ -1479,6 +1479,17 @@ EMAIL_EXTERNAL_HELP = {
     "Published, not in Hadrian": "Internet-facing addresses the firewall publishes that no current Hadrian asset "
                                  "has (or only an archived one): Hadrian isn't scanning them, so their risks are "
                                  "missing from this page.",
+    "Seen from outside, path not traced": "Addresses in our own public ranges that Hadrian sees, where we can't "
+                                          "trace a current firewall rule or load balancer to something live. "
+                                          "Something answers there: find out what.",
+    "Our addresses Hadrian sees": "Addresses in our own public ranges that Hadrian has a current asset for.",
+    "Our public addresses": "Every address in our public ranges that Hadrian has (or had), a firewall rule "
+        "publishes (or did), or the NetScaler serves directly. **Leads to** = firewall object:port → server or load "
+        "balancer:port (with its backends up, where the NetScaler is read), and any NetScaler virtual server on the "
+        "address itself. **Traced** = a current rule or virtual server reaches something live. **Nothing live behind "
+        "it** = current rules, but every target is retired, stale, unknown or down. **Rule removed** = only rules "
+        "since removed published it (**Removed rule went to** says where). **No rule found** = nothing we collect "
+        "publishes it: another firewall, a direct route, or a rule we don't read. Hadrian-seen addresses first.",
     "WAN rules, not in Hadrian": "Addresses published by a rule from a WAN interface that Hadrian has no asset for. "
                                  "A WAN rule may not reach the internet, but if it does, nothing outside is checking "
                                  "it. Worth a look: confirm each one, then add it to Hadrian or leave it.",
@@ -1692,13 +1703,18 @@ def external():
         FROM daily_source_metrics WHERE source = 'hadrian' AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY 1 ORDER BY 1""", colors=SEV_COLORS, stack=True)
     b.table("Open external risks", """
-        SELECT severity AS "Severity", title AS "Risk", hostname AS "Asset", site_label AS "Site",
-               plugin_family AS "Category", CASE WHEN has_kev THEN 'Yes' END AS "Known exploited",
-               round(age_days::numeric, 0) AS "Age (days)",
-               CASE WHEN sla_breach THEN 'Yes' END AS "Past fix deadline",
-               nullif(times_reopened, 0) AS "Times reopened", solution AS "Fix"
-        FROM fact_vuln_findings_current WHERE source = 'hadrian' AND site_label IN ($site)
-        ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, age_days DESC
+        WITH pp AS MATERIALIZED (SELECT host(ip) AS ip, coalesce(path, 'no path: ' || lower(path_state)) AS leads
+                                 FROM public_address_paths)
+        SELECT f.severity AS "Severity", f.title AS "Risk", f.hostname AS "Asset", f.site_label AS "Site",
+               (SELECT string_agg(DISTINCT pp.leads, '; ') FROM external_assets e JOIN pp ON pp.ip = ANY (e.ips)
+                WHERE e.source = 'hadrian' AND e.asset_id = f.source_asset_id) AS "Leads to",
+               f.plugin_family AS "Category", CASE WHEN f.has_kev THEN 'Yes' END AS "Known exploited",
+               round(f.age_days::numeric, 0) AS "Age (days)",
+               CASE WHEN f.sla_breach THEN 'Yes' END AS "Past fix deadline",
+               nullif(f.times_reopened, 0) AS "Times reopened", f.solution AS "Fix"
+        FROM fact_vuln_findings_current f WHERE f.source = 'hadrian' AND f.site_label IN ($site)
+        ORDER BY CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,
+                 f.age_days DESC
         LIMIT 300""", w=12, h=8, overrides=[sev_cell(), bg("Age (days)"), bg("Times reopened")])
     inventory = b.table("External asset inventory", """
         SELECT name AS "Asset", site_label AS "Site", asset_type AS "Type", array_to_string(ips, ', ') AS "IPs",
@@ -1739,6 +1755,33 @@ def external():
                             "Archived in Hadrian": {"color": "orange", "index": 1},
                             "WAN rule, not in Hadrian": {"color": "blue", "index": 2},
                             "Port not seen": {"color": "yellow", "index": 3}}}]}]}])
+    # Our public ranges (config public_ranges): every address there leads, or led, to something on premises
+    b.row("Our public addresses: where each one leads", note="Every address in our own public ranges that Hadrian "
+          "sees, a firewall rule publishes, or the NetScaler serves, traced through the firewall rule to the server or "
+          "load balancer behind it. **No rule found** and **Rule removed** on an address Hadrian still sees are the "
+          "ones to chase: something answers there and we can't say what. Every site; ranges are set in config "
+          "(collectors.published_services.public_ranges).")
+    b.stat("Seen from outside, path not traced", "SELECT count(*) FROM public_address_paths "
+           "WHERE hadrian_sees = 'Yes' AND path_state <> 'Traced'", thresholds=ORANGE_AT_1, w=6)
+    b.stat("Our addresses Hadrian sees", "SELECT count(*) FROM public_address_paths WHERE hadrian_sees = 'Yes'",
+           thresholds=NEUTRAL, w=6)
+    b.table("Our public addresses", """
+        SELECT host(ip) AS "Address", range_name AS "Range", path_state AS "Path", hadrian_sees AS "Hadrian sees it",
+               coalesce(hadrian_assets, hadrian_archived) AS "Hadrian names",
+               array_to_string(hadrian_ports, ', ') AS "Ports Hadrian sees", path AS "Leads to",
+               issues AS "Rule issues", removed_paths AS "Removed rule went to", removed_at AS "Rule last seen",
+               sites AS "Site"
+        FROM public_address_paths
+        ORDER BY hadrian_sees = 'Yes' DESC,
+                 CASE path_state WHEN 'No rule found' THEN 1 WHEN 'Rule removed' THEN 2
+                                 WHEN 'Nothing live behind it' THEN 3 ELSE 4 END, ip""", h=10, overrides=[
+        {"matcher": {"id": "byName", "options": "Path"},
+         "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                        {"id": "mappings", "value": [{"type": "value", "options": {
+                            "No rule found": {"color": "red", "index": 0},
+                            "Rule removed": {"color": "orange", "index": 1},
+                            "Nothing live behind it": {"color": "yellow", "index": 2},
+                            "Traced": {"color": "green", "index": 3}}}]}]}])
     b.row("Behind a number", collapsed=True, note="Click a tile's number, or **Open risks** in the asset "
           "inventory, to list what it counts here, full screen. Esc goes back. " + EXPORT_HINT)
     F = "${focus:sqlstring}"

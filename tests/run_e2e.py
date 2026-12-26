@@ -95,6 +95,7 @@ collectors:
     enabled: true
     sources: [{{name: fmg, type: fortimanager, base_url: "{M}/fmg", adoms: ["root"]}}]
     front_ends: [{{name: adc-test, cidrs: ["10.1.5.52", "not-an-ip"]}}]
+    public_ranges: [{{name: range-a, cidrs: ["203.0.113.0/24"]}}, {{name: range-b, cidrs: ["198.51.100.0/25", "bad"]}}]
   server_roles: {{enabled: true}}
   listening_ports: {{enabled: true}}
   front_ends:
@@ -2498,6 +2499,64 @@ def main() -> int:
             gbad.append(("private", priv))
     check(not gbad and len(gap_s) == 3, f"Hadrian coverage: unscanned, archived and port-not-seen published "
                                         f"addresses flagged, tiles match ({len(rows0)} rows, wrong {gbad[:4]})")
+
+    # Our public addresses: config public_ranges reaches the table (bad entry skipped); every address listed is in a
+    # range; an address Hadrian sees with no rule reads No rule found; a Hadrian address with a live rule is Traced
+    # and its path names the rule; retire that rule and it reads Rule removed, saying where it went (undone after);
+    # the tile counts the table; external risks on that asset say where they lead.
+    pa_t = next(p for p in xp if p["title"] == "Our public addresses")
+    pa_s = next(p for p in xp if p["title"] == "Seen from outside, path not traced")
+    risks_t = next(p for p in xp if p["type"] == "table" and p["title"] == "Open external risks")
+
+    def paths():
+        cur.execute(dash_sql(pa_t["targets"][0]["rawSql"]))
+        n = [c[0] for c in cur.description]
+        rows = {r[0]: dict(zip(n, r)) for r in cur.fetchall()}
+        cur.execute(dash_sql(pa_s["targets"][0]["rawSql"]))
+        return rows, cur.fetchone()[0]
+
+    pbad = []
+    ranges = q(cur, "SELECT name, cidr::text FROM public_ranges ORDER BY 1")
+    if ranges != [("range-a", "203.0.113.0/24"), ("range-b", "198.51.100.0/25")]:
+        pbad.append(("ranges", ranges))
+    p0, t0 = paths()
+    import ipaddress as _ip
+    nets = [_ip.ip_network(c) for _, c in ranges]
+    pbad += [("outside ranges", a_) for a_ in p0 if not any(_ip.ip_address(a_) in n_ for n_ in nets)]
+    norule = [r for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] == "No rule found"]
+    traced = [r for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] == "Traced"]
+    if not norule or not traced:
+        pbad.append(("test data", len(norule), len(traced)))
+    else:
+        ta = traced[0]["Address"]
+        rule = q(cur, "SELECT source_name, service_key, object_name FROM published_services WHERE NOT retired "
+                      "AND ext_ip = %s", ta)
+        if not rule or rule[0][2] not in (traced[0]["Leads to"] or ""):
+            pbad.append(("path names the rule", ta, traced[0]["Leads to"], rule))
+        want_t = sum(1 for r in p0.values() if r["Hadrian sees it"] == "Yes" and r["Path"] != "Traced")
+        if t0 != want_t:
+            pbad.append(("tile", t0, want_t))
+        cur.execute("SELECT f.title, (SELECT string_agg(e.name, ',') FROM external_assets e WHERE e.source = 'hadrian' "
+                    "AND e.asset_id = f.source_asset_id) FROM fact_vuln_findings_current f WHERE f.source = 'hadrian'")
+        on_ta = [t for t, nm in cur.fetchall() if nm and nm in (traced[0]["Hadrian names"] or "")]
+        cur.execute(dash_sql(risks_t["targets"][0]["rawSql"]))
+        rn = [c[0] for c in cur.description]
+        rr = [dict(zip(rn, r)) for r in cur.fetchall()]
+        if on_ta and not any(rule[0][2] in (r["Leads to"] or "") for r in rr):
+            pbad.append(("risks lead to", on_ta[:2], [r["Leads to"] for r in rr][:4]))
+        for sn, sk, _ in rule:
+            cur.execute("UPDATE published_services SET retired = TRUE WHERE source_name = %s AND service_key = %s",
+                        (sn, sk))
+        p1, _t1 = paths()
+        for sn, sk, _ in rule:
+            cur.execute("UPDATE published_services SET retired = FALSE WHERE source_name = %s AND service_key = %s",
+                        (sn, sk))
+        conn.commit()
+        r1 = p1.get(ta, {})
+        if r1.get("Path") != "Rule removed" or rule[0][2] not in (r1.get("Removed rule went to") or ""):
+            pbad.append(("removed", ta, r1.get("Path"), r1.get("Removed rule went to")))
+    check(not pbad, f"our public addresses: traced through the rules, untraced ones flagged ({len(p0)} addresses, "
+                    f"{len(norule)} with no rule, wrong {pbad[:4]})")
 
     # Split dashboards: the old uid stays, as a page linking to the new ones, out of the SecOps menu
     for old, new_uids in (("secops-endpoint-identity", ("secops-endpoint", "secops-identity")),

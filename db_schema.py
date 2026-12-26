@@ -1299,6 +1299,16 @@ DDL_STATEMENTS = [
         PRIMARY KEY (name, cidr)
     );
     """,
+    # Our own public address ranges, from config collectors.published_services.public_ranges (replaced whole each
+    # run). Owner, 2026-12-26: any address in them is, or was, forwarded to something on premises, and the path is
+    # found through the firewall and load balancer rules (public_address_paths).
+    """
+    CREATE TABLE IF NOT EXISTS public_ranges (
+        name   TEXT NOT NULL,
+        cidr   CIDR NOT NULL,
+        PRIMARY KEY (name, cidr)
+    );
+    """,
     # What each front end forwards to (collectors/front_ends.py, e.g. NetScaler): one row per virtual server and
     # backend ip:port; a vserver with nothing bound has one row with backend_ip NULL. Every vip is a front end
     # for published_checks, alongside published_front_ends.
@@ -1365,6 +1375,7 @@ DDL_STATEMENTS = [
     # unless the external scan (external_assets, Hadrian) sees its external address, or an address in its
     # external range. Dropped and recreated: p.* is fixed when a view is made.
     "DROP VIEW IF EXISTS attack_surface_items;",   # built on published_exposure too (made again further down)
+    "DROP VIEW IF EXISTS public_address_paths;",   # built on published_checks (made again below it)
     "DROP VIEW IF EXISTS published_checks;",    # built on published_exposure: dropped first, made again below
     "DROP VIEW IF EXISTS published_exposure;",
     r"""
@@ -1513,6 +1524,77 @@ DDL_STATEMENTS = [
                    OR coalesce(cardinality(p.device_scope), 0) = 0)
         ) AS conflict) c
     ) x;
+    """,
+    # Every address in our public ranges (public_ranges) that Hadrian has (or had), a firewall rule publishes (or
+    # did), or a load balancer serves directly, with the path to what answers on premises: the firewall rules on it
+    # (published_checks, with the front end's backends where the collector reads it) and any NetScaler virtual
+    # server on the address itself. path_state:
+    #   Traced                  a current rule with a live target, or a virtual server here with a backend up
+    #   Nothing live behind it  current rules / virtual servers, but every target retired, stale, unknown or down
+    #   Rule removed            only rules since removed published it (removed_paths says where it went)
+    #   No rule found           nothing we collect publishes it: find the path (another firewall, routed directly)
+    # Ranges in a rule's external address (a-b) match the addresses inside them. Live Hadrian assets only count as
+    # "seen"; archived ones are listed separately.
+    r"""
+    CREATE VIEW public_address_paths AS
+    WITH c AS MATERIALIZED (SELECT * FROM published_checks WHERE coalesce(ext_ip, '') <> ''),
+    hx AS MATERIALIZED (SELECT e.name, e.retired, e.ports, e.last_seen, x.ip FROM external_assets e
+                        CROSS JOIN LATERAL unnest(e.ips) x(ip) WHERE e.source = 'hadrian'),
+    addr AS (
+        SELECT DISTINCT y.ip FROM (
+            SELECT CASE WHEN v ~ '^\d{1,3}(\.\d{1,3}){3}$' THEN v::inet END AS ip FROM (
+                SELECT ip AS v FROM hx
+                UNION SELECT ext_ip FROM c
+                UNION SELECT vip FROM front_end_services WHERE NOT retired) u) y
+        WHERE y.ip IS NOT NULL)
+    SELECT a.ip, g.name AS range_name,
+           h.assets AS hadrian_assets, h.archived AS hadrian_archived, h.ports AS hadrian_ports,
+           h.last_seen AS hadrian_last_seen,
+           CASE WHEN h.assets IS NOT NULL THEN 'Yes' WHEN h.archived IS NOT NULL THEN 'Archived only' ELSE 'No' END
+               AS hadrian_sees,
+           nullif(concat_ws('; ', r.paths, CASE WHEN v.vservers > 0 THEN 'NetScaler ' || v.names || ' (' ||
+                  v.backends_up || ' of ' || v.backends || ' backends up)' END), '') AS path,
+           r.issues, r.removed_paths, r.removed_at, r.sites,
+           CASE WHEN r.live_ok > 0 OR v.backends_up > 0 THEN 'Traced'
+                WHEN r.live_rules > 0 OR v.vservers > 0 THEN 'Nothing live behind it'
+                WHEN r.removed_rules > 0 THEN 'Rule removed'
+                ELSE 'No rule found' END AS path_state
+    FROM addr a
+    CROSS JOIN LATERAL (SELECT pr.name FROM public_ranges pr WHERE a.ip <<= pr.cidr
+                        ORDER BY masklen(pr.cidr) DESC LIMIT 1) g
+    LEFT JOIN LATERAL (
+        SELECT string_agg(DISTINCT hx.name, ', ') FILTER (WHERE NOT hx.retired) AS assets,
+               string_agg(DISTINCT hx.name, ', ') FILTER (WHERE hx.retired) AS archived,
+               max(hx.last_seen) AS last_seen,
+               (SELECT array_agg(DISTINCT pt ORDER BY pt) FROM hx h2 CROSS JOIN LATERAL unnest(h2.ports) pt
+                WHERE NOT h2.retired AND h2.ip = host(a.ip)) AS ports
+        FROM hx WHERE hx.ip = host(a.ip)) h ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE NOT c.retired) AS live_rules,
+               count(*) FILTER (WHERE NOT c.retired AND NOT c.issues && ARRAY['Target retired', 'Target stale',
+                   'Target unknown', 'Front end down', 'No live backend', 'Port not on front end']) AS live_ok,
+               string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ':' || c.ext_port, ' → ',
+                   coalesce(c.target_name, c.int_ip), ':' || c.int_port,
+                   CASE WHEN c.fe_vservers > 0 THEN ' (' || c.fe_backends_up || ' of ' || c.fe_backends
+                        || ' backends up)' END), '; ') FILTER (WHERE NOT c.retired) AS paths,
+               string_agg(DISTINCT c.verdict, ', ') FILTER (WHERE NOT c.retired AND c.verdict <> 'OK') AS issues,
+               count(*) FILTER (WHERE c.retired) AS removed_rules,
+               string_agg(DISTINCT concat(coalesce(c.object_name, c.rule_name), ' → ',
+                   coalesce(c.target_name, c.int_ip)), '; ') FILTER (WHERE c.retired) AS removed_paths,
+               max(c.collected_at) FILTER (WHERE c.retired) AS removed_at,
+               string_agg(DISTINCT c.site_label, ', ') AS sites
+        FROM c
+        WHERE c.ext_ip = host(a.ip)
+           OR CASE WHEN c.ext_ip ~ '^\d{1,3}(\.\d{1,3}){3}-\d{1,3}(\.\d{1,3}){3}$'
+                   THEN a.ip BETWEEN split_part(c.ext_ip, '-', 1)::inet AND split_part(c.ext_ip, '-', 2)::inet
+                   ELSE FALSE END) r ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT count(DISTINCT (s.vserver_type, s.vserver)) AS vservers,
+               string_agg(DISTINCT s.vserver || coalesce(':' || s.vport, ''), ', ') AS names,
+               count(DISTINCT (s.backend_ip, s.backend_port)) FILTER (WHERE s.backend_ip IS NOT NULL) AS backends,
+               count(DISTINCT (s.backend_ip, s.backend_port))
+                   FILTER (WHERE upper(coalesce(s.backend_state, '')) = 'UP') AS backends_up
+        FROM front_end_services s WHERE NOT s.retired AND s.vip = host(a.ip)) v ON TRUE;
     """,
     # --- Attack surface change log (2026-12-24) -----------------------------
     # What the nightly tables overwrite in place, recorded as it changes, so tightening work leaves a trace:

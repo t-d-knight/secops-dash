@@ -21,7 +21,8 @@ the rule is sound (conflicting NAT, whole host published).
 
 Front ends (load balancers, reverse proxies the firewall forwards to, e.g. an ADC in front of web servers):
 config `front_ends: [{name: "adc-external", cidrs: ["10.0.0.10", "10.0.1.0/28"]}]`, copied to
-published_front_ends each run. published_checks shows a rule pointing into one as target "Front end" rather
+published_front_ends each run. Config `public_ranges: [{name: "main", cidrs: ["192.0.2.0/24"]}]` (our own public
+address ranges) is copied to public_ranges the same way, for public_address_paths. published_checks shows a rule pointing into one as target "Front end" rather
 than "Target unknown"; what the front end forwards to isn't followed (no adapter reads one yet).
 
 Safety for the tag writer downstream: rows are retired only for a source that
@@ -87,6 +88,25 @@ def sync_front_ends(cur, ccfg: Dict[str, Any], log) -> int:
     return len(rows)
 
 
+def sync_public_ranges(cur, ccfg: Dict[str, Any], log) -> int:
+    """Config public_ranges -> public_ranges, replaced whole each run: the organisation's own public address
+    ranges. Every address in them that the external scan sees, or a rule publishes, should lead to something on
+    premises (public_address_paths). Bad entries are skipped, logged."""
+    rows = set()
+    for pr in ccfg.get("public_ranges") or []:
+        if not isinstance(pr, dict) or not pr.get("name"):
+            continue
+        for c in pr.get("cidrs") or []:
+            try:
+                rows.add((str(pr["name"]), str(ipaddress.ip_network(str(c).strip(), strict=False))))
+            except ValueError:
+                log(f"public_ranges: {pr['name']}: not an address or CIDR, skipped: {c!r}")
+    cur.execute("DELETE FROM public_ranges")
+    for name, cidr in sorted(rows):
+        cur.execute("INSERT INTO public_ranges (name, cidr) VALUES (%s, %s)", (name, cidr))
+    return len(rows)
+
+
 def scope_changes(cur, name: str, rows: List[Dict[str, Any]], when) -> List[Dict[str, Any]]:
     """Live services whose source scope or reach differs from what's stored: attack_surface_changes rows.
     Narrower = a scope later in SCOPES (unrestricted .. strict), or internet -> wan. A stored NULL (collected
@@ -118,6 +138,7 @@ def scope_changes(cur, name: str, rows: List[Dict[str, Any]], when) -> List[Dict
 def run(ctx: RunContext) -> Dict[str, Any]:
     cur = ctx.conn.cursor()
     front_ends = sync_front_ends(cur, ctx.ccfg, ctx.log)
+    public_ranges = sync_public_ranges(cur, ctx.ccfg, ctx.log)
     ctx.conn.commit()
     sources: List[Dict[str, Any]] = [s for s in (ctx.ccfg.get("sources") or []) if isinstance(s, dict)]
     if not sources:
@@ -197,6 +218,7 @@ def run(ctx: RunContext) -> Dict[str, Any]:
         ctx.conn.commit()
         ctx.log(f"{name}: {st}")
     stats["front_end_ranges"] = front_ends
+    stats["public_ranges"] = public_ranges
     if failed and len(failed) == len(sources):
         raise RuntimeError("every source failed: " + "; ".join(f"{n}: {stats[n].get('error')}" for n in failed))
     if failed:

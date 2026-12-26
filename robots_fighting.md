@@ -65,6 +65,25 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-26, Claude for TK: our public ranges: trace every address to what it leads to
+- **Status:** pushed to `main`, not deployed. Schema change (table `public_ranges`, view `public_address_paths`);
+  needs `collectors.published_services.public_ranges` in the live config.yaml, then a published_services run.
+- **Why:** owner, 2026-12-26: any address in our public ranges is, or was, forwarded to something on premises, and
+  the path is found through the NetScaler and/or FortiGate rules.
+- **Changed:** config `public_ranges` copied to a table each published_services run (bad entries skipped, logged).
+  View `public_address_paths`: every address in the ranges that Hadrian has or had, a rule publishes or did, or the
+  NetScaler serves directly, with the path (firewall object:port → target:port, front end backends up, NetScaler
+  virtual servers on the address) and a state: Traced / Nothing live behind it / Rule removed / No rule found.
+  External exposure: row "Our public addresses" (tile for Hadrian-seen addresses not traced, a count, the table);
+  **Leads to** column on Open external risks.
+- **Verified:** e2e ALL PASSED. New check: the ranges reach the table (bad entry skipped); every address listed is in
+  a range; a Hadrian address with no rule reads No rule found; a Hadrian address with a live rule is Traced and names
+  the rule; retiring that rule makes it Rule removed with where it went; the tile counts the table; risks on that
+  asset lead to the rule.
+- **Not verified / open:** live, and the view's speed at estate scale (published_checks is materialised once per
+  query). Only collected firewalls and NetScalers are followed: a path through anything else reads No rule found.
+  Hadrian domain assets without resolved services carry no IPs, so they can't be placed in a range.
+
 ### 2026-12-26, Claude for TK: Hadrian coverage: published addresses Hadrian doesn't scan
 - **Status:** pushed to `main`, not deployed. Dashboard-only (External exposure); no schema change.
 - **Why:** owner, 2026-12-26: "flag anything that hasn't actually been mapped in the external risks" (a published

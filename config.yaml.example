@@ -380,6 +380,11 @@ collectors:
     # "Front end" (not "unknown"), and its ports aren't checked (the servers behind it are the front end's).
     # front_ends:
     #   - {name: "adc-external", cidrs: ["10.0.0.10", "10.0.1.0/28"]}
+    # Our own public address ranges: every address in them that the external scan sees, or a rule publishes, is
+    # traced to what it leads to on premises (External exposure, "Our public addresses").
+    # public_ranges:
+    #   - {name: "main", cidrs: ["192.0.2.0/24"]}
+    #   - {name: "second-isp", cidrs: ["198.51.100.0/27"]}
   # What each server does (IIS, SQL, Exchange, DC, ...): Falcon evidence first -- role processes seen starting
   # (NG-SIEM), installed applications (Discover), product type -- LogicMonitor categories filling gaps.
   # -> server_roles, read by cve_watch (a watch's `role:`). Definitions: server_roles.py, changes below
