@@ -801,19 +801,27 @@ DASH_TABLES = {
     "dash_asset_risk": (f"""
         SELECT f.*, {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published
         FROM asset_risk_summary f {EXP_JOIN}""", ["site_label", "risk_score DESC"]),
-    # open findings per host by severity, age band and device type (vuln_age.py): the Vulnerability Management
-    # age donut and table, and the host list behind their numbers. Every open finding, as dash_vuln_site_summary.
-    # Straight from vuln_findings (no KEV/EPSS needed), so it skips the view's per-finding lookups.
-    "dash_vuln_age": (f"""
+    # open findings per host and fix (the remediation that closes them, keyed as patch_impact_summary) by
+    # severity, age band and device type (vuln_age.py): the Vulnerability Management age section's fixes list
+    # and host list. Every open finding, as dash_vuln_site_summary. Straight from vuln_findings (no KEV/EPSS
+    # needed), so it skips the view's per-finding lookups.
+    "dash_vuln_age_fix": (f"""
         SELECT f.site_label, f.source, f.source_asset_id, max(f.hostname) AS hostname,
                {vuln_age.sql_device_type('f.source', 'a.product_type', 'f.asset_type')} AS device_type,
                coalesce(f.severity, 'unknown') AS severity, {vuln_age.sql_age_band('f.first_found')} AS age_band,
-               {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published, count(*)::bigint AS n,
+               {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published,
+               COALESCE(f.fix_id, 'product:' || f.product_key, f.source_rule_id) AS fix_key, count(*)::bigint AS n,
                round(max(EXTRACT(EPOCH FROM now() - f.first_found) / 86400)::numeric, 1) AS oldest_days
         FROM vuln_findings f {EXP_JOIN}
         LEFT JOIN assets a ON f.source <> 'hadrian' AND a.source = 'falcon' AND a.source_asset_id = f.source_asset_id
         WHERE f.state IN ('OPEN','REOPENED')
-        GROUP BY 1, 2, 3, 5, 6, 7, 8, 9""", ["site_label", "source_asset_id"]),
+        GROUP BY 1, 2, 3, 5, 6, 7, 8, 9, 10""", ["site_label", "fix_key"]),
+    # the same per host without the fix: the donut and table. Built from dash_vuln_age_fix (just rebuilt, above)
+    # so the fixes list behind a cell always adds up to it.
+    "dash_vuln_age": ("""
+        SELECT site_label, source, source_asset_id, max(hostname) AS hostname, device_type, severity, age_band,
+               exp_tier, exp_published, sum(n)::bigint AS n, max(oldest_days) AS oldest_days
+        FROM dash_vuln_age_fix GROUP BY 1, 2, 3, 5, 6, 7, 8, 9""", ["site_label", "source_asset_id"]),
     "dash_patch_impact": ("SELECT * FROM patch_impact_summary", ["priority_score DESC"]),
     # one row: how much of the open CVE-backed estate has a CVSS vector (vendor or NVD)
     "dash_nvd_coverage": ("""

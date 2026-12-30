@@ -9,7 +9,9 @@ can be imported without running anything.
 Every dashboard shares the `secops` tag (they link to each other, keeping
 $site and the time range) and the same conventions:
 severity is red -> orange -> amber -> yellow, never green; green only ever
-means a genuinely good number (coverage, pass rate, things closed).
+means a genuinely good number (coverage, pass rate, things closed). One
+exception, the owner's (2026-12-30): vulnerability age runs green (new, under
+a week) to deep red (90+ days).
 
 SQL notes: '${__from:date}' / '${__to:date}' bound date-based panels;
 $site is the multi-select site variable (sourced from dim_site).
@@ -2909,11 +2911,18 @@ DEVTYPE_VAR = {"name": "devtype", "type": "custom", "label": "Device type",
                           + [{"text": t, "value": v, "selected": False} for t, v in DEVTYPE_OPTS],
                "current": {"text": ["All"], "value": ["$__all"]}, "multi": True, "includeAll": True}
 AGE_WHERE = f"site_label IN ($site) AND device_type IN ($devtype) AND {exp_cols()}"
-# Sequential blue, light (new) -> dark (old): age is an ordered magnitude, and blue stays clear of the severity
-# colours. Checked with the dataviz validator (--ordinal): passes on Grafana's dark theme; on the light theme the
-# lightest step is under 2:1, so the legend names and counts every slice.
-AGE_COLOURS = dict(zip(vuln_age.AGE_LABELS, ["#b6d5f8", "#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]))
+# Green (new) -> deep red (old), owner 2026-12-30. Checked with the dataviz validator on Grafana's dark theme:
+# neighbouring bands pass the colour-blind and normal-vision separation checks; the two darkest reds are under 3:1
+# against the background, so the legend names and counts every slice and the slices carry % labels.
+AGE_COLOURS = dict(zip(vuln_age.AGE_LABELS, ["#56A64B", "#FADE2A", "#FF9830", "#F2495C", "#B2132A", "#6E0A16"]))
 AGE_ALL = "All severities"
+
+
+def age_sev_cell():
+    """Severity text colours, with the "All severities" row in plain text (unmapped text falls back to green)."""
+    o = sev_cell()
+    o["properties"][1]["value"][0]["options"][AGE_ALL] = {"color": "text", "index": len(SEV_COLORS)}
+    return o
 AGE_TREND = {"matcher": {"id": "byName", "options": "Trend"},
              "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
                             {"id": "mappings", "value": [{"type": "value", "options": {
@@ -2971,7 +2980,8 @@ VULN_HELP = {
     "Open vulnerabilities by severity and age": "Open weaknesses by severity and how long they've been open. **Change "
                                                 "(7 days)** = the Total now minus 7 days ago; **Trend** reads it with "
                                                 "the same band as Overview: within 5% (at least 1) = Holding. Click a "
-                                                "count for the devices behind it. Follows **Device type**, Site and "
+                                                "count for the fixes that close the most of it, or the devices behind "
+                                                "it. Follows **Device type**, Site and "
                                                 f"Exposure. {NIGHTLY}",
     "Change over 7 days, by severity and age": "Each count in the table above now minus 7 days ago. Red = more than a "
                                                "week ago, green = fewer. Watch the right-hand columns: a rise there "
@@ -3107,7 +3117,7 @@ def vuln():
                     ELSE '↑ Rising' END AS "Trend"
         FROM c LEFT JOIN t ON t.sev = c."Severity"
         ORDER BY {AGE_SEV_ORDER}""", w=16, h=11,
-        overrides=[sev_cell(), AGE_TREND, thresh_bg("Change (7 days)", CHANGE_STEPS)])
+        overrides=[age_sev_cell(), AGE_TREND, thresh_bg("Change (7 days)", CHANGE_STEPS)])
     nohist = "CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce({0}, 0) - coalesce({1}, 0) END"
     b.table("Change over 7 days, by severity and age", f"""
         WITH {AGE_HIST.strip()}
@@ -3116,7 +3126,7 @@ def vuln():
                           for bd in AGE_COLS)}
         FROM h, d GROUP BY GROUPING SETS ((severity), ())) x
         ORDER BY {AGE_SEV_ORDER}""", w=24, h=7,
-        overrides=[sev_cell()] + [thresh_bg(bd, CHANGE_STEPS) for bd in AGE_COLS])
+        overrides=[age_sev_cell()] + [thresh_bg(bd, CHANGE_STEPS) for bd in AGE_COLS])
 
     b.row("Over time", note="**Net change** answers \"are we winning?\": below zero means we fixed more than "
           "arrived. A sudden step in the open count is usually more devices being checked, not more risk.")
@@ -3317,11 +3327,11 @@ def vuln():
           AND snapshot_date = (SELECT max(snapshot_date) FROM daily_product_metrics)
         GROUP BY product, vendor, product_family ORDER BY "Total" DESC LIMIT 15""", h=10)
 
-    b.row("Hosts behind a number", collapsed=True,
+    b.row("Hosts and fixes behind a number", collapsed=True,
           note="Click a tile's number, **Findings** or **Assets** in the KEV table, a "
-          "count in **Top patches** or **Top products**, to list the hosts behind it here, full screen. Esc goes "
-          "back. **Findings** is how many of the clicked number sit on that host, so the column adds up to the "
-          "tile. " + EXPORT_HINT)
+          "count in **Top patches** or **Top products**, to list the hosts behind it here, full screen. A count in "
+          "the age table also offers the fixes that close it. Esc goes back. **Findings** is how many of the "
+          "clicked number each row holds, so the column adds up to the number. " + EXPORT_HINT)
     sev = ("count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, "
            "count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low")
     live_open = f"state IN ('OPEN','REOPENED') AND site_label IN ($site) AND {exp_finding('source', 'source_asset_id')}"
@@ -3333,6 +3343,9 @@ def vuln():
     risk_n = "CASE ${focus:sqlstring} %s END" % " ".join(f"WHEN '{k}' THEN {n}" for k, (_, n) in risk_focus.items())
     age_focus = {f"Open {bd}": f"age_band = '{bd}'" for bd in vuln_age.AGE_LABELS}
     age_focus["Open, any age"] = "true"
+    # an age table cell: its band ($focus), its severity row ($dkey) and the section's filters
+    age_cell = (f"({focus_case(age_focus)}) AND {AGE_WHERE} "
+                f"AND (${{dkey:sqlstring}} = '{AGE_ALL}' OR initcap(severity) = ${{dkey:sqlstring}})")
     kev_focus = {"Known-exploited vulnerabilities": "true", "Used in ransomware": "kev_ransomware_use = 'Known'",
                  "Past CISA's fix-by date": "kev_due_date < CURRENT_DATE"}
     drill = b.table("Hosts behind a number", f"""
@@ -3381,9 +3394,8 @@ def vuln():
                  sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'),
                  sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'),
                  max(oldest_days), max(exp_tier)
-          FROM dash_vuln_age
-          WHERE ({focus_case(age_focus)}) AND {AGE_WHERE}
-            AND (${{dkey:sqlstring}} = '{AGE_ALL}' OR initcap(severity) = ${{dkey:sqlstring}})
+          FROM dash_vuln_age_fix
+          WHERE ({age_cell}) AND (${{dfix:sqlstring}} = '' OR fix_key = ${{dfix:sqlstring}})
           GROUP BY 1, 2, 4
           UNION ALL
           SELECT r.source, r.source_asset_id, r.hostname, r.site_label, {risk_n}, r.open_critical, r.open_high,
@@ -3405,7 +3417,41 @@ def vuln():
                            LIMIT 1) h ON true
         ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000""", h=12,
         overrides=[bg("Crit"), exp_cell()])
-    drill["title"] = "Hosts behind a number: ${focus} ${dkey}"
+    drill["title"] = "Hosts behind a number: ${focus} ${dkey} ${dfix}"
+    fixes = b.table("Fixes behind a number", f"""
+        SELECT coalesce(p.title, f.fix_key) AS "Fix", CASE f.source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END
+               AS "Source", p.product_family AS "Product", f.findings AS "Findings", f.devices AS "Devices",
+               round(100.0 * f.findings / NULLIF(sum(f.findings) OVER (), 0), 1) AS "% of the number",
+               round(100.0 * sum(f.findings) OVER (ORDER BY f.findings DESC, f.devices DESC, f.fix_key
+                                                   ROWS UNBOUNDED PRECEDING)
+                     / NULLIF(sum(f.findings) OVER (), 0), 1) AS "Running total %",
+               f.crit AS "Crit", f.high AS "High", f.med AS "Med", f.low AS "Low", f.oldest AS "Oldest (days)",
+               f.fix_key AS "Fix ID"
+        FROM (SELECT source, fix_key, sum(n) AS findings, count(DISTINCT source_asset_id) AS devices,
+                     sum(n) FILTER (WHERE severity = 'critical') AS crit, sum(n) FILTER (WHERE severity = 'high') AS high,
+                     sum(n) FILTER (WHERE severity = 'medium') AS med, sum(n) FILTER (WHERE severity = 'low') AS low,
+                     max(oldest_days) AS oldest
+              FROM dash_vuln_age_fix WHERE {age_cell} GROUP BY 1, 2) f
+        LEFT JOIN dash_patch_impact p ON p.source = f.source AND p.fix_key = f.fix_key
+        ORDER BY f.findings DESC, f.devices DESC, f.fix_key LIMIT 200""", h=12,
+        overrides=[bg("Findings"), {"matcher": {"id": "byName", "options": "Fix ID"},
+                                    "properties": [{"id": "custom.width", "value": 120}]}])
+    fixes["title"] = "Fixes behind a number: ${focus} ${dkey}"
+    fixes["description"] = (
+        "The fixes (updates or changes) that close the most of the age-table count you clicked, most first. "
+        "**Findings** = how many of that count this fix closes (the column adds up to the count); **Devices** = how "
+        "many devices need it; **Running total %** = how much of the count the fixes down to this row close "
+        "together. Click **Findings** or **Devices** for the devices that need it. From last night's rollup. "
+        "**Fix ID** is the vendor's remediation ID (or product / rule) the row groups on. Opened directly it's "
+        "empty. " + EXPORT_HINT)
+    # a fix's row -> the devices needing it, for the same age-table cell (focus and dkey carried over)
+    fix_hosts = ("/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}"
+                 "&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}"
+                 f"&var-dfix={fld('Fix ID')}&viewPanel={drill['id']}")
+    for col in ("Findings", "Devices"):
+        fixes["fieldConfig"]["overrides"].append({
+            "matcher": {"id": "byName", "options": col},
+            "properties": [{"id": "links", "value": [{"title": "List the devices needing this fix", "url": fix_hosts}]}]})
     drill["description"] = (
         "The hosts behind the number you clicked; **Findings** is how many of that number are on each host. "
         "Summary tiles and Exposed hosts read last night's rollup, as the tiles do. Remote/no-auth, products and "
@@ -3421,9 +3467,15 @@ def vuln():
     drill_links(products, "vuln-mgmt-core", drill["id"], {c: "With open findings in this product" for c in
                 ("Crit", "High", "Med", "Low", "Total")}, {"dkey": fld("Product")}, keep=("site", "exposure"),
                 noun="the hosts")
-    drill_links(age_table, "vuln-mgmt-core", drill["id"],
-                {**{bd: f"Open {bd}" for bd in vuln_age.AGE_LABELS}, "Total": "Open, any age"},
-                {"dkey": fld("Severity")}, keep=("site", "exposure", "devtype"), noun="the hosts")
+    # age table cells: two links each, the fixes that close the count (first) and the devices behind it
+    for col, focus in {**{bd: f"Open {bd}" for bd in vuln_age.AGE_LABELS}, "Total": "Open, any age"}.items():
+        base = ("/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}"
+                f"&var-dkey={fld('Severity')}&var-dfix=&var-focus={quote(focus)}&viewPanel=")
+        age_table["fieldConfig"]["overrides"].append({
+            "matcher": {"id": "byName", "options": col},
+            "properties": [{"id": "links", "value": [
+                {"title": "Fixes that close the most of these", "url": base + str(fixes["id"])},
+                {"title": "Devices with these", "url": base + str(drill["id"])}]}]})
     drill_links(patches, "vuln-mgmt-core", drill["id"], {c: "Closed by this fix" for c in ("Devices", "Findings")},
                 {"dkey": fld("Fix ID")}, keep=("site", "exposure"), noun="the hosts")
     return dashboard("vuln-mgmt-core", "Vulnerability Management",
@@ -3431,7 +3483,7 @@ def vuln():
                      "every vulnerability source in vuln_findings (Falcon Exposure Management endpoints + Hadrian "
                      "external).", b, help=VULN_HELP, tags=("kev", "mttr", "vuln-management"), time_from="now-90d",
                      extra_vars=[EXPOSURE_VAR, DEVTYPE_VAR, textbox_var("dkey", "Key"),
-                                 textbox_var("focus", "Showing", "All")])
+                                 textbox_var("focus", "Showing", "All"), textbox_var("dfix", "Fix")])
 
 
 # =====================================================================

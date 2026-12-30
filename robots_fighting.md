@@ -65,8 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-30, Claude for TK: age section: green-to-red colours, fixes behind each count
+- **Status:** pushed, NOT deployed. Rollups (new dash table) and dashboards.
+- **Why:** owner, 2026-12-30, after deploying `1e649bd`: age colours green to deep red; the severity x age table's
+  drill-down should list the remediations that resolve the most.
+- **Changed:** `dash_vuln_age_fix` (per host x fix x severity x band x device type x exposure, fix keyed as
+  patch_impact_summary); `dash_vuln_age` is now built from it, so the two always agree. Donut green -> deep red;
+  "All severities" row in plain text (it fell back to green). Each table cell now has two links: **Fixes behind a
+  number** (fixes ranked by findings closed in that cell, % and running total %, titles from dash_patch_impact)
+  and the existing host list; a fix's Findings / Devices open the host list filtered to that fix (new hidden
+  variable `dfix`). Row renamed "Hosts and fixes behind a number". Remediation role allow-list updated.
+- **Verified:** e2e ALL PASSED. New check: every cell links to both lists, its fixes add up to it with the running
+  total ending at 100%, and each of the top fixes' device lists matches its Devices and Findings.
+- **Not verified / open:** live: dash_vuln_age_fix row count and build time at full scale (the rollup prints both),
+  and how long the fixes list takes for "All severities / Total". Grafana sorts donut slices by size; the
+  colours now carry the age order.
+
 ### 2026-12-30, Claude for TK: Vulnerability Management: open vulnerabilities by age, device type filter, 7-day trend
-- **Status:** pushed, NOT deployed. Schema (new table), rollups (new dash table + daily snapshot), dashboards.
+- **Status:** deployed 2026-12-30 (owner). Schema (new table), rollups (new dash table + daily snapshot), dashboards.
 - **Why:** owner, 2026-12-30: a donut of open vulnerabilities by age (7 / 14 / 30 / 60 / 90+ days) near the top,
   filterable by device type (server / workstation / external), and a table of the raw numbers by severity and age
   with trend direction.

@@ -171,7 +171,7 @@ def dash_sql(sql, exposure="all"):
            .replace("${__to:date}", grafana_ts())
            # patch compliance drill-down variables (textbox, quoted by Grafana's :sqlstring)
            .replace("${pgroup:sqlstring}", "'Tier 1'").replace("${focus:sqlstring}", "'Overdue'")
-           .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'")
+           .replace("${pfix:sqlstring}", "''").replace("${dkey:sqlstring}", "'x'").replace("${dfix:sqlstring}", "''")
            .replace("${watch:sqlstring}", "'nemesiis'"))
     sql = re.sub(r"\$__timeGroupAlias\(([^,]+),[^)]+\)", r"date_trunc('day', \1) AS time", sql)
     sql = re.sub(r"\$__timeGroup\(([^,]+),[^)]+\)", r"date_trunc('day', \1)", sql)
@@ -2490,8 +2490,10 @@ def main() -> int:
                 if tp["type"] == "bargauge":
                     url_of[c] = tp["fieldConfig"]["defaults"]["links"][0]["url"]
                 else:
-                    url_of[c] = next(pr["value"][0]["url"] for o in tp["fieldConfig"]["overrides"]
-                                     if o["matcher"]["options"] == c for pr in o["properties"] if pr["id"] == "links")
+                    # a cell may offer several lists: check the one that opens this dashboard's drill panel
+                    url_of[c] = next(lk["url"] for o in tp["fieldConfig"]["overrides"]
+                                     if o["matcher"]["options"] == c for pr in o["properties"] if pr["id"] == "links"
+                                     for lk in pr["value"] if f"viewPanel={od['id']}" in lk["url"])
             cur.execute(dash_sql(tp["targets"][0]["rawSql"]))
             names = [c[0] for c in cur.description]
             for r in cur.fetchall()[:6]:
@@ -2547,6 +2549,37 @@ def main() -> int:
           f"({age_rows[bd.AGE_ALL]['Trend']}, {age_rows[bd.AGE_ALL]['Change (7 days)']}, {age_chg[bd.AGE_ALL]['Total']})")
     cur.execute("DELETE FROM daily_vuln_age_metrics WHERE snapshot_date < (SELECT max(snapshot_date) FROM daily_vuln_age_metrics)")
     conn.commit()
+    # Each age-table cell's second list, the fixes: Findings adds up to the cell and the running total ends at 100%;
+    # a fix's devices link lists exactly its Devices, holding exactly its Findings, for that cell.
+    fx = next(p for p in age_vp.values() if p["type"] == "table" and p["title"].startswith("Fixes behind a number"))
+    hd = next(p for p in age_vp.values() if p["type"] == "table" and p["title"].startswith("Hosts behind a number"))
+    def age_cell_sql(panel, focus, sev, dfix=""):
+        return dash_sql(panel["targets"][0]["rawSql"].replace("${focus:sqlstring}", f"'{focus}'")
+                        .replace("${dkey:sqlstring}", f"'{sev}'").replace("${dfix:sqlstring}", "'%s'" % dfix.replace("'", "''")))
+    links_ok = all(any(f"viewPanel={fx['id']}" in lk["url"] for lk in pr["value"]) and
+                   any(f"viewPanel={hd['id']}" in lk["url"] for lk in pr["value"])
+                   for o in age_vp["Open vulnerabilities by severity and age"]["fieldConfig"]["overrides"]
+                   if o["matcher"]["options"] in bd.AGE_COLS for pr in o["properties"] if pr["id"] == "links")
+    fbad, fcells, fixes_checked = [], 0, 0
+    for sev, row in age_rows.items():
+        for col in bd.AGE_COLS:
+            focus = "Open, any age" if col == "Total" else f"Open {col}"
+            cur.execute(age_cell_sql(fx, focus, sev))
+            n = [c[0] for c in cur.description]
+            frows = [dict(zip(n, r)) for r in cur.fetchall()]
+            fcells += 1
+            if sum(r["Findings"] for r in frows) != (row[col] or 0) or (frows and float(frows[-1]["Running total %"]) != 100.0):
+                fbad.append((sev, col, row[col], sum(r["Findings"] for r in frows)))
+            for fr in frows[:2]:
+                cur.execute(age_cell_sql(hd, focus, sev, fr["Fix ID"]))
+                hn = [c[0] for c in cur.description]
+                hrows = [dict(zip(hn, r)) for r in cur.fetchall()]
+                fixes_checked += 1
+                if len(hrows) != fr["Devices"] or sum(r["Findings"] for r in hrows) != fr["Findings"]:
+                    fbad.append((sev, col, fr["Fix ID"], fr["Devices"], len(hrows), fr["Findings"]))
+    check(links_ok and fcells and fixes_checked and not fbad,
+          f"age: each cell links to fixes and devices; fixes add up to the cell ({fcells} cells) and each fix's "
+          f"devices match its Devices and Findings ({fixes_checked} fixes); mismatches {fbad[:5]}")
 
     # Hadrian coverage (External exposure): public published addresses Hadrian doesn't cover. An internet rule
     # Hadrian has no asset for reads Not in Hadrian; give an archived Hadrian asset that address and it reads
