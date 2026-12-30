@@ -178,17 +178,6 @@
           "text": "All",
           "value": "All"
         }
-      },
-      {
-        "name": "dfix",
-        "type": "textbox",
-        "label": "Fix",
-        "hide": 2,
-        "query": "",
-        "current": {
-          "text": "",
-          "value": ""
-        }
       }
     ]
   },
@@ -992,11 +981,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%20Under%207%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%20Under%207%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%20Under%207%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%20Under%207%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1013,11 +1002,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%207-14%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%207-14%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%207-14%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%207-14%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1034,11 +1023,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2014-30%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2014-30%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2014-30%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2014-30%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1055,11 +1044,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2030-60%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2030-60%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2030-60%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2030-60%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1076,11 +1065,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2060-90%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2060-90%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2060-90%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2060-90%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1097,11 +1086,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2090%2B%20days&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2090%2B%20days&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2090%2B%20days&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2090%2B%20days&viewPanel=71"
                   }
                 ]
               }
@@ -1118,11 +1107,11 @@
                 "value": [
                   {
                     "title": "Fixes that close the most of these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2C%20any%20age&viewPanel=72"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2C%20any%20age&viewPanel=72"
                   },
                   {
                     "title": "Devices with these",
-                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-dfix=&var-focus=Open%2C%20any%20age&viewPanel=71"
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2C%20any%20age&viewPanel=71"
                   }
                 ]
               }
@@ -4369,7 +4358,7 @@
         {
           "id": 71,
           "type": "table",
-          "title": "Hosts behind a number: ${focus} ${dkey} ${dfix}",
+          "title": "Hosts behind a number: ${focus} ${dkey}",
           "gridPos": {
             "x": 0,
             "y": 199,
@@ -4475,7 +4464,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Known-exploited vulnerabilities' THEN (true) WHEN 'Used in ransomware' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA''s fix-by date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Attackable with no login (critical or high)' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, sum(n), sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'), sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'), max(oldest_days), max(exp_tier) FROM dash_vuln_age_fix WHERE ((CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring})) AND (${dfix:sqlstring} = '' OR fix_key = ${dfix:sqlstring}) GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN r.open_total WHEN 'Critical and high' THEN r.open_critical + r.open_high WHEN 'Past fix deadline' THEN r.open_sla_breaches WHEN 'Known exploited' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN (r.open_total > 0) WHEN 'Critical and high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past fix deadline' THEN (r.open_sla_breaches > 0) WHEN 'Known exploited' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with a known-exploited weakness' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
+              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Known-exploited vulnerabilities' THEN (true) WHEN 'Used in ransomware' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA''s fix-by date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Attackable with no login (critical or high)' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, sum(n), sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'), sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'), max(oldest_days), max(exp_tier) FROM dash_vuln_age WHERE (CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring}) GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN r.open_total WHEN 'Critical and high' THEN r.open_critical + r.open_high WHEN 'Past fix deadline' THEN r.open_sla_breaches WHEN 'Known exploited' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN (r.open_total > 0) WHEN 'Critical and high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past fix deadline' THEN (r.open_sla_breaches > 0) WHEN 'Known exploited' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with a known-exploited weakness' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
             }
           ],
           "description": "The hosts behind the number you clicked; **Findings** is how many of that number are on each host. Summary tiles and Exposed hosts read last night's rollup, as the tiles do. Remote/no-auth, products and patches are listed live from the findings, so they can differ slightly from last night's count; product lists count findings seen in the last 30 days, as the product snapshot does. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
@@ -4559,7 +4548,7 @@
                     "value": [
                       {
                         "title": "List the devices needing this fix",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}&var-dfix=${__data.fields[\"Fix ID\"]:percentencode}&viewPanel=71"
+                        "url": "/d/vuln-fix-devices/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}&var-dfix=${__data.fields[\"Fix ID\"]:percentencode}"
                       }
                     ]
                   }
@@ -4576,7 +4565,7 @@
                     "value": [
                       {
                         "title": "List the devices needing this fix",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}&var-dfix=${__data.fields[\"Fix ID\"]:percentencode}&viewPanel=71"
+                        "url": "/d/vuln-fix-devices/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}&var-dfix=${__data.fields[\"Fix ID\"]:percentencode}"
                       }
                     ]
                   }
@@ -4599,7 +4588,7 @@
               "rawSql": "SELECT coalesce(p.title, f.fix_key) AS \"Fix\", CASE f.source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END AS \"Source\", p.product_family AS \"Product\", f.findings AS \"Findings\", f.devices AS \"Devices\", round(100.0 * f.findings / NULLIF(sum(f.findings) OVER (), 0), 1) AS \"% of the number\", round(100.0 * sum(f.findings) OVER (ORDER BY f.findings DESC, f.devices DESC, f.fix_key ROWS UNBOUNDED PRECEDING) / NULLIF(sum(f.findings) OVER (), 0), 1) AS \"Running total %\", f.crit AS \"Crit\", f.high AS \"High\", f.med AS \"Med\", f.low AS \"Low\", f.oldest AS \"Oldest (days)\", f.fix_key AS \"Fix ID\" FROM (SELECT source, fix_key, sum(n) AS findings, count(DISTINCT source_asset_id) AS devices, sum(n) FILTER (WHERE severity = 'critical') AS crit, sum(n) FILTER (WHERE severity = 'high') AS high, sum(n) FILTER (WHERE severity = 'medium') AS med, sum(n) FILTER (WHERE severity = 'low') AS low, max(oldest_days) AS oldest FROM dash_vuln_age_fix WHERE (CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring}) GROUP BY 1, 2) f LEFT JOIN dash_patch_impact p ON p.source = f.source AND p.fix_key = f.fix_key ORDER BY f.findings DESC, f.devices DESC, f.fix_key LIMIT 200"
             }
           ],
-          "description": "The fixes (updates or changes) that close the most of the age-table count you clicked, most first. **Findings** = how many of that count this fix closes (the column adds up to the count); **Devices** = how many devices need it; **Running total %** = how much of the count the fixes down to this row close together. Click **Findings** or **Devices** for the devices that need it. From last night's rollup. **Fix ID** is the vendor's remediation ID (or product / rule) the row groups on. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+          "description": "The fixes (updates or changes) that close the most of the age-table count you clicked, most first. **Findings** = how many of that count this fix closes (the column adds up to the count); **Devices** = how many devices need it; **Running total %** = how much of the count the fixes down to this row close together. Click **Findings** or **Devices** for the devices that need it (opens its own page; the browser's Back returns here). From last night's rollup. **Fix ID** is the vendor's remediation ID (or product / rule) the row groups on. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
         }
       ]
     }

@@ -2951,6 +2951,10 @@ AGE_HIST = f"""
           FROM daily_vuln_age_metrics),
     h AS (SELECT m.*, m.snapshot_date = d.now_d AS is_now FROM daily_vuln_age_metrics m, d
           WHERE m.snapshot_date IN (d.now_d, d.then_d) AND {AGE_WHERE})"""
+# an age table cell, as its links pass it on: the band ($focus), the severity row ($dkey), the section's filters
+AGE_FOCUS = {**{f"Open {bd}": f"age_band = '{bd}'" for bd in vuln_age.AGE_LABELS}, "Open, any age": "true"}
+AGE_CELL = (f"({focus_case(AGE_FOCUS)}) AND {AGE_WHERE} "
+            f"AND (${{dkey:sqlstring}} = '{AGE_ALL}' OR initcap(severity) = ${{dkey:sqlstring}})")
 
 
 def week_change(table, expr):
@@ -3341,11 +3345,6 @@ def vuln():
                   "Past fix deadline": ("r.open_sla_breaches > 0", "r.open_sla_breaches"),
                   "Known exploited": ("r.open_kev_count > 0", "r.open_kev_count")}
     risk_n = "CASE ${focus:sqlstring} %s END" % " ".join(f"WHEN '{k}' THEN {n}" for k, (_, n) in risk_focus.items())
-    age_focus = {f"Open {bd}": f"age_band = '{bd}'" for bd in vuln_age.AGE_LABELS}
-    age_focus["Open, any age"] = "true"
-    # an age table cell: its band ($focus), its severity row ($dkey) and the section's filters
-    age_cell = (f"({focus_case(age_focus)}) AND {AGE_WHERE} "
-                f"AND (${{dkey:sqlstring}} = '{AGE_ALL}' OR initcap(severity) = ${{dkey:sqlstring}})")
     kev_focus = {"Known-exploited vulnerabilities": "true", "Used in ransomware": "kev_ransomware_use = 'Known'",
                  "Past CISA's fix-by date": "kev_due_date < CURRENT_DATE"}
     drill = b.table("Hosts behind a number", f"""
@@ -3394,8 +3393,7 @@ def vuln():
                  sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'),
                  sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'),
                  max(oldest_days), max(exp_tier)
-          FROM dash_vuln_age_fix
-          WHERE ({age_cell}) AND (${{dfix:sqlstring}} = '' OR fix_key = ${{dfix:sqlstring}})
+          FROM dash_vuln_age WHERE {AGE_CELL}
           GROUP BY 1, 2, 4
           UNION ALL
           SELECT r.source, r.source_asset_id, r.hostname, r.site_label, {risk_n}, r.open_critical, r.open_high,
@@ -3417,7 +3415,7 @@ def vuln():
                            LIMIT 1) h ON true
         ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000""", h=12,
         overrides=[bg("Crit"), exp_cell()])
-    drill["title"] = "Hosts behind a number: ${focus} ${dkey} ${dfix}"
+    drill["title"] = "Hosts behind a number: ${focus} ${dkey}"
     fixes = b.table("Fixes behind a number", f"""
         SELECT coalesce(p.title, f.fix_key) AS "Fix", CASE f.source WHEN 'hadrian' THEN 'External' ELSE 'Endpoint' END
                AS "Source", p.product_family AS "Product", f.findings AS "Findings", f.devices AS "Devices",
@@ -3431,7 +3429,7 @@ def vuln():
                      sum(n) FILTER (WHERE severity = 'critical') AS crit, sum(n) FILTER (WHERE severity = 'high') AS high,
                      sum(n) FILTER (WHERE severity = 'medium') AS med, sum(n) FILTER (WHERE severity = 'low') AS low,
                      max(oldest_days) AS oldest
-              FROM dash_vuln_age_fix WHERE {age_cell} GROUP BY 1, 2) f
+              FROM dash_vuln_age_fix WHERE {AGE_CELL} GROUP BY 1, 2) f
         LEFT JOIN dash_patch_impact p ON p.source = f.source AND p.fix_key = f.fix_key
         ORDER BY f.findings DESC, f.devices DESC, f.fix_key LIMIT 200""", h=12,
         overrides=[bg("Findings"), {"matcher": {"id": "byName", "options": "Fix ID"},
@@ -3441,13 +3439,16 @@ def vuln():
         "The fixes (updates or changes) that close the most of the age-table count you clicked, most first. "
         "**Findings** = how many of that count this fix closes (the column adds up to the count); **Devices** = how "
         "many devices need it; **Running total %** = how much of the count the fixes down to this row close "
-        "together. Click **Findings** or **Devices** for the devices that need it. From last night's rollup. "
+        "together. Click **Findings** or **Devices** for the devices that need it (opens its own page; the "
+        "browser's Back returns here). From last night's rollup. "
         "**Fix ID** is the vendor's remediation ID (or product / rule) the row groups on. Opened directly it's "
         "empty. " + EXPORT_HINT)
-    # a fix's row -> the devices needing it, for the same age-table cell (focus and dkey carried over)
-    fix_hosts = ("/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}"
+    # a fix's row -> the devices needing it, for the same age-table cell (focus and dkey carried over). Its own
+    # page: Grafana doesn't reliably swap one full-screen panel for another on the same dashboard (live,
+    # 2026-12-30: the list didn't appear), while a different dashboard always loads fresh.
+    fix_hosts = (f"/d/{FIX_DEVICES_UID}/?${{site:queryparam}}&${{exposure:queryparam}}&${{devtype:queryparam}}"
                  "&var-focus=${focus:percentencode}&var-dkey=${dkey:percentencode}"
-                 f"&var-dfix={fld('Fix ID')}&viewPanel={drill['id']}")
+                 f"&var-dfix={fld('Fix ID')}")
     for col in ("Findings", "Devices"):
         fixes["fieldConfig"]["overrides"].append({
             "matcher": {"id": "byName", "options": col},
@@ -3470,7 +3471,7 @@ def vuln():
     # age table cells: two links each, the fixes that close the count (first) and the devices behind it
     for col, focus in {**{bd: f"Open {bd}" for bd in vuln_age.AGE_LABELS}, "Total": "Open, any age"}.items():
         base = ("/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}"
-                f"&var-dkey={fld('Severity')}&var-dfix=&var-focus={quote(focus)}&viewPanel=")
+                f"&var-dkey={fld('Severity')}&var-focus={quote(focus)}&viewPanel=")
         age_table["fieldConfig"]["overrides"].append({
             "matcher": {"id": "byName", "options": col},
             "properties": [{"id": "links", "value": [
@@ -3483,7 +3484,56 @@ def vuln():
                      "every vulnerability source in vuln_findings (Falcon Exposure Management endpoints + Hadrian "
                      "external).", b, help=VULN_HELP, tags=("kev", "mttr", "vuln-management"), time_from="now-90d",
                      extra_vars=[EXPOSURE_VAR, DEVTYPE_VAR, textbox_var("dkey", "Key"),
-                                 textbox_var("focus", "Showing", "All"), textbox_var("dfix", "Fix")])
+                                 textbox_var("focus", "Showing", "All")])
+
+
+# =====================================================================
+#  5b. Devices needing a fix (second level of the Vulnerability Management age table)
+# =====================================================================
+FIX_DEVICES_UID = "vuln-fix-devices"
+
+
+def fix_devices():
+    """The devices that need one fix, for one age-table cell. Opened from "Fixes behind a number" with the
+    cell's band ($focus), severity ($dkey), the fix ($dfix) and the Site / Exposure / Device type filters."""
+    b = Builder()
+    cell = f"{AGE_CELL} AND fix_key = ${{dfix:sqlstring}}"
+    b.text("The devices that need this fix, for the count you clicked on **Vulnerability Management** (severity "
+           "**${dkey}**, **${focus}**), with the same Site, Exposure and Device type filters. **Findings** = how many "
+           "of that count the fix closes on each device, so the column adds up to the fix's Findings. Your "
+           "browser's Back returns to the fixes list. " + EXPORT_HINT, h=3)
+    b.table("This fix", f"""
+        SELECT coalesce(p.title, ${{dfix:sqlstring}}) AS "Fix", p.product_family AS "Product",
+               ${{dkey:sqlstring}} AS "Severity", ${{focus:sqlstring}} AS "Age", f.devices AS "Devices",
+               f.findings AS "Findings", ${{dfix:sqlstring}} AS "Fix ID"
+        FROM (SELECT count(DISTINCT source_asset_id) AS devices, coalesce(sum(n), 0) AS findings, max(source) AS src
+              FROM dash_vuln_age_fix WHERE {cell}) f
+        LEFT JOIN dash_patch_impact p ON p.source = f.src AND p.fix_key = ${{dfix:sqlstring}}""", h=3)
+    b.table("Devices needing this fix", f"""
+        SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS "Host", x.site_label AS "Site",
+               x.device_type AS "Device type",
+               CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN {EXP_LABEL}
+                    ELSE coalesce(x.xtier, 'Internal') END AS "Exposure",
+               h.os_version AS "OS", x.findings AS "Findings", x.crit AS "Crit", x.high AS "High", x.med AS "Med",
+               x.low AS "Low", x.oldest AS "Oldest (days)", h.last_seen::date AS "Last seen"
+        FROM (SELECT source, source_asset_id, max(hostname) AS hostname, site_label, max(device_type) AS device_type,
+                     sum(n) AS findings, sum(n) FILTER (WHERE severity = 'critical') AS crit,
+                     sum(n) FILTER (WHERE severity = 'high') AS high, sum(n) FILTER (WHERE severity = 'medium') AS med,
+                     sum(n) FILTER (WHERE severity = 'low') AS low, max(oldest_days) AS oldest, max(exp_tier) AS xtier
+              FROM dash_vuln_age_fix WHERE {cell} GROUP BY 1, 2, 4) x
+        LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id
+        LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets
+                           WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST
+                           LIMIT 1) h ON true
+        ORDER BY x.findings DESC, x.crit DESC, x.high DESC, "Host" LIMIT 5000""", h=20,
+            overrides=[bg("Crit"), exp_cell()],
+            description="One row per device that needs this fix for the clicked count. Findings adds up to the "
+                        "fix's Findings in the row above. From last night's rollup.")
+    return dashboard(FIX_DEVICES_UID, "Devices needing a fix",
+                     "Second level of the Vulnerability Management age table: the devices one fix applies to.", b,
+                     tags=("vuln-management",), nav=False,
+                     extra_vars=[EXPOSURE_VAR, DEVTYPE_VAR, textbox_var("dkey", "Severity", AGE_ALL),
+                                 textbox_var("focus", "Age", "Open, any age"), textbox_var("dfix", "Fix")])
 
 
 # =====================================================================
@@ -4718,6 +4768,7 @@ def main():
                       ("secops-attack-surface.json", attack_surface),
                       ("secops-worklist.json", worklist),
                       ("vuln-dashboard.json", vuln),
+                      (f"{FIX_DEVICES_UID}.json", fix_devices),
                       ("secops-servers.json", servers),
                       ("secops-impact.json", impact),
                       ("secops-patch-compliance.json", patch_compliance)):

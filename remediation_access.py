@@ -35,7 +35,7 @@ PROFILES: Dict[str, Dict[str, Any]] = {
     "remediation": {
         "schema": "remediation",
         # grafana/*.json files without .json: the dashboards this org gets
-        "dashboards": ("secops-servers", "secops-patch-compliance", "vuln-dashboard"),
+        "dashboards": ("secops-servers", "secops-patch-compliance", "vuln-dashboard", "vuln-fix-devices"),
         # Every relation those dashboards read (tests/run_e2e.py runs their SQL as a
         # role that can only see these, so a missing one fails the test).
         "objects": (

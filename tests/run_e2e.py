@@ -2550,9 +2550,17 @@ def main() -> int:
     cur.execute("DELETE FROM daily_vuln_age_metrics WHERE snapshot_date < (SELECT max(snapshot_date) FROM daily_vuln_age_metrics)")
     conn.commit()
     # Each age-table cell's second list, the fixes: Findings adds up to the cell and the running total ends at 100%;
-    # a fix's devices link lists exactly its Devices, holding exactly its Findings, for that cell.
+    # a fix's devices link opens the Devices needing a fix page with the cell and fix, and that page lists exactly
+    # its Devices, holding exactly its Findings (its header row says the same).
     fx = next(p for p in age_vp.values() if p["type"] == "table" and p["title"].startswith("Fixes behind a number"))
     hd = next(p for p in age_vp.values() if p["type"] == "table" and p["title"].startswith("Hosts behind a number"))
+    fdp = {p["title"]: p for p in walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-fix-devices.json")))["panels"])}
+    fd_list, fd_head = fdp["Devices needing this fix"], fdp["This fix"]
+    fix_links = [lk["url"] for o in fx["fieldConfig"]["overrides"] if o["matcher"]["options"] in ("Findings", "Devices")
+                 for pr in o["properties"] if pr["id"] == "links" for lk in pr["value"]]
+    fix_links_ok = len(fix_links) == 2 and all(
+        u.startswith("/d/vuln-fix-devices/?") and "viewPanel" not in u and "var-focus=${focus:percentencode}" in u
+        and "var-dkey=${dkey:percentencode}" in u and 'var-dfix=${__data.fields["Fix ID"]' in u for u in fix_links)
     def age_cell_sql(panel, focus, sev, dfix=""):
         return dash_sql(panel["targets"][0]["rawSql"].replace("${focus:sqlstring}", f"'{focus}'")
                         .replace("${dkey:sqlstring}", f"'{sev}'").replace("${dfix:sqlstring}", "'%s'" % dfix.replace("'", "''")))
@@ -2571,15 +2579,19 @@ def main() -> int:
             if sum(r["Findings"] for r in frows) != (row[col] or 0) or (frows and float(frows[-1]["Running total %"]) != 100.0):
                 fbad.append((sev, col, row[col], sum(r["Findings"] for r in frows)))
             for fr in frows[:2]:
-                cur.execute(age_cell_sql(hd, focus, sev, fr["Fix ID"]))
+                cur.execute(age_cell_sql(fd_list, focus, sev, fr["Fix ID"]))
                 hn = [c[0] for c in cur.description]
                 hrows = [dict(zip(hn, r)) for r in cur.fetchall()]
+                cur.execute(age_cell_sql(fd_head, focus, sev, fr["Fix ID"]))
+                head = dict(zip([c[0] for c in cur.description], cur.fetchone()))
                 fixes_checked += 1
-                if len(hrows) != fr["Devices"] or sum(r["Findings"] for r in hrows) != fr["Findings"]:
+                if (len(hrows) != fr["Devices"] or sum(r["Findings"] for r in hrows) != fr["Findings"]
+                        or (head["Devices"], head["Findings"], head["Fix"]) != (fr["Devices"], fr["Findings"], fr["Fix"])):
                     fbad.append((sev, col, fr["Fix ID"], fr["Devices"], len(hrows), fr["Findings"]))
-    check(links_ok and fcells and fixes_checked and not fbad,
-          f"age: each cell links to fixes and devices; fixes add up to the cell ({fcells} cells) and each fix's "
-          f"devices match its Devices and Findings ({fixes_checked} fixes); mismatches {fbad[:5]}")
+    check(links_ok and fix_links_ok and fcells and fixes_checked and not fbad,
+          f"age: each cell links to fixes and devices; fixes add up to the cell ({fcells} cells); each fix opens "
+          f"its own page (links ok: {fix_links_ok}) listing its Devices and Findings ({fixes_checked} fixes); "
+          f"mismatches {fbad[:5]}")
 
     # Hadrian coverage (External exposure): public published addresses Hadrian doesn't cover. An internet rule
     # Hadrian has no asset for reads Not in Hadrian; give an archived Hadrian asset that address and it reads

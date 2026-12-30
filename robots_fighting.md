@@ -65,8 +65,20 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-30, Claude for TK: devices behind a fix moved to their own page
+- **Status:** pushed, NOT deployed. Dashboards only (new dashboard `vuln-fix-devices`, nav=False).
+- **Why:** owner, live: clicking a fix's Findings / Devices in "Fixes behind a number" showed nothing. Likely
+  cause (not confirmed live): that link swapped one full-screen panel (viewPanel) for another on the same
+  dashboard, which Grafana doesn't reliably refresh; the first level, opened from the normal view, works.
+- **Changed:** the fix links now open **Devices needing a fix** (`vuln-fix-devices`): a header row (fix, product,
+  severity, age, devices, findings) and the device list, from dash_vuln_age_fix with the cell, fix and filters
+  in the URL. The `dfix` variable and filter left the Vuln page. Added to the remediation org's dashboards.
+- **Verified:** e2e ALL PASSED; the fix links are checked to open the new page without viewPanel and carry
+  focus / dkey / dfix, and the page's list and header match the fix's Devices and Findings.
+- **Not verified / open:** live click-through.
+
 ### 2026-12-30, Claude for TK: age section: green-to-red colours, fixes behind each count
-- **Status:** pushed, NOT deployed. Rollups (new dash table) and dashboards.
+- **Status:** deployed 2026-12-30 (owner). Rollups (new dash table) and dashboards.
 - **Why:** owner, 2026-12-30, after deploying `1e649bd`: age colours green to deep red; the severity x age table's
   drill-down should list the remediations that resolve the most.
 - **Changed:** `dash_vuln_age_fix` (per host x fix x severity x band x device type x exposure, fix keyed as

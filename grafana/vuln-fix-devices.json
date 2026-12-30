@@ -1,0 +1,357 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_POSTGRESQL",
+      "label": "PostgreSQL",
+      "description": "Postgres datasource pointing at the secops_dashboard database",
+      "type": "datasource",
+      "pluginId": "postgres",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "id": null,
+  "uid": "vuln-fix-devices",
+  "title": "Devices needing a fix",
+  "description": "Second level of the Vulnerability Management age table: the devices one fix applies to.",
+  "tags": [
+    "vuln-management"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1h",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "secops"
+      ],
+      "asDropdown": false,
+      "title": "SecOps",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "type": "query",
+        "label": "Site",
+        "datasource": {
+          "type": "postgres",
+          "uid": "${DS_POSTGRESQL}"
+        },
+        "query": "SELECT site_label FROM dim_site ORDER BY site_label = 'Ungrouped', site_label",
+        "definition": "SELECT site_label FROM dim_site",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "exposure",
+        "type": "custom",
+        "label": "Exposure",
+        "query": "All : all,Public : public,Public or possibly public : exposed,Published (firewall / load balancer) : published",
+        "options": [
+          {
+            "text": "All",
+            "value": "all",
+            "selected": true
+          },
+          {
+            "text": "Public",
+            "value": "public",
+            "selected": false
+          },
+          {
+            "text": "Public or possibly public",
+            "value": "exposed",
+            "selected": false
+          },
+          {
+            "text": "Published (firewall / load balancer)",
+            "value": "published",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "all"
+        },
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "devtype",
+        "type": "custom",
+        "label": "Device type",
+        "query": "Server : Server,Workstation : Workstation,External (internet-facing) : External,Other / unknown : Other",
+        "options": [
+          {
+            "text": "All",
+            "value": "$__all",
+            "selected": true
+          },
+          {
+            "text": "Server",
+            "value": "Server",
+            "selected": false
+          },
+          {
+            "text": "Workstation",
+            "value": "Workstation",
+            "selected": false
+          },
+          {
+            "text": "External (internet-facing)",
+            "value": "External",
+            "selected": false
+          },
+          {
+            "text": "Other / unknown",
+            "value": "Other",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "dkey",
+        "type": "textbox",
+        "label": "Severity",
+        "hide": 2,
+        "query": "All severities",
+        "current": {
+          "text": "All severities",
+          "value": "All severities"
+        }
+      },
+      {
+        "name": "focus",
+        "type": "textbox",
+        "label": "Age",
+        "hide": 2,
+        "query": "Open, any age",
+        "current": {
+          "text": "Open, any age",
+          "value": "Open, any age"
+        }
+      },
+      {
+        "name": "dfix",
+        "type": "textbox",
+        "label": "Fix",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The devices that need this fix, for the count you clicked on **Vulnerability Management** (severity **${dkey}**, **${focus}**), with the same Site, Exposure and Device type filters. **Findings** = how many of that count the fix closes on each device, so the column adds up to the fix's Findings. Your browser's Back returns to the fixes list. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "This fix",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 3
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(p.title, ${dfix:sqlstring}) AS \"Fix\", p.product_family AS \"Product\", ${dkey:sqlstring} AS \"Severity\", ${focus:sqlstring} AS \"Age\", f.devices AS \"Devices\", f.findings AS \"Findings\", ${dfix:sqlstring} AS \"Fix ID\" FROM (SELECT count(DISTINCT source_asset_id) AS devices, coalesce(sum(n), 0) AS findings, max(source) AS src FROM dash_vuln_age_fix WHERE (CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring}) AND fix_key = ${dfix:sqlstring}) f LEFT JOIN dash_patch_impact p ON p.source = f.src AND p.fix_key = ${dfix:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Devices needing this fix",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 20
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Crit"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Exposure"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Public.*",
+                      "result": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^Possibly public.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", x.device_type AS \"Device type\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM (SELECT source, source_asset_id, max(hostname) AS hostname, site_label, max(device_type) AS device_type, sum(n) AS findings, sum(n) FILTER (WHERE severity = 'critical') AS crit, sum(n) FILTER (WHERE severity = 'high') AS high, sum(n) FILTER (WHERE severity = 'medium') AS med, sum(n) FILTER (WHERE severity = 'low') AS low, max(oldest_days) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_age_fix WHERE (CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring}) AND fix_key = ${dfix:sqlstring} GROUP BY 1, 2, 4) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC, \"Host\" LIMIT 5000"
+        }
+      ],
+      "description": "One row per device that needs this fix for the clicked count. Findings adds up to the fix's Findings in the row above. From last night's rollup."
+    }
+  ]
+}
