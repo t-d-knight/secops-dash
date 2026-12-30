@@ -45,6 +45,7 @@ PROFILES: Dict[str, Dict[str, Any]] = {
             "daily_product_metrics", "daily_site_metrics", "daily_sla_metrics", "daily_vuln_flow_metrics",
             "lm_devices", "lm_device_patch", "server_patch_compliance", "server_patch_compliance_status",
             "asset_exposure", "daily_exposure_metrics", "daily_exposure_flow",
+            "dash_vuln_age", "daily_vuln_age_metrics",
         ),
         "filters": {
             # servers, DCs, cloud and external assets, and unmanaged machines (missing sensors); not managed workstations

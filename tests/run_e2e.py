@@ -162,6 +162,7 @@ def dash_sql(sql, exposure="all"):
     """Dashboard SQL with Grafana's variables and macros substituted, runnable in plain Postgres."""
     sql = (sql.replace("${exposure:sqlstring}", f"'{exposure}'").replace("$site", SITE_VALS).replace("${site:sqlstring}", SITE_VALS)
            .replace("$team", "'Systems','Cyber','Power BI','(no team)'")
+           .replace("$devtype", "'Server','Workstation','External','Other'")
            .replace("$source", "'falcon_spotlight','hadrian'")
            .replace("$__timeFilter(", "TRUE OR (").replace("$__timeFrom()", "now()-interval '30 days'")
            .replace("$__timeTo()", "now()")
@@ -2426,7 +2427,7 @@ def main() -> int:
          {"Public hosts", "Possibly public hosts", "Published hosts", "Exposed hosts with a known-exploited weakness"}, set(), {
             "Past fix deadline (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE sla_breach), 0) FROM dash_vuln_site_summary WHERE {S}",
             "Known exploited (% of open)": f"SELECT coalesce(sum(n) FILTER (WHERE has_kev), 0) FROM dash_vuln_site_summary WHERE {S}"},
-         {}),
+         {"Open vulnerabilities by severity and age": tuple(bd.AGE_COLS)}),
         ("secops-endpoint.json", "Behind a number", "Count", 25,
          {"People writing to USB", "Drives used", "PCs with a blocked device", "People blocked"},
          {"Data to removable media", "Median time to close (range)"}, {
@@ -2508,6 +2509,44 @@ def main() -> int:
         if tables:
             check(cells and not cmism, f"{fname}: linked table cells list what they count ({cells} cells, "
                                        f"mismatches {cmism[:6]})")
+
+    # Age of open vulnerabilities (Vulnerability Management): the donut and the table's "All severities" Total both
+    # equal the Open vulnerabilities tile; each device type's donut adds up to the whole; with a week-old snapshot
+    # 10% higher than tonight, the trend reads Falling and the change columns go negative. Snapshot removed after.
+    age_vp = {p["title"]: p for p in walk_cw(json.load(open(os.path.join(ROOT, "grafana", "vuln-dashboard.json")))["panels"])}
+    def age_one(title, sql=None):
+        cur.execute(dash_sql(sql or age_vp[title]["targets"][0]["rawSql"]))
+        return dict(zip([c[0] for c in cur.description], cur.fetchone()))
+    def age_tab_q(title):
+        cur.execute(dash_sql(age_vp[title]["targets"][0]["rawSql"]))
+        n = [c[0] for c in cur.description]
+        return {r[0]: dict(zip(n, r)) for r in cur.fetchall()}
+    age_tile = list(age_one("Open vulnerabilities").values())[0]
+    age_donut = age_one("Open vulnerabilities by age")
+    age_rows = age_tab_q("Open vulnerabilities by severity and age")
+    age_per_type = sum(sum(v or 0 for v in age_one(None, age_vp["Open vulnerabilities by age"]["targets"][0]["rawSql"]
+                                           .replace("$devtype", f"'{t}'")).values()) for t in bd.vuln_age.DEVICE_TYPES)
+    age_types = dict(q(cur, "SELECT device_type, sum(n) FROM dash_vuln_age GROUP BY 1"))
+    check(age_tile > 0 and sum(v or 0 for v in age_donut.values()) == age_tile == age_rows[bd.AGE_ALL]["Total"] == age_per_type
+          and list(age_donut) == bd.vuln_age.AGE_LABELS and len([t for t in age_types if t != "Other"]) >= 2,
+          f"age: donut ({sum(v or 0 for v in age_donut.values())}) = table total ({age_rows[bd.AGE_ALL]['Total']}) = "
+          f"Open vulnerabilities tile ({age_tile}) = sum over device types ({age_per_type}); types {age_types}")
+    check(all(r["Trend"] == "Not enough history yet" for r in age_rows.values()),
+          f"age: no week-old snapshot -> Not enough history yet ({ {k: r['Trend'] for k, r in age_rows.items()} })")
+    cur.execute("""INSERT INTO daily_vuln_age_metrics
+                   SELECT snapshot_date - 7, site_label, device_type, severity, age_band, exp_tier, exp_published,
+                          ceil(n * 1.1)::bigint + 1
+                   FROM daily_vuln_age_metrics WHERE snapshot_date = (SELECT max(snapshot_date) FROM daily_vuln_age_metrics)
+                   ON CONFLICT DO NOTHING""")
+    age_rows = age_tab_q("Open vulnerabilities by severity and age")
+    age_chg = age_tab_q("Change over 7 days, by severity and age")
+    check(age_rows[bd.AGE_ALL]["Trend"] == "↓ Falling" and age_rows[bd.AGE_ALL]["Change (7 days)"] < 0
+          and age_chg[bd.AGE_ALL]["Total"] == age_rows[bd.AGE_ALL]["Change (7 days)"]
+          and all((v or 0) <= 0 for r in age_chg.values() for k, v in r.items() if k != "Severity"),
+          f"age: week-old snapshot 10% higher -> Falling, change columns negative and Total = Change (7 days) "
+          f"({age_rows[bd.AGE_ALL]['Trend']}, {age_rows[bd.AGE_ALL]['Change (7 days)']}, {age_chg[bd.AGE_ALL]['Total']})")
+    cur.execute("DELETE FROM daily_vuln_age_metrics WHERE snapshot_date < (SELECT max(snapshot_date) FROM daily_vuln_age_metrics)")
+    conn.commit()
 
     # Hadrian coverage (External exposure): public published addresses Hadrian doesn't cover. An internet rule
     # Hadrian has no asset for reads Not in Hadrian; give an archived Hadrian asset that address and it reads

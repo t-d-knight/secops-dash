@@ -25,6 +25,7 @@ import discovery_classes as dc
 import sensor_health as sh
 import impact_spec
 import usb_categories as uc
+import vuln_age
 from email_types import BULK_EVENT_TYPES, THREAT_EVENT_TYPES, sql_in
 
 DS = {"type": "postgres", "uid": "${DS_POSTGRESQL}"}
@@ -159,6 +160,19 @@ class Builder:
                        "properties": [{"id": "links", "value": [{"title": "Open", "url": url, "targetBlank": True}]}]})
         return self._panel("table", title, sql, w, h, overrides=ov, description=description,
                            options={"showHeader": True, "footer": {"show": False}})
+
+    def donut(self, title, sql, colors, w=8, h=8, description=None):
+        """Donut from a one-row query: each column is a slice, in column order, coloured by `colors`
+        (column -> colour). Legend on the right with each slice's count and share."""
+        ov = [{"matcher": {"id": "byName", "options": n},
+               "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": c}}]} for n, c in colors.items()]
+        return self._panel("piechart", title, sql, w, h, defaults={"unit": "short"}, overrides=ov,
+                           description=description,
+                           options={"pieType": "donut", "displayLabels": ["percent"],
+                                    "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                                    "legend": {"displayMode": "table", "placement": "right", "showLegend": True,
+                                               "values": ["value", "percent"]},
+                                    "tooltip": {"mode": "single"}})
 
     def bars(self, title, sql, w=8, h=8, unit="short", thresholds=None, minmax=None, description=None):
         d = {"unit": unit}
@@ -2884,6 +2898,51 @@ EXP_TREND = f"daily_exposure_metrics WHERE NOT ({EXP_ALL}) AND {exp_cols('tier',
 EXP_FLOW = f"daily_exposure_flow WHERE NOT ({EXP_ALL}) AND {exp_cols('tier', 'published')}"
 NOT_FILTERED = " Not filtered by **Exposure** (whole estate)."
 
+# Age of open vulnerabilities (owner, 2026-12-30): bands and device types from vuln_age.py, read from the nightly
+# dash_vuln_age (per host) and daily_vuln_age_metrics (history, for the 7-day trend).
+DEVTYPE_OPTS = [("Server", "Server"), ("Workstation", "Workstation"), ("External (internet-facing)", "External"),
+                ("Other / unknown", "Other")]
+assert [v for _, v in DEVTYPE_OPTS] == vuln_age.DEVICE_TYPES
+DEVTYPE_VAR = {"name": "devtype", "type": "custom", "label": "Device type",
+               "query": ",".join(f"{t} : {v}" for t, v in DEVTYPE_OPTS),
+               "options": [{"text": "All", "value": "$__all", "selected": True}]
+                          + [{"text": t, "value": v, "selected": False} for t, v in DEVTYPE_OPTS],
+               "current": {"text": ["All"], "value": ["$__all"]}, "multi": True, "includeAll": True}
+AGE_WHERE = f"site_label IN ($site) AND device_type IN ($devtype) AND {exp_cols()}"
+# Sequential blue, light (new) -> dark (old): age is an ordered magnitude, and blue stays clear of the severity
+# colours. Checked with the dataviz validator (--ordinal): passes on Grafana's dark theme; on the light theme the
+# lightest step is under 2:1, so the legend names and counts every slice.
+AGE_COLOURS = dict(zip(vuln_age.AGE_LABELS, ["#b6d5f8", "#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"]))
+AGE_ALL = "All severities"
+AGE_TREND = {"matcher": {"id": "byName", "options": "Trend"},
+             "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                            {"id": "mappings", "value": [{"type": "value", "options": {
+                                "↓ Falling": {"color": "green", "index": 0},
+                                "→ Holding": {"color": "blue", "index": 1},
+                                "↑ Rising": {"color": "red", "index": 2},
+                                "Not enough history yet": {"color": "transparent", "index": 3}}}]}]}
+# any rise red, any fall green, no change (or no history) uncoloured, as the "Change over 7 days" tiles
+CHANGE_STEPS = [{"color": "green", "value": None}, {"color": "transparent", "value": 0}, {"color": "red", "value": 1}]
+AGE_COLS = vuln_age.AGE_LABELS + ["Total"]
+
+
+def age_band_sum(band, cond="TRUE"):
+    """sum(n) over one age band (or every band, for "Total"), for rows matching `cond`."""
+    return f"sum(n) FILTER (WHERE {cond}" + ("" if band == "Total" else f" AND age_band = '{band}'") + ")"
+
+
+AGE_SEV = f"CASE WHEN GROUPING(severity) = 1 THEN '{AGE_ALL}' ELSE initcap(severity) END"
+AGE_SEV_ORDER = ("CASE \"Severity\" WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 "
+                 "WHEN 'Low' THEN 4 WHEN '%s' THEN 9 ELSE 5 END" % AGE_ALL)
+# the latest nightly snapshot and the one 7 days before it (as week_change), with this section's filters
+AGE_HIST = f"""
+    d AS (SELECT max(snapshot_date) AS now_d,
+                 (SELECT max(snapshot_date) FROM daily_vuln_age_metrics
+                  WHERE snapshot_date <= (SELECT max(snapshot_date) FROM daily_vuln_age_metrics) - 7) AS then_d
+          FROM daily_vuln_age_metrics),
+    h AS (SELECT m.*, m.snapshot_date = d.now_d AS is_now FROM daily_vuln_age_metrics m, d
+          WHERE m.snapshot_date IN (d.now_d, d.then_d) AND {AGE_WHERE})"""
+
 
 def week_change(table, expr):
     """Latest daily snapshot of `expr` minus the one 7 days before it (same days for every site)."""
@@ -2904,6 +2963,21 @@ VULN_HELP = {
                                      f"zero: read it with the count. {NIGHTLY}",
     "Known exploited (% of open)": "Share of open weaknesses that attackers are known to be using (CISA's KEV "
                                    f"list). {NIGHTLY}",
+    "Open vulnerabilities by age": "How long the open weaknesses have been open, from when each was first found. "
+                                   "The more sits in the darker (older) slices, the more is being left unfixed. "
+                                   "Follows **Device type**, Site and Exposure. Every open weakness, as the **Open "
+                                   f"vulnerabilities** tile counts. Click a count in the table beside it for the "
+                                   f"devices. {NIGHTLY}",
+    "Open vulnerabilities by severity and age": "Open weaknesses by severity and how long they've been open. **Change "
+                                                "(7 days)** = the Total now minus 7 days ago; **Trend** reads it with "
+                                                "the same band as Overview: within 5% (at least 1) = Holding. Click a "
+                                                "count for the devices behind it. Follows **Device type**, Site and "
+                                                f"Exposure. {NIGHTLY}",
+    "Change over 7 days, by severity and age": "Each count in the table above now minus 7 days ago. Red = more than a "
+                                               "week ago, green = fewer. Watch the right-hand columns: a rise there "
+                                               "means weaknesses are aging into the older bands instead of being "
+                                               "fixed. A fall in one band with a rise in the next is the same "
+                                               "weaknesses getting older. Blank until there are 7 days of history.",
     "Attackable with no login (critical/high)": "Critical and high weaknesses an attacker can use over the network "
                                                 "with no password and nobody clicking anything: reachable from "
                                                 f"nothing. {NIGHTLY}",
@@ -2983,9 +3057,8 @@ def vuln():
            "from the night the filter was deployed.", h=4)
 
     b.row("Where we stand", note="Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); "
-          "green only ever means good news. **Net change** answers \"are we winning?\": below zero means we "
-          "fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop "
-          "for a few weeks: that's coverage, not new risk.")
+          "green only ever means good news. When more devices are checked for the first time, counts rise and "
+          "rates drop for a few weeks: that's coverage, not new risk.")
     tiles = {}   # focus -> stat panel; linked to the host list once it exists (bottom of the page)
     tiles["Open vulnerabilities"] = b.stat("Open vulnerabilities", f'SELECT COALESCE(sum(n), 0) AS "Open Findings" {SITE_SUMMARY}', w=6,
            thresholds=NEUTRAL)
@@ -3011,6 +3084,42 @@ def vuln():
                sum(remote_no_auth) FILTER (WHERE severity = 'high')
         FROM {EXP_TREND} AND site_label IN ($site) AND {rng_d('snapshot_date')}
         GROUP BY snapshot_date ORDER BY time""", w=18, colors={"Remote Critical": "red", "Remote High": "orange"})
+
+    b.row("How long they've been open", note="Open weaknesses by how long ago they were first found. The **Device "
+          "type** filter (top of the page) applies to this section only: **External** = our internet-facing systems "
+          "(Hadrian); an internet-exposed server or workstation still counts as a server or workstation (use "
+          "**Exposure** for those). Domain controllers count as servers.")
+    b.donut("Open vulnerabilities by age",
+            "SELECT " + ", ".join(f'{age_band_sum(bd)} AS "{bd}"' for bd in vuln_age.AGE_LABELS)
+            + f" FROM dash_vuln_age WHERE {AGE_WHERE}", AGE_COLOURS, w=8, h=11)
+    age_table = b.table("Open vulnerabilities by severity and age", f"""
+        WITH c AS (SELECT {AGE_SEV} AS "Severity", {", ".join(f'{age_band_sum(bd)} AS "{bd}"' for bd in AGE_COLS)}
+                   FROM dash_vuln_age WHERE {AGE_WHERE} GROUP BY GROUPING SETS ((severity), ())),
+        {AGE_HIST.strip()},
+        t AS (SELECT {AGE_SEV} AS sev, coalesce(sum(n) FILTER (WHERE is_now), 0) AS now_n,
+                     CASE WHEN max(d.then_d) IS NULL THEN NULL
+                          ELSE coalesce(sum(n) FILTER (WHERE NOT is_now), 0) END AS then_n
+              FROM h, d GROUP BY GROUPING SETS ((severity), ()))
+        SELECT c.*, t.now_n - t.then_n AS "Change (7 days)",
+               CASE WHEN t.then_n IS NULL THEN 'Not enough history yet'
+                    WHEN t.now_n < t.then_n - greatest(t.then_n * 0.05, 1) THEN '↓ Falling'
+                    WHEN t.now_n <= t.then_n + greatest(t.then_n * 0.05, 1) THEN '→ Holding'
+                    ELSE '↑ Rising' END AS "Trend"
+        FROM c LEFT JOIN t ON t.sev = c."Severity"
+        ORDER BY {AGE_SEV_ORDER}""", w=16, h=11,
+        overrides=[sev_cell(), AGE_TREND, thresh_bg("Change (7 days)", CHANGE_STEPS)])
+    nohist = "CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce({0}, 0) - coalesce({1}, 0) END"
+    b.table("Change over 7 days, by severity and age", f"""
+        WITH {AGE_HIST.strip()}
+        SELECT * FROM (SELECT {AGE_SEV} AS "Severity",
+               {", ".join(nohist.format(age_band_sum(bd, "is_now"), age_band_sum(bd, "NOT is_now")) + f' AS "{bd}"'
+                          for bd in AGE_COLS)}
+        FROM h, d GROUP BY GROUPING SETS ((severity), ())) x
+        ORDER BY {AGE_SEV_ORDER}""", w=24, h=7,
+        overrides=[sev_cell()] + [thresh_bg(bd, CHANGE_STEPS) for bd in AGE_COLS])
+
+    b.row("Over time", note="**Net change** answers \"are we winning?\": below zero means we fixed more than "
+          "arrived. A sudden step in the open count is usually more devices being checked, not more risk.")
     b.ts("Open vulnerabilities by severity", f"""
         SELECT snapshot_date::timestamp AS time, sum(crit) AS "Critical", sum(high) AS "High",
                sum(medium) AS "Medium", sum(low) AS "Low"
@@ -3222,6 +3331,8 @@ def vuln():
                   "Past fix deadline": ("r.open_sla_breaches > 0", "r.open_sla_breaches"),
                   "Known exploited": ("r.open_kev_count > 0", "r.open_kev_count")}
     risk_n = "CASE ${focus:sqlstring} %s END" % " ".join(f"WHEN '{k}' THEN {n}" for k, (_, n) in risk_focus.items())
+    age_focus = {f"Open {bd}": f"age_band = '{bd}'" for bd in vuln_age.AGE_LABELS}
+    age_focus["Open, any age"] = "true"
     kev_focus = {"Known-exploited vulnerabilities": "true", "Used in ransomware": "kev_ransomware_use = 'Known'",
                  "Past CISA's fix-by date": "kev_due_date < CURRENT_DATE"}
     drill = b.table("Hosts behind a number", f"""
@@ -3266,6 +3377,15 @@ def vuln():
             AND severity IN ('critical', 'high') AND is_remote_no_auth
           GROUP BY 1, 2, 4
           UNION ALL
+          SELECT source, source_asset_id, max(hostname), site_label, sum(n),
+                 sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'),
+                 sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'),
+                 max(oldest_days), max(exp_tier)
+          FROM dash_vuln_age
+          WHERE ({focus_case(age_focus)}) AND {AGE_WHERE}
+            AND (${{dkey:sqlstring}} = '{AGE_ALL}' OR initcap(severity) = ${{dkey:sqlstring}})
+          GROUP BY 1, 2, 4
+          UNION ALL
           SELECT r.source, r.source_asset_id, r.hostname, r.site_label, {risk_n}, r.open_critical, r.open_high,
                  r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier
           FROM dash_asset_risk r
@@ -3301,13 +3421,17 @@ def vuln():
     drill_links(products, "vuln-mgmt-core", drill["id"], {c: "With open findings in this product" for c in
                 ("Crit", "High", "Med", "Low", "Total")}, {"dkey": fld("Product")}, keep=("site", "exposure"),
                 noun="the hosts")
+    drill_links(age_table, "vuln-mgmt-core", drill["id"],
+                {**{bd: f"Open {bd}" for bd in vuln_age.AGE_LABELS}, "Total": "Open, any age"},
+                {"dkey": fld("Severity")}, keep=("site", "exposure", "devtype"), noun="the hosts")
     drill_links(patches, "vuln-mgmt-core", drill["id"], {c: "Closed by this fix" for c in ("Devices", "Findings")},
                 {"dkey": fld("Fix ID")}, keep=("site", "exposure"), noun="the hosts")
     return dashboard("vuln-mgmt-core", "Vulnerability Management",
                      "Site/severity trending, SLA compliance, CISA KEV exposure, worst-devices hit list and MTTR across "
                      "every vulnerability source in vuln_findings (Falcon Exposure Management endpoints + Hadrian "
                      "external).", b, help=VULN_HELP, tags=("kev", "mttr", "vuln-management"), time_from="now-90d",
-                     extra_vars=[EXPOSURE_VAR, textbox_var("dkey", "Key"), textbox_var("focus", "Showing", "All")])
+                     extra_vars=[EXPOSURE_VAR, DEVTYPE_VAR, textbox_var("dkey", "Key"),
+                                 textbox_var("focus", "Showing", "All")])
 
 
 # =====================================================================

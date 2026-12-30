@@ -42,6 +42,7 @@ import identity_categories as ic
 import os_lifecycle
 import remediation_access
 import sensor_health
+import vuln_age
 from db import pg_connect
 
 SEVERITIES = ("critical", "high", "medium", "low")
@@ -800,6 +801,19 @@ DASH_TABLES = {
     "dash_asset_risk": (f"""
         SELECT f.*, {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published
         FROM asset_risk_summary f {EXP_JOIN}""", ["site_label", "risk_score DESC"]),
+    # open findings per host by severity, age band and device type (vuln_age.py): the Vulnerability Management
+    # age donut and table, and the host list behind their numbers. Every open finding, as dash_vuln_site_summary.
+    # Straight from vuln_findings (no KEV/EPSS needed), so it skips the view's per-finding lookups.
+    "dash_vuln_age": (f"""
+        SELECT f.site_label, f.source, f.source_asset_id, max(f.hostname) AS hostname,
+               {vuln_age.sql_device_type('f.source', 'a.product_type', 'f.asset_type')} AS device_type,
+               coalesce(f.severity, 'unknown') AS severity, {vuln_age.sql_age_band('f.first_found')} AS age_band,
+               {EXP_TIER} AS exp_tier, {EXP_PUB} AS exp_published, count(*)::bigint AS n,
+               round(max(EXTRACT(EPOCH FROM now() - f.first_found) / 86400)::numeric, 1) AS oldest_days
+        FROM vuln_findings f {EXP_JOIN}
+        LEFT JOIN assets a ON f.source <> 'hadrian' AND a.source = 'falcon' AND a.source_asset_id = f.source_asset_id
+        WHERE f.state IN ('OPEN','REOPENED')
+        GROUP BY 1, 2, 3, 5, 6, 7, 8, 9""", ["site_label", "source_asset_id"]),
     "dash_patch_impact": ("SELECT * FROM patch_impact_summary", ["priority_score DESC"]),
     # one row: how much of the open CVE-backed estate has a CVSS vector (vendor or NVD)
     "dash_nvd_coverage": ("""
@@ -834,6 +848,21 @@ def rebuild_dashboard_tables(cur) -> None:
         print(f"[rollup] {name}: {rows:,} rows in {(dt.datetime.now() - t0).seconds}s")
 
 
+def rollup_vuln_age_metrics(cur, snapshot_date: dt.date) -> None:
+    """Tonight's dash_vuln_age, summed to site x device type x severity x age band x exposure: the history the
+    age table's 7-day trend compares against. Run after rebuild_dashboard_tables(), so both say the same."""
+    cur.execute("DELETE FROM daily_vuln_age_metrics WHERE snapshot_date = %s", (snapshot_date,))
+    cur.execute(
+        """
+        INSERT INTO daily_vuln_age_metrics (snapshot_date, site_label, device_type, severity, age_band, exp_tier,
+                                            exp_published, n)
+        SELECT %s, site_label, device_type, severity, age_band, exp_tier, exp_published, sum(n)
+        FROM dash_vuln_age GROUP BY 2, 3, 4, 5, 6, 7
+        """,
+        (snapshot_date,),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description="Roll up vuln_findings into daily snapshot tables")
     parser.add_argument("--config", default="config.yaml")
@@ -857,7 +886,9 @@ def main():
 
     conn = pg_connect(cfg)
     if args.dashboard_tables_only:
-        rebuild_dashboard_tables(conn.cursor())
+        cur = conn.cursor()
+        rebuild_dashboard_tables(cur)
+        rollup_vuln_age_metrics(cur, snapshot_date)   # today's age row, so it matches the rebuilt table
         conn.commit()
         conn.close()
         return
@@ -908,6 +939,7 @@ def main():
     conn.commit()   # snapshots are safe before the slower dashboard tables
 
     rebuild_dashboard_tables(cur)
+    rollup_vuln_age_metrics(cur, snapshot_date)
     conn.commit()
     conn.close()
     print(f"[rollup] Wrote vuln snapshots (daily_site/sla/product/kev/epss/mttr, "

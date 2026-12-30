@@ -1852,6 +1852,22 @@ DDL_STATEMENTS = [
         PRIMARY KEY (snapshot_date, site_label, tier, published, severity)
     );
     """,
+    # Open findings per night by age band and device type (vuln_age.py), with the exposure columns so the
+    # Vulnerability Management age table's 7-day trend follows the same filters as its counts. Every open finding
+    # (no last-seen cut-off), as dash_vuln_site_summary and the page's headline tiles count them.
+    """
+    CREATE TABLE IF NOT EXISTS daily_vuln_age_metrics (
+        snapshot_date   DATE NOT NULL,
+        site_label      TEXT NOT NULL,
+        device_type     TEXT NOT NULL,
+        severity        TEXT NOT NULL,
+        age_band        TEXT NOT NULL,
+        exp_tier        TEXT NOT NULL,
+        exp_published   BOOLEAN NOT NULL,
+        n               BIGINT NOT NULL,
+        PRIMARY KEY (snapshot_date, site_label, device_type, severity, age_band, exp_tier, exp_published)
+    );
+    """,
     # --- CVE watch (cve_watch.py, every 30 min) ---------------------------
     # One row per server in a watch (e.g. the IIS servers for an IIS CVE): its patch
     # status for the watch's CVEs and how exposed it is. cve_watch.py only writes these

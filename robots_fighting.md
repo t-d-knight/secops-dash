@@ -65,6 +65,24 @@ Each entry heading is `### YYYY-MM-DD, <who> for <whom>: <what>`. In the entry:
 Keep entries short and link to the commit for detail. When the log passes about 300 lines, move entries
 older than a month to `docs/robots_fighting-archive.md`.
 
+### 2026-12-30, Claude for TK: Vulnerability Management: open vulnerabilities by age, device type filter, 7-day trend
+- **Status:** pushed, NOT deployed. Schema (new table), rollups (new dash table + daily snapshot), dashboards.
+- **Why:** owner, 2026-12-30: a donut of open vulnerabilities by age (7 / 14 / 30 / 60 / 90+ days) near the top,
+  filterable by device type (server / workstation / external), and a table of the raw numbers by severity and age
+  with trend direction.
+- **Changed:** `vuln_age.py` (bands and device-type rule, shared). Rollup: `dash_vuln_age` (per host x severity x
+  band x device type x exposure, straight from vuln_findings) and `daily_vuln_age_metrics` (nightly sum of it,
+  also written by `--dashboard-tables-only`). Vuln page: new row "How long they've been open" after the headline
+  tiles (donut, severity x age table with Change (7 days) + Trend, change-by-band table), `Device type` variable
+  (this row only), cells drill to "Hosts behind a number". The rest of "Where we stand" moved under a new "Over
+  time" row (panels unchanged). Both tables added to the remediation role's allow-list. Ops guide row added.
+- **Verified:** e2e ALL PASSED. New checks: donut = table total = Open vulnerabilities tile = sum over device
+  types; every linked age cell lists what it counts; no history -> "Not enough history yet"; a week-old snapshot
+  10% higher -> Falling, change columns negative.
+- **Not verified / open:** live, and not seen rendered in Grafana (donut legend, colours, layout). Trend shows "Not
+  enough history yet" for 7 nights after deploy (no backfill). Device type rule is assumed (ops guide). Report
+  numbers unchanged (dashboard only), so no demo sample run.
+
 ### 2026-12-26, Claude for TK: external names that resolve to a load balancer tied to its servers; outbound-only addresses
 - **Status:** deployed 2026-12-27 (at `c31cc84`); front_ends and asset_exposure re-run. The new
   `external_names_via_load_balancer` stat is non-zero and the Public tier grew; Gateway virtual servers were read

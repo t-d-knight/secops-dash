@@ -115,6 +115,49 @@
         "includeAll": false
       },
       {
+        "name": "devtype",
+        "type": "custom",
+        "label": "Device type",
+        "query": "Server : Server,Workstation : Workstation,External (internet-facing) : External,Other / unknown : Other",
+        "options": [
+          {
+            "text": "All",
+            "value": "$__all",
+            "selected": true
+          },
+          {
+            "text": "Server",
+            "value": "Server",
+            "selected": false
+          },
+          {
+            "text": "Workstation",
+            "value": "Workstation",
+            "selected": false
+          },
+          {
+            "text": "External (internet-facing)",
+            "value": "External",
+            "selected": false
+          },
+          {
+            "text": "Other / unknown",
+            "value": "Other",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "multi": true,
+        "includeAll": true
+      },
+      {
         "name": "dkey",
         "type": "textbox",
         "label": "Key",
@@ -179,7 +222,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. **Net change** answers \"are we winning?\": below zero means we fixed more than arrived. When more devices are checked for the first time, counts rise and rates drop for a few weeks: that's coverage, not new risk."
+        "content": "Severity runs red (critical) to orange (high) to amber (medium) to yellow (low); green only ever means good news. When more devices are checked for the first time, counts rise and rates drop for a few weeks: that's coverage, not new risk."
       }
     },
     {
@@ -214,7 +257,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20vulnerabilities&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Open%20vulnerabilities&var-dkey=&viewPanel=71"
             }
           ]
         },
@@ -280,7 +323,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Critical%20and%20high&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Critical%20and%20high&var-dkey=&viewPanel=71"
             }
           ]
         },
@@ -346,7 +389,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20fix%20deadline&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20fix%20deadline&var-dkey=&viewPanel=71"
             }
           ]
         },
@@ -413,7 +456,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known%20exploited&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known%20exploited&var-dkey=&viewPanel=71"
             }
           ]
         },
@@ -479,7 +522,7 @@
           "links": [
             {
               "title": "List the hosts",
-              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Attackable%20with%20no%20login%20%28critical%20or%20high%29&var-dkey=&viewPanel=64"
+              "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Attackable%20with%20no%20login%20%28critical%20or%20high%29&var-dkey=&viewPanel=71"
             }
           ]
         },
@@ -578,11 +621,1005 @@
     },
     {
       "id": 11,
+      "type": "row",
+      "title": "How long they've been open",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Open weaknesses by how long ago they were first found. The **Device type** filter (top of the page) applies to this section only: **External** = our internet-facing systems (Hadrian); an internet-exposed server or workstation still counts as a server or workstation (use **Exposure** for those). Domain controllers count as servers."
+      }
+    },
+    {
+      "id": 13,
+      "type": "piechart",
+      "title": "Open vulnerabilities by age",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 8,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Under 7 days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#b6d5f8"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "7-14 days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#84b9f3"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "14-30 days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#519ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "30-60 days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#257de0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "60-90 days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#1b64be"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "90+ days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0f4a96"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "pieType": "donut",
+        "displayLabels": [
+          "percent"
+        ],
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT sum(n) FILTER (WHERE TRUE AND age_band = 'Under 7 days') AS \"Under 7 days\", sum(n) FILTER (WHERE TRUE AND age_band = '7-14 days') AS \"7-14 days\", sum(n) FILTER (WHERE TRUE AND age_band = '14-30 days') AS \"14-30 days\", sum(n) FILTER (WHERE TRUE AND age_band = '30-60 days') AS \"30-60 days\", sum(n) FILTER (WHERE TRUE AND age_band = '60-90 days') AS \"60-90 days\", sum(n) FILTER (WHERE TRUE AND age_band = '90+ days') AS \"90+ days\" FROM dash_vuln_age WHERE site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END"
+        }
+      ],
+      "description": "How long the open weaknesses have been open, from when each was first found. The more sits in the darker (older) slices, the more is being left unfixed. Follows **Device type**, Site and Exposure. Every open weakness, as the **Open vulnerabilities** tile counts. Click a count in the table beside it for the devices. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Open vulnerabilities by severity and age",
+      "gridPos": {
+        "x": 8,
+        "y": 22,
+        "w": 16,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trend"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "\u2193 Falling": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "\u2192 Holding": {
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "\u2191 Rising": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Not enough history yet": {
+                        "color": "transparent",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change (7 days)"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Under 7 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open under 7 days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%20Under%207%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "7-14 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open 7-14 days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%207-14%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "14-30 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open 14-30 days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2014-30%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "30-60 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open 30-60 days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2030-60%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "60-90 days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open 60-90 days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2060-90%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "90+ days"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open 90+ days)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2090%2B%20days&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "List the hosts (open, any age)",
+                    "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&${devtype:queryparam}&var-dkey=${__data.fields[\"Severity\"]:percentencode}&var-focus=Open%2C%20any%20age&viewPanel=71"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH c AS (SELECT CASE WHEN GROUPING(severity) = 1 THEN 'All severities' ELSE initcap(severity) END AS \"Severity\", sum(n) FILTER (WHERE TRUE AND age_band = 'Under 7 days') AS \"Under 7 days\", sum(n) FILTER (WHERE TRUE AND age_band = '7-14 days') AS \"7-14 days\", sum(n) FILTER (WHERE TRUE AND age_band = '14-30 days') AS \"14-30 days\", sum(n) FILTER (WHERE TRUE AND age_band = '30-60 days') AS \"30-60 days\", sum(n) FILTER (WHERE TRUE AND age_band = '60-90 days') AS \"60-90 days\", sum(n) FILTER (WHERE TRUE AND age_band = '90+ days') AS \"90+ days\", sum(n) FILTER (WHERE TRUE) AS \"Total\" FROM dash_vuln_age WHERE site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY GROUPING SETS ((severity), ())), d AS (SELECT max(snapshot_date) AS now_d, (SELECT max(snapshot_date) FROM daily_vuln_age_metrics WHERE snapshot_date <= (SELECT max(snapshot_date) FROM daily_vuln_age_metrics) - 7) AS then_d FROM daily_vuln_age_metrics), h AS (SELECT m.*, m.snapshot_date = d.now_d AS is_now FROM daily_vuln_age_metrics m, d WHERE m.snapshot_date IN (d.now_d, d.then_d) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END), t AS (SELECT CASE WHEN GROUPING(severity) = 1 THEN 'All severities' ELSE initcap(severity) END AS sev, coalesce(sum(n) FILTER (WHERE is_now), 0) AS now_n, CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE NOT is_now), 0) END AS then_n FROM h, d GROUP BY GROUPING SETS ((severity), ())) SELECT c.*, t.now_n - t.then_n AS \"Change (7 days)\", CASE WHEN t.then_n IS NULL THEN 'Not enough history yet' WHEN t.now_n < t.then_n - greatest(t.then_n * 0.05, 1) THEN '\u2193 Falling' WHEN t.now_n <= t.then_n + greatest(t.then_n * 0.05, 1) THEN '\u2192 Holding' ELSE '\u2191 Rising' END AS \"Trend\" FROM c LEFT JOIN t ON t.sev = c.\"Severity\" ORDER BY CASE \"Severity\" WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 WHEN 'Low' THEN 4 WHEN 'All severities' THEN 9 ELSE 5 END"
+        }
+      ],
+      "description": "Open weaknesses by severity and how long they've been open. **Change (7 days)** = the Total now minus 7 days ago; **Trend** reads it with the same band as Overview: within 5% (at least 1) = Holding. Click a count for the devices behind it. Follows **Device type**, Site and Exposure. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Change over 7 days, by severity and age",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "${DS_POSTGRESQL}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "High": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "Medium": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "Low": {
+                        "color": "yellow",
+                        "index": 3
+                      },
+                      "critical": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "high": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "medium": {
+                        "color": "dark-yellow",
+                        "index": 6
+                      },
+                      "low": {
+                        "color": "yellow",
+                        "index": 7
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Under 7 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "7-14 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "14-30 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "30-60 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "60-90 days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "90+ days"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "transparent",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH d AS (SELECT max(snapshot_date) AS now_d, (SELECT max(snapshot_date) FROM daily_vuln_age_metrics WHERE snapshot_date <= (SELECT max(snapshot_date) FROM daily_vuln_age_metrics) - 7) AS then_d FROM daily_vuln_age_metrics), h AS (SELECT m.*, m.snapshot_date = d.now_d AS is_now FROM daily_vuln_age_metrics m, d WHERE m.snapshot_date IN (d.now_d, d.then_d) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END) SELECT * FROM (SELECT CASE WHEN GROUPING(severity) = 1 THEN 'All severities' ELSE initcap(severity) END AS \"Severity\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = 'Under 7 days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = 'Under 7 days'), 0) END AS \"Under 7 days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = '7-14 days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = '7-14 days'), 0) END AS \"7-14 days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = '14-30 days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = '14-30 days'), 0) END AS \"14-30 days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = '30-60 days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = '30-60 days'), 0) END AS \"30-60 days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = '60-90 days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = '60-90 days'), 0) END AS \"60-90 days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now AND age_band = '90+ days'), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now AND age_band = '90+ days'), 0) END AS \"90+ days\", CASE WHEN max(d.then_d) IS NULL THEN NULL ELSE coalesce(sum(n) FILTER (WHERE is_now), 0) - coalesce(sum(n) FILTER (WHERE NOT is_now), 0) END AS \"Total\" FROM h, d GROUP BY GROUPING SETS ((severity), ())) x ORDER BY CASE \"Severity\" WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 WHEN 'Low' THEN 4 WHEN 'All severities' THEN 9 ELSE 5 END"
+        }
+      ],
+      "description": "Each count in the table above now minus 7 days ago. Red = more than a week ago, green = fewer. Watch the right-hand columns: a rise there means weaknesses are aging into the older bands instead of being fixed. A fall in one band with a rise in the next is the same weaknesses getting older. Blank until there are 7 days of history."
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Over time",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Net change** answers \"are we winning?\": below zero means we fixed more than arrived. A sudden step in the open count is usually more devices being checked, not more risk."
+      }
+    },
+    {
+      "id": 18,
       "type": "timeseries",
       "title": "Open vulnerabilities by severity",
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 43,
         "w": 24,
         "h": 8
       },
@@ -681,12 +1718,12 @@
       "description": "Open weaknesses per day by severity. A sudden step is usually more devices being checked, not more risk."
     },
     {
-      "id": 12,
+      "id": 19,
       "type": "stat",
       "title": "Net change: new minus fixed (range)",
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 51,
         "w": 6,
         "h": 8
       },
@@ -737,12 +1774,12 @@
       "description": "New weaknesses minus fixed ones in the selected range. Below zero = we fixed more than arrived (winning); above zero = the backlog grew. Weaknesses on devices checked for the first time aren't counted as new (coverage, not new risk)."
     },
     {
-      "id": 13,
+      "id": 20,
       "type": "timeseries",
       "title": "New vs fixed per day",
       "gridPos": {
         "x": 6,
-        "y": 27,
+        "y": 51,
         "w": 18,
         "h": 8
       },
@@ -827,24 +1864,24 @@
       "description": "Weaknesses first found (up) and fixed (down) per day. Newly checked devices = everything found on a device's first day of checking (coverage, not new risk)."
     },
     {
-      "id": 14,
+      "id": 21,
       "type": "row",
       "title": "Exposed hosts",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 59,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 15,
+          "id": 22,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 36,
+            "y": 60,
             "w": 24,
             "h": 2
           },
@@ -854,12 +1891,12 @@
           }
         },
         {
-          "id": 16,
+          "id": 23,
           "type": "stat",
           "title": "Public hosts",
           "gridPos": {
             "x": 0,
-            "y": 38,
+            "y": 62,
             "w": 6,
             "h": 3
           },
@@ -885,7 +1922,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Public%20hosts&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Public%20hosts&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -912,12 +1949,12 @@
           "description": "Managed hosts rated Public: a firewall or load balancer publishes them to more than a strict source list, or their own public address is in the external scan."
         },
         {
-          "id": 17,
+          "id": 24,
           "type": "stat",
           "title": "Possibly public hosts",
           "gridPos": {
             "x": 6,
-            "y": 38,
+            "y": 62,
             "w": 6,
             "h": 3
           },
@@ -943,7 +1980,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Possibly%20public%20hosts&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Possibly%20public%20hosts&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -970,12 +2007,12 @@
           "description": "Managed hosts with weaker evidence of exposure: published to a strict source list, Falcon's internet-exposure flag, a DMZ rule, or an external name resolving to them."
         },
         {
-          "id": 18,
+          "id": 25,
           "type": "stat",
           "title": "Published hosts",
           "gridPos": {
             "x": 12,
-            "y": 38,
+            "y": 62,
             "w": 6,
             "h": 3
           },
@@ -1001,7 +2038,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Published%20hosts&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Published%20hosts&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -1028,12 +2065,12 @@
           "description": "Managed hosts a firewall rule reaches (not WAN-only), directly or through a load balancer vserver, whatever the source list."
         },
         {
-          "id": 19,
+          "id": 26,
           "type": "stat",
           "title": "Exposed hosts with a known-exploited weakness",
           "gridPos": {
             "x": 18,
-            "y": 38,
+            "y": 62,
             "w": 6,
             "h": 3
           },
@@ -1059,7 +2096,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Exposed%20hosts%20with%20a%20known-exploited%20weakness&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Exposed%20hosts%20with%20a%20known-exploited%20weakness&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -1086,12 +2123,12 @@
           "description": "Exposed hosts (as filtered) carrying at least one known-exploited weakness."
         },
         {
-          "id": 20,
+          "id": 27,
           "type": "table",
           "title": "Exposed hosts",
           "gridPos": {
             "x": 0,
-            "y": 41,
+            "y": 65,
             "w": 24,
             "h": 10
           },
@@ -1253,24 +2290,24 @@
       ]
     },
     {
-      "id": 21,
+      "id": 28,
       "type": "row",
       "title": "Change over 7 days",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 75,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 22,
+          "id": 29,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 52,
+            "y": 76,
             "w": 24,
             "h": 2
           },
@@ -1280,12 +2317,12 @@
           }
         },
         {
-          "id": 23,
+          "id": 30,
           "type": "stat",
           "title": "Open vulnerabilities: change over 7 days",
           "gridPos": {
             "x": 0,
-            "y": 54,
+            "y": 78,
             "w": 5,
             "h": 4
           },
@@ -1337,12 +2374,12 @@
           "description": "Open weaknesses now minus 7 days ago. Any rise is red."
         },
         {
-          "id": 24,
+          "id": 31,
           "type": "stat",
           "title": "Critical and high: change over 7 days",
           "gridPos": {
             "x": 5,
-            "y": 54,
+            "y": 78,
             "w": 5,
             "h": 4
           },
@@ -1394,12 +2431,12 @@
           "description": "Open critical and high weaknesses now minus 7 days ago."
         },
         {
-          "id": 25,
+          "id": 32,
           "type": "stat",
           "title": "Past fix deadline: change over 7 days",
           "gridPos": {
             "x": 10,
-            "y": 54,
+            "y": 78,
             "w": 5,
             "h": 4
           },
@@ -1451,12 +2488,12 @@
           "description": "Weaknesses past their fix deadline now minus 7 days ago: the count behind the %, which can fall while the count rises when coverage grows."
         },
         {
-          "id": 26,
+          "id": 33,
           "type": "stat",
           "title": "% past fix deadline: change over 7 days",
           "gridPos": {
             "x": 15,
-            "y": 54,
+            "y": 78,
             "w": 5,
             "h": 4
           },
@@ -1508,12 +2545,12 @@
           "description": "The % past deadline now minus 7 days ago, in percentage points: 10% -> 12% is +2 pts (not +20%)."
         },
         {
-          "id": 27,
+          "id": 34,
           "type": "stat",
           "title": "% known exploited: change over 7 days",
           "gridPos": {
             "x": 20,
-            "y": 54,
+            "y": 78,
             "w": 4,
             "h": 4
           },
@@ -1567,24 +2604,24 @@
       ]
     },
     {
-      "id": 28,
+      "id": 35,
       "type": "row",
       "title": "Fix deadlines (SLA)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 82,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 29,
+          "id": 36,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 59,
+            "y": 83,
             "w": 24,
             "h": 2
           },
@@ -1594,12 +2631,12 @@
           }
         },
         {
-          "id": 30,
+          "id": 37,
           "type": "stat",
           "title": "Critical: days allowed to fix",
           "gridPos": {
             "x": 0,
-            "y": 61,
+            "y": 85,
             "w": 6,
             "h": 3
           },
@@ -1638,12 +2675,12 @@
           "description": "Days a critical weakness may stay open before it is past its deadline (current policy)."
         },
         {
-          "id": 31,
+          "id": 38,
           "type": "stat",
           "title": "High: days allowed to fix",
           "gridPos": {
             "x": 6,
-            "y": 61,
+            "y": 85,
             "w": 6,
             "h": 3
           },
@@ -1682,12 +2719,12 @@
           "description": "Days a high weakness may stay open before it is past its deadline."
         },
         {
-          "id": 32,
+          "id": 39,
           "type": "stat",
           "title": "Medium: days allowed to fix",
           "gridPos": {
             "x": 12,
-            "y": 61,
+            "y": 85,
             "w": 6,
             "h": 3
           },
@@ -1726,12 +2763,12 @@
           "description": "Days a medium weakness may stay open before it is past its deadline."
         },
         {
-          "id": 33,
+          "id": 40,
           "type": "stat",
           "title": "Low: days allowed to fix",
           "gridPos": {
             "x": 18,
-            "y": 61,
+            "y": 85,
             "w": 6,
             "h": 3
           },
@@ -1770,12 +2807,12 @@
           "description": "Days a low weakness may stay open before it is past its deadline."
         },
         {
-          "id": 34,
+          "id": 41,
           "type": "table",
           "title": "Past fix deadline by site and severity",
           "gridPos": {
             "x": 0,
-            "y": 64,
+            "y": 88,
             "w": 12,
             "h": 8
           },
@@ -1805,12 +2842,12 @@
           "description": "Per site and severity: open weaknesses, how many are past their deadline, and the %. Worst first."
         },
         {
-          "id": 35,
+          "id": 42,
           "type": "timeseries",
           "title": "% past fix deadline, by severity",
           "gridPos": {
             "x": 12,
-            "y": 64,
+            "y": 88,
             "w": 12,
             "h": 8
           },
@@ -1908,24 +2945,24 @@
       ]
     },
     {
-      "id": 36,
+      "id": 43,
       "type": "row",
       "title": "Known exploited (CISA KEV)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 72,
+        "y": 96,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 37,
+          "id": 44,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 73,
+            "y": 97,
             "w": 24,
             "h": 2
           },
@@ -1935,12 +2972,12 @@
           }
         },
         {
-          "id": 38,
+          "id": 45,
           "type": "stat",
           "title": "Known-exploited vulnerabilities",
           "gridPos": {
             "x": 0,
-            "y": 75,
+            "y": 99,
             "w": 8,
             "h": 4
           },
@@ -1970,7 +3007,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Known-exploited%20vulnerabilities&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -1997,12 +3034,12 @@
           "description": "Open weaknesses attackers are known to be using (CISA's KEV list), as at last night."
         },
         {
-          "id": 39,
+          "id": 46,
           "type": "stat",
           "title": "Used in ransomware",
           "gridPos": {
             "x": 8,
-            "y": 75,
+            "y": 99,
             "w": 8,
             "h": 4
           },
@@ -2032,7 +3069,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Used%20in%20ransomware&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Used%20in%20ransomware&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -2059,12 +3096,12 @@
           "description": "Known-exploited weaknesses CISA says ransomware gangs use."
         },
         {
-          "id": 40,
+          "id": 47,
           "type": "stat",
           "title": "Past CISA's fix-by date",
           "gridPos": {
             "x": 16,
-            "y": 75,
+            "y": 99,
             "w": 8,
             "h": 4
           },
@@ -2094,7 +3131,7 @@
               "links": [
                 {
                   "title": "List the hosts",
-                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20CISA%27s%20fix-by%20date&var-dkey=&viewPanel=64"
+                  "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-focus=Past%20CISA%27s%20fix-by%20date&var-dkey=&viewPanel=71"
                 }
               ]
             },
@@ -2121,12 +3158,12 @@
           "description": "Known-exploited weaknesses still open after the fix-by date CISA set."
         },
         {
-          "id": 41,
+          "id": 48,
           "type": "timeseries",
           "title": "Known exploited: trend",
           "gridPos": {
             "x": 0,
-            "y": 79,
+            "y": 103,
             "w": 24,
             "h": 8
           },
@@ -2192,12 +3229,12 @@
           "description": "Known-exploited and ransomware-linked weaknesses per day."
         },
         {
-          "id": 42,
+          "id": 49,
           "type": "table",
           "title": "Known-exploited vulnerabilities, soonest CISA deadline first",
           "gridPos": {
             "x": 0,
-            "y": 87,
+            "y": 111,
             "w": 24,
             "h": 10
           },
@@ -2296,7 +3333,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this known-exploited vulnerability)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=71"
                       }
                     ]
                   }
@@ -2313,7 +3350,7 @@
                     "value": [
                       {
                         "title": "List the hosts (carrying this known-exploited vulnerability)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"CVE\"]:percentencode}&var-focus=Carrying%20this%20known-exploited%20vulnerability&viewPanel=71"
                       }
                     ]
                   }
@@ -2341,24 +3378,24 @@
       ]
     },
     {
-      "id": 43,
+      "id": 50,
       "type": "row",
       "title": "Likely to be attacked next (EPSS)",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 97,
+        "y": 121,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 44,
+          "id": 51,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 98,
+            "y": 122,
             "w": 24,
             "h": 2
           },
@@ -2368,12 +3405,12 @@
           }
         },
         {
-          "id": 45,
+          "id": 52,
           "type": "stat",
           "title": "Likely next: not yet known exploited",
           "gridPos": {
             "x": 0,
-            "y": 100,
+            "y": 124,
             "w": 6,
             "h": 8
           },
@@ -2428,12 +3465,12 @@
           "description": "Open weaknesses with a 50%+ chance of being used by attackers in the next 30 days (EPSS) that aren't known exploited yet."
         },
         {
-          "id": 46,
+          "id": 53,
           "type": "timeseries",
           "title": "Chance of attack in the next 30 days (EPSS)",
           "gridPos": {
             "x": 6,
-            "y": 100,
+            "y": 124,
             "w": 18,
             "h": 8
           },
@@ -2470,12 +3507,12 @@
           "description": "Average and highest chance of attack across open weaknesses, per day."
         },
         {
-          "id": 47,
+          "id": 54,
           "type": "table",
           "title": "Data quality: severity detail available",
           "gridPos": {
             "x": 0,
-            "y": 108,
+            "y": 132,
             "w": 24,
             "h": 4
           },
@@ -2505,12 +3542,12 @@
           "description": "How many open weaknesses have full severity detail (a CVSS vector, from the vendor or looked up from NVD). For the cyber team: gaps weaken the 'no login needed' figures. As at the last nightly run (pre-computed by rollup_daily_metrics.py)."
         },
         {
-          "id": 48,
+          "id": 55,
           "type": "table",
           "title": "Likely next, by vulnerability",
           "gridPos": {
             "x": 0,
-            "y": 112,
+            "y": 136,
             "w": 24,
             "h": 10
           },
@@ -2620,24 +3657,24 @@
       ]
     },
     {
-      "id": 49,
+      "id": 56,
       "type": "row",
       "title": "Devices carrying the most risk",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 122,
+        "y": 146,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 50,
+          "id": 57,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 123,
+            "y": 147,
             "w": 24,
             "h": 2
           },
@@ -2647,12 +3684,12 @@
           }
         },
         {
-          "id": 51,
+          "id": 58,
           "type": "table",
           "title": "Devices carrying the most risk, ranked",
           "gridPos": {
             "x": 0,
-            "y": 125,
+            "y": 149,
             "w": 24,
             "h": 10
           },
@@ -2763,24 +3800,24 @@
       ]
     },
     {
-      "id": 52,
+      "id": 59,
       "type": "row",
       "title": "Fixes that close the most risk",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 135,
+        "y": 159,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 53,
+          "id": 60,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 136,
+            "y": 160,
             "w": 24,
             "h": 2
           },
@@ -2790,12 +3827,12 @@
           }
         },
         {
-          "id": 54,
+          "id": 61,
           "type": "table",
           "title": "Top 10 fixes to deploy (all sites)",
           "gridPos": {
             "x": 0,
-            "y": 138,
+            "y": 162,
             "w": 24,
             "h": 10
           },
@@ -2868,7 +3905,7 @@
                     "value": [
                       {
                         "title": "List the hosts (closed by this fix)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=71"
                       }
                     ]
                   }
@@ -2885,7 +3922,7 @@
                     "value": [
                       {
                         "title": "List the hosts (closed by this fix)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Fix ID\"]:percentencode}&var-focus=Closed%20by%20this%20fix&viewPanel=71"
                       }
                     ]
                   }
@@ -2913,24 +3950,24 @@
       ]
     },
     {
-      "id": 55,
+      "id": 62,
       "type": "row",
       "title": "How fast we fix",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 148,
+        "y": 172,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 56,
+          "id": 63,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 149,
+            "y": 173,
             "w": 24,
             "h": 2
           },
@@ -2940,12 +3977,12 @@
           }
         },
         {
-          "id": 57,
+          "id": 64,
           "type": "timeseries",
           "title": "Average days to fix, by severity",
           "gridPos": {
             "x": 0,
-            "y": 151,
+            "y": 175,
             "w": 14,
             "h": 8
           },
@@ -3041,12 +4078,12 @@
           "description": "Average days from first found to fixed, for weaknesses fixed each day."
         },
         {
-          "id": 58,
+          "id": 65,
           "type": "bargauge",
           "title": "Fixed before the deadline, by severity (range)",
           "gridPos": {
             "x": 14,
-            "y": 151,
+            "y": 175,
             "w": 10,
             "h": 8
           },
@@ -3106,24 +4143,24 @@
       ]
     },
     {
-      "id": 59,
+      "id": 66,
       "type": "row",
       "title": "Products",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 159,
+        "y": 183,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 60,
+          "id": 67,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 160,
+            "y": 184,
             "w": 24,
             "h": 2
           },
@@ -3133,12 +4170,12 @@
           }
         },
         {
-          "id": 61,
+          "id": 68,
           "type": "table",
           "title": "Products with the most open vulnerabilities",
           "gridPos": {
             "x": 0,
-            "y": 162,
+            "y": 186,
             "w": 24,
             "h": 10
           },
@@ -3160,7 +4197,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=71"
                       }
                     ]
                   }
@@ -3177,7 +4214,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=71"
                       }
                     ]
                   }
@@ -3194,7 +4231,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=71"
                       }
                     ]
                   }
@@ -3211,7 +4248,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=71"
                       }
                     ]
                   }
@@ -3228,7 +4265,7 @@
                     "value": [
                       {
                         "title": "List the hosts (with open findings in this product)",
-                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=64"
+                        "url": "/d/vuln-mgmt-core/?${site:queryparam}&${exposure:queryparam}&var-dkey=${__data.fields[\"Product\"]:percentencode}&var-focus=With%20open%20findings%20in%20this%20product&viewPanel=71"
                       }
                     ]
                   }
@@ -3256,24 +4293,24 @@
       ]
     },
     {
-      "id": 62,
+      "id": 69,
       "type": "row",
       "title": "Hosts behind a number",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 172,
+        "y": 196,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 63,
+          "id": 70,
           "type": "text",
           "title": "",
           "gridPos": {
             "x": 0,
-            "y": 173,
+            "y": 197,
             "w": 24,
             "h": 2
           },
@@ -3283,12 +4320,12 @@
           }
         },
         {
-          "id": 64,
+          "id": 71,
           "type": "table",
           "title": "Hosts behind a number: ${focus} ${dkey}",
           "gridPos": {
             "x": 0,
-            "y": 175,
+            "y": 199,
             "w": 24,
             "h": 12
           },
@@ -3391,7 +4428,7 @@
               "format": "table",
               "rawQuery": true,
               "editorMode": "code",
-              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Known-exploited vulnerabilities' THEN (true) WHEN 'Used in ransomware' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA''s fix-by date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Attackable with no login (critical or high)' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN r.open_total WHEN 'Critical and high' THEN r.open_critical + r.open_high WHEN 'Past fix deadline' THEN r.open_sla_breaches WHEN 'Known exploited' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN (r.open_total > 0) WHEN 'Critical and high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past fix deadline' THEN (r.open_sla_breaches > 0) WHEN 'Known exploited' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with a known-exploited weakness' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
+              "rawSql": "SELECT coalesce(h.hostname, x.hostname, x.source_asset_id) AS \"Host\", x.site_label AS \"Site\", CASE WHEN x.source = 'hadrian' THEN 'Public (external)' WHEN xe.aid IS NOT NULL THEN coalesce(xe.tier, 'Internal') || CASE WHEN xe.published THEN ' (published' || CASE WHEN 'front end' = ANY(xe.published_via) THEN ', via load balancer' ELSE '' END || ')' ELSE '' END ELSE coalesce(x.xtier, 'Internal') END AS \"Exposure\", h.os_version AS \"OS\", x.findings AS \"Findings\", x.crit AS \"Crit\", x.high AS \"High\", x.med AS \"Med\", x.low AS \"Low\", x.oldest AS \"Oldest (days)\", h.last_seen::date AS \"Last seen\" FROM ( SELECT NULL AS source, source_asset_id, NULL AS hostname, site_label, count(*) AS findings, count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1) AS oldest, max(exp_tier) AS xtier FROM dash_vuln_kev_epss WHERE ${focus:sqlstring} = 'Carrying this known-exploited vulnerability' AND has_kev AND kev_cve_id = ${dkey:sqlstring} AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT NULL, source_asset_id, NULL, site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(age_days)::numeric, 1), max(exp_tier) FROM dash_vuln_kev_epss WHERE has_kev AND (CASE ${focus:sqlstring} WHEN 'Known-exploited vulnerabilities' THEN (true) WHEN 'Used in ransomware' THEN (kev_ransomware_use = 'Known') WHEN 'Past CISA''s fix-by date' THEN (kev_due_date < CURRENT_DATE) ELSE false END) AND site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END GROUP BY 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'With open findings in this product' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND last_found >= now() - interval '30 days' AND coalesce(product_key, 'Unknown') = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Closed by this fix' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND COALESCE(fix_id, 'product:' || product_key, source_rule_id) = ${dkey:sqlstring} GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, count(*), count(*) FILTER (WHERE severity = 'critical') AS crit, count(*) FILTER (WHERE severity = 'high') AS high, count(*) FILTER (WHERE severity = 'medium') AS med, count(*) FILTER (WHERE severity = 'low') AS low, round(max(EXTRACT(EPOCH FROM now() - first_found) / 86400)::numeric, 1), NULL FROM vuln_findings WHERE ${focus:sqlstring} = 'Attackable with no login (critical or high)' AND state IN ('OPEN','REOPENED') AND site_label IN ($site) AND (CASE WHEN source = 'hadrian' THEN ${exposure:sqlstring} IN ('all', 'public', 'exposed') ELSE (${exposure:sqlstring} = 'all' OR EXISTS (SELECT 1 FROM asset_exposure xf WHERE xf.aid = source_asset_id AND CASE ${exposure:sqlstring} WHEN 'public' THEN xf.tier = 'Public' WHEN 'exposed' THEN xf.tier IN ('Public', 'Possibly public') WHEN 'published' THEN xf.published ELSE TRUE END)) END) AND severity IN ('critical', 'high') AND is_remote_no_auth GROUP BY 1, 2, 4 UNION ALL SELECT source, source_asset_id, max(hostname), site_label, sum(n), sum(n) FILTER (WHERE severity = 'critical'), sum(n) FILTER (WHERE severity = 'high'), sum(n) FILTER (WHERE severity = 'medium'), sum(n) FILTER (WHERE severity = 'low'), max(oldest_days), max(exp_tier) FROM dash_vuln_age WHERE (CASE ${focus:sqlstring} WHEN 'Open Under 7 days' THEN (age_band = 'Under 7 days') WHEN 'Open 7-14 days' THEN (age_band = '7-14 days') WHEN 'Open 14-30 days' THEN (age_band = '14-30 days') WHEN 'Open 30-60 days' THEN (age_band = '30-60 days') WHEN 'Open 60-90 days' THEN (age_band = '60-90 days') WHEN 'Open 90+ days' THEN (age_band = '90+ days') WHEN 'Open, any age' THEN (true) ELSE false END) AND site_label IN ($site) AND device_type IN ($devtype) AND CASE ${exposure:sqlstring} WHEN 'public' THEN exp_tier = 'Public' WHEN 'exposed' THEN exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN exp_published ELSE TRUE END AND (${dkey:sqlstring} = 'All severities' OR initcap(severity) = ${dkey:sqlstring}) GROUP BY 1, 2, 4 UNION ALL SELECT r.source, r.source_asset_id, r.hostname, r.site_label, CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN r.open_total WHEN 'Critical and high' THEN r.open_critical + r.open_high WHEN 'Past fix deadline' THEN r.open_sla_breaches WHEN 'Known exploited' THEN r.open_kev_count END, r.open_critical, r.open_high, r.open_medium, r.open_low, round(r.oldest_open_finding_age_days::numeric, 1), r.exp_tier FROM dash_asset_risk r WHERE (CASE ${focus:sqlstring} WHEN 'Open vulnerabilities' THEN (r.open_total > 0) WHEN 'Critical and high' THEN (r.open_critical + r.open_high > 0) WHEN 'Past fix deadline' THEN (r.open_sla_breaches > 0) WHEN 'Known exploited' THEN (r.open_kev_count > 0) ELSE false END) AND r.site_label IN ($site) AND CASE ${exposure:sqlstring} WHEN 'public' THEN r.exp_tier = 'Public' WHEN 'exposed' THEN r.exp_tier IN ('Public', 'Possibly public') WHEN 'published' THEN r.exp_published ELSE TRUE END UNION ALL SELECT 'falcon_spotlight', x.aid, x.hostname, x.site_label, coalesce(r.open_total, 0), coalesce(r.open_critical, 0), coalesce(r.open_high, 0), coalesce(r.open_medium, 0), coalesce(r.open_low, 0), round(r.oldest_open_finding_age_days::numeric, 1), x.tier FROM asset_exposure x LEFT JOIN dash_asset_risk r ON r.source = 'falcon_spotlight' AND r.source_asset_id = x.aid WHERE (CASE ${focus:sqlstring} WHEN 'Public hosts' THEN (x.tier = 'Public') WHEN 'Possibly public hosts' THEN (x.tier = 'Possibly public') WHEN 'Published hosts' THEN (x.published) WHEN 'Exposed hosts with a known-exploited weakness' THEN (coalesce(r.open_kev_count, 0) > 0) ELSE false END) AND x.site_label IN ($site) AND (x.tier <> 'Internal' OR x.published) AND CASE ${exposure:sqlstring} WHEN 'public' THEN x.tier = 'Public' WHEN 'exposed' THEN x.tier IN ('Public', 'Possibly public') WHEN 'published' THEN x.published ELSE TRUE END ) x LEFT JOIN asset_exposure xe ON x.source IS DISTINCT FROM 'hadrian' AND xe.aid = x.source_asset_id LEFT JOIN LATERAL (SELECT hostname, os_version, last_seen FROM assets WHERE source_asset_id = x.source_asset_id ORDER BY retired, last_seen DESC NULLS LAST LIMIT 1) h ON true ORDER BY x.findings DESC, x.crit DESC, x.high DESC LIMIT 3000"
             }
           ],
           "description": "The hosts behind the number you clicked; **Findings** is how many of that number are on each host. Summary tiles and Exposed hosts read last night's rollup, as the tiles do. Remote/no-auth, products and patches are listed live from the findings, so they can differ slightly from last night's count; product lists count findings seen in the last 30 days, as the product snapshot does. Opened directly it's empty. Export: panel menu (\u22ee) \u2192 Inspect \u2192 Data \u2192 Download CSV."
