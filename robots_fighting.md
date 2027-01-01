@@ -66,7 +66,7 @@ Keep entries short and link to the commit for detail. When the log passes about 
 older than a month to `docs/robots_fighting-archive.md`.
 
 ### 2026-12-30, Claude for TK: devices behind a fix moved to their own page
-- **Status:** pushed, NOT deployed. Dashboards only (new dashboard `vuln-fix-devices`, nav=False).
+- **Status:** deployed (owner, confirmed 2027-01-01): the fix drill-down now lists the devices. Dashboards only (new dashboard `vuln-fix-devices`, nav=False).
 - **Why:** owner, live: clicking a fix's Findings / Devices in "Fixes behind a number" showed nothing. Likely
   cause (not confirmed live): that link swapped one full-screen panel (viewPanel) for another on the same
   dashboard, which Grafana doesn't reliably refresh; the first level, opened from the normal view, works.
@@ -75,7 +75,7 @@ older than a month to `docs/robots_fighting-archive.md`.
   in the URL. The `dfix` variable and filter left the Vuln page. Added to the remediation org's dashboards.
 - **Verified:** e2e ALL PASSED; the fix links are checked to open the new page without viewPanel and carry
   focus / dkey / dfix, and the page's list and header match the fix's Devices and Findings.
-- **Not verified / open:** live click-through.
+- **Not verified / open:** none for the click-through (works live). Root cause (viewPanel swap) inferred, not proved.
 
 ### 2026-12-30, Claude for TK: age section: green-to-red colours, fixes behind each count
 - **Status:** deployed 2026-12-30 (owner). Rollups (new dash table) and dashboards.
